@@ -151,7 +151,11 @@ function sheetXml(sheet: XlsxSheet): string {
 
 /** Tên sheet Excel: ≤31 ký tự, không chứa : \ / ? * [ ] */
 export function safeSheetName(name: string, used: Set<string>): string {
-  let base = name.replace(/[:\\/?*[\]]/g, ' ').slice(0, 31).trim() || 'Sheet';
+  let base =
+    name
+      .replace(/[:\\/?*[\]]/g, ' ')
+      .slice(0, 31)
+      .trim() || 'Sheet';
   let candidate = base;
   let i = 2;
   while (used.has(candidate.toLowerCase())) {
@@ -202,7 +206,8 @@ export function buildXlsx(sheets: XlsxSheet[]): Buffer {
           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
           named
             .map(
-              (s, i) => `<sheet name="${xmlEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`,
+              (s, i) =>
+                `<sheet name="${xmlEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`,
             )
             .join('') +
           '</sheets></workbook>',

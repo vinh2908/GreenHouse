@@ -77,7 +77,9 @@ describe('R25 Phần 5 — AdminExportService', () => {
       getSosBackupHistory: jest.fn(page('requests', [])),
     };
     const services: Record<string, any> = {
-      AnalyticsService: { getRevenuePerMonth: jest.fn(async () => [{ month: '2026-11', total: 1000 }]) },
+      AnalyticsService: {
+        getRevenuePerMonth: jest.fn(async () => [{ month: '2026-11', total: 1000 }]),
+      },
       PaymentsService: { getAllTransactions: jest.fn(page('transactions', [])) },
       MonthlyContractsService: { adminListContracts: jest.fn(page('contracts', [])) },
       VouchersService: { adminList: jest.fn(page('vouchers', [])) },

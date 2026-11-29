@@ -114,10 +114,16 @@ export class AdminExportService {
 
     const [jobs, disputes, helpers, users, sos] = await Promise.all([
       safe('jobs', () => this.collect((p, l) => a.getJobs(undefined, undefined, p, l), 'jobs')),
-      safe('disputes', () => this.collect((p, l) => a.getJobs('disputed', undefined, p, l), 'jobs')),
-      safe('helpers', () => this.collect((p, l) => a.getHelpers(undefined, undefined, p, l), 'helpers')),
+      safe('disputes', () =>
+        this.collect((p, l) => a.getJobs('disputed', undefined, p, l), 'jobs'),
+      ),
+      safe('helpers', () =>
+        this.collect((p, l) => a.getHelpers(undefined, undefined, p, l), 'helpers'),
+      ),
       safe('users', () => this.collect((p, l) => a.getUsers(undefined, undefined, p, l), 'users')),
-      safe('sos', () => this.collect((p, l) => a.getSosBackupHistory(undefined, undefined, p, l), 'requests')),
+      safe('sos', () =>
+        this.collect((p, l) => a.getSosBackupHistory(undefined, undefined, p, l), 'requests'),
+      ),
     ]);
     const [revenue, transactions, contracts, voucherRows, claimRows, reviewRows] =
       await Promise.all([
@@ -138,7 +144,9 @@ export class AdminExportService {
             : Promise.resolve([]),
         ),
         safe('claims', () =>
-          claims ? this.collect((p, l) => claims.adminList(undefined, p, l), 'claims') : Promise.resolve([]),
+          claims
+            ? this.collect((p, l) => claims.adminList(undefined, p, l), 'claims')
+            : Promise.resolve([]),
         ),
         safe('reviews', () =>
           reviews
@@ -148,12 +156,27 @@ export class AdminExportService {
       ]);
 
     const jobTotal = (j: any): number | null =>
-      num(j.contract?.total_price) ?? num(j.total_price) ?? num(j.fixed_price) ?? num(j.target_price);
+      num(j.contract?.total_price) ??
+      num(j.total_price) ??
+      num(j.fixed_price) ??
+      num(j.target_price);
 
     const sheets: XlsxSheet[] = [
       {
         name: 'Đơn hàng',
-        headers: ['Mã đơn', 'Tiêu đề', 'Khách hàng', 'SĐT khách', 'Helper', 'Dịch vụ', 'Trạng thái', 'Tổng tiền (₫)', 'Phí nền tảng (₫)', 'Thanh toán', 'Ngày tạo'],
+        headers: [
+          'Mã đơn',
+          'Tiêu đề',
+          'Khách hàng',
+          'SĐT khách',
+          'Helper',
+          'Dịch vụ',
+          'Trạng thái',
+          'Tổng tiền (₫)',
+          'Phí nền tảng (₫)',
+          'Thanh toán',
+          'Ngày tạo',
+        ],
         rows: jobs.map(j => [
           String(j._id),
           j.title,
@@ -171,7 +194,13 @@ export class AdminExportService {
       {
         name: 'Doanh thu',
         headers: ['Tháng', 'Doanh thu ròng (₫)', 'Tổng thu (₫)', 'Hoàn tiền (₫)', 'Phí (₫)'],
-        rows: (revenue as any[]).map(r => [r.month, num(r.total), num(r.gross), num(r.refunds), num(r.fees)]),
+        rows: (revenue as any[]).map(r => [
+          r.month,
+          num(r.total),
+          num(r.gross),
+          num(r.refunds),
+          num(r.fees),
+        ]),
       },
       {
         name: 'Giao dịch',
@@ -188,7 +217,17 @@ export class AdminExportService {
       },
       {
         name: 'Thợ',
-        headers: ['Helper', 'SĐT', 'Email', 'Trạng thái', 'KYC', 'Rating', 'Đã hoàn thành', 'Điểm thợ', 'Ngày tạo'],
+        headers: [
+          'Helper',
+          'SĐT',
+          'Email',
+          'Trạng thái',
+          'KYC',
+          'Rating',
+          'Đã hoàn thành',
+          'Điểm thợ',
+          'Ngày tạo',
+        ],
         rows: helpers.map(h => [
           name(h.user_id),
           phone(h.user_id),
@@ -217,7 +256,16 @@ export class AdminExportService {
       },
       {
         name: 'Khiếu nại',
-        headers: ['Đơn hàng', 'Khách hàng', 'Thợ', 'Số tiền (₫)', 'Lý do', 'Trạng thái', 'Ngày tạo', 'Ngày khiếu nại'],
+        headers: [
+          'Đơn hàng',
+          'Khách hàng',
+          'Thợ',
+          'Số tiền (₫)',
+          'Lý do',
+          'Trạng thái',
+          'Ngày tạo',
+          'Ngày khiếu nại',
+        ],
         rows: disputes.map(j => [
           j.title,
           name(j.customer_id),
@@ -231,7 +279,15 @@ export class AdminExportService {
       },
       {
         name: 'Hợp đồng tháng',
-        headers: ['Hợp đồng', 'Khách hàng', 'Thợ phụ trách', 'Lương tháng (₫)', 'Khung giờ', 'Trạng thái', 'Ngày tạo'],
+        headers: [
+          'Hợp đồng',
+          'Khách hàng',
+          'Thợ phụ trách',
+          'Lương tháng (₫)',
+          'Khung giờ',
+          'Trạng thái',
+          'Ngày tạo',
+        ],
         rows: (contracts as any[]).map(c => [
           c.title ?? String(c._id),
           name(c.customer_id),
@@ -244,7 +300,20 @@ export class AdminExportService {
       },
       {
         name: 'Voucher',
-        headers: ['Mã', 'Mô tả', 'Loại ưu đãi', 'Giá trị ưu đãi', 'Giảm tối đa (₫)', 'Đơn tối thiểu (₫)', 'Đã dùng', 'Giới hạn lượt', 'Hiệu lực từ', 'Hiệu lực đến', 'Trạng thái', 'Ngày tạo'],
+        headers: [
+          'Mã',
+          'Mô tả',
+          'Loại ưu đãi',
+          'Giá trị ưu đãi',
+          'Giảm tối đa (₫)',
+          'Đơn tối thiểu (₫)',
+          'Đã dùng',
+          'Giới hạn lượt',
+          'Hiệu lực từ',
+          'Hiệu lực đến',
+          'Trạng thái',
+          'Ngày tạo',
+        ],
         rows: (voucherRows as any[]).map(v => [
           v.code,
           v.description ?? '',
@@ -262,7 +331,15 @@ export class AdminExportService {
       },
       {
         name: 'Yêu cầu bồi thường',
-        headers: ['Mã đơn', 'Khách', 'Đơn gốc', 'Số tiền yêu cầu (₫)', 'Số tiền duyệt (₫)', 'Trạng thái', 'Ngày gửi'],
+        headers: [
+          'Mã đơn',
+          'Khách',
+          'Đơn gốc',
+          'Số tiền yêu cầu (₫)',
+          'Số tiền duyệt (₫)',
+          'Trạng thái',
+          'Ngày gửi',
+        ],
         rows: (claimRows as any[]).map(c => [
           String(c._id),
           name(c.customer_id),
@@ -275,7 +352,16 @@ export class AdminExportService {
       },
       {
         name: 'SOS Backup',
-        headers: ['Thời gian', 'Đơn', 'Khách hàng', 'Thợ gốc', 'Thợ thay thế', 'Lý do SOS', 'Trạng thái', 'Cần chú ý'],
+        headers: [
+          'Thời gian',
+          'Đơn',
+          'Khách hàng',
+          'Thợ gốc',
+          'Thợ thay thế',
+          'Lý do SOS',
+          'Trạng thái',
+          'Cần chú ý',
+        ],
         rows: sos.map(s => [
           date(s.created_at),
           s.job_id?.title ?? s.job_title ?? '',
@@ -289,7 +375,15 @@ export class AdminExportService {
       },
       {
         name: 'Đánh giá',
-        headers: ['Khách hàng', 'Helper', 'Đánh giá (sao)', 'Nhận xét', 'Phản hồi helper', 'Kháng nghị', 'Ngày đánh giá'],
+        headers: [
+          'Khách hàng',
+          'Helper',
+          'Đánh giá (sao)',
+          'Nhận xét',
+          'Phản hồi helper',
+          'Kháng nghị',
+          'Ngày đánh giá',
+        ],
         rows: (reviewRows as any[]).map(r => [
           name(r.customer_id),
           name(r.helper_id),

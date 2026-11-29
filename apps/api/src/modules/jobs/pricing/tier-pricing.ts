@@ -98,7 +98,10 @@ export function computeKmSurcharge(distanceKm: number | null | undefined): {
   chargeable_km: number;
   km_surcharge: number;
 } {
-  const d = typeof distanceKm === 'number' && Number.isFinite(distanceKm) ? round1(Math.max(0, distanceKm)) : 0;
+  const d =
+    typeof distanceKm === 'number' && Number.isFinite(distanceKm)
+      ? round1(Math.max(0, distanceKm))
+      : 0;
   const chargeable = round1(Math.max(0, d - KM_FREE));
   return {
     distance_km: d,
@@ -194,7 +197,11 @@ export function computeJobPrice(input: JobPriceInput): JobPriceBreakdown {
     basePrice = input.rule.base_price;
     unit = input.rule.pricing_unit;
     if (unit === 'hour') {
-      const r = resolveBillableHours(input.timeStart, input.timeEnd, input.serviceEstimatedDurationMin);
+      const r = resolveBillableHours(
+        input.timeStart,
+        input.timeEnd,
+        input.serviceEstimatedDurationMin,
+      );
       hours = r.hours;
       hoursSource = r.source;
       labor = Math.round(basePrice * multiplier * hours);
@@ -302,7 +309,8 @@ export function pickTop3<T extends Top3Candidate>(
     }
     const better =
       c.score > cur.score ||
-      (c.score === cur.score && new Date(c.accepted_at).getTime() < new Date(cur.accepted_at).getTime());
+      (c.score === cur.score &&
+        new Date(c.accepted_at).getTime() < new Date(cur.accepted_at).getTime());
     if (better) best.set(tier, c);
   }
   return HELPER_TIERS.filter(t => best.has(t)).map(t => ({ ...(best.get(t) as T), tier: t }));
