@@ -660,7 +660,7 @@ export default function HelperDashboardScreen() {
                     isLoading={wLoading}
                     isError={wError}
                     onRetry={refetchWallet}
-                    theme="light"
+                    surface="plain"
                     textStyle={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}
                   />
                   <Text

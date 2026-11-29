@@ -35,22 +35,22 @@ export function OverdueJobBanner({
   return (
     <View
       style={{
-        backgroundColor: tc.isDark ? '#451A03' : '#FFFBEB',
+        backgroundColor: '#FFFBEB',
         borderWidth: 1.5,
-        borderColor: tc.isDark ? '#B45309' : '#F59E0B',
+        borderColor: '#F59E0B',
         borderRadius: 14,
         padding: 14,
         gap: 10,
       }}
     >
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-        <AlertTriangle size={20} color={tc.isDark ? '#FBBF24' : '#D97706'} style={{ marginTop: 2 }} />
+        <AlertTriangle size={20} color={'#D97706'} style={{ marginTop: 2 }} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text
             style={{
               fontSize: fs(13.5),
               fontWeight: '800',
-              color: tc.isDark ? '#FDE68A' : '#92400E',
+              color: '#92400E',
             }}
           >
             {t('overdue_banner_title')}
@@ -59,7 +59,7 @@ export function OverdueJobBanner({
           <Text
             style={{
               fontSize: fs(12.5),
-              color: tc.isDark ? '#FEF3C7' : '#78350F',
+              color: '#78350F',
               lineHeight: 18,
             }}
           >
@@ -124,7 +124,7 @@ export function OverdueJobBanner({
             gap: 6,
             backgroundColor: tc.surface,
             borderWidth: 1.5,
-            borderColor: tc.isDark ? '#7F1D1D' : '#FECACA',
+            borderColor: '#FECACA',
             borderRadius: 10,
             paddingHorizontal: 12,
             paddingVertical: 9,

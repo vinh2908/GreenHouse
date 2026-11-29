@@ -124,7 +124,12 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
         for (let i = 0; i < lines.length; i++) {
           const raw = lines[i];
           const trimmed = raw.trim();
-          if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('{/*')) {
+          if (
+            trimmed.startsWith('//') ||
+            trimmed.startsWith('/*') ||
+            trimmed.startsWith('*') ||
+            trimmed.startsWith('{/*')
+          ) {
             continue;
           }
           const codeOnly = raw.replace(/\/\/.*$/, '').replace(/\{\/\*.*?\*\/\}/g, '');
@@ -132,13 +137,27 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
 
           const win = lines.slice(Math.max(0, i - 6), Math.min(lines.length, i + 3)).join('\n');
           if (
-            ["lang === 'en'", "lang !== 'en'", 'isEn', 'label_en', 'en:', 'nameKey', 'titleKey', 'descKey', 'labelKey', 'RegExp'].some(
-              tok => win.includes(tok),
-            )
+            [
+              "lang === 'en'",
+              "lang !== 'en'",
+              'isEn',
+              'label_en',
+              'en:',
+              'nameKey',
+              'titleKey',
+              'descKey',
+              'labelKey',
+              'RegExp',
+            ].some(tok => win.includes(tok))
           ) {
             continue;
           }
-          if (/(MB Bank|ACB|Đà Nẵng|TP\.?HCM|Hà Nội|Việt\s*Nam|Quận|Huyện|Phường|Xã|Thành phố|t\(|measuredBox)/.test(codeOnly) || trimmed.startsWith('đo đúng')) {
+          if (
+            /(MB Bank|ACB|Đà Nẵng|TP\.?HCM|Hà Nội|Việt\s*Nam|Quận|Huyện|Phường|Xã|Thành phố|t\(|measuredBox)/.test(
+              codeOnly,
+            ) ||
+            trimmed.startsWith('đo đúng')
+          ) {
             continue;
           }
           offenses.push(`${rel}:${i + 1}: ${trimmed}`);
@@ -149,55 +168,23 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
     });
   });
 
-  describe('Mục 3: Dark mode palette & hardcoded light-mode color regressions', () => {
-    it('defines distinct non-#000000 layers in THEME_COLORS.dark', () => {
+  describe('Mục 3: Light-only palette & hardcoded color regressions', () => {
+    it('R24: THEME_COLORS chỉ còn light (dark palette đã gỡ)', () => {
       const uiSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'components/ui/index.tsx'), 'utf8');
-      expect(uiSrc).not.toContain("background: '#000000'");
-      expect(uiSrc).toContain("background: '#0B1120'");
-      expect(uiSrc).toContain("surface: '#1E293B'");
-      expect(uiSrc).toContain("subtle: '#334155'");
-      expect(uiSrc).toContain("border: '#475569'");
-      expect(uiSrc).toContain("text: '#F8FAFC'");
+      expect(uiSrc).not.toMatch(/^\s*dark:\s*\{/m);
+      expect(uiSrc).not.toContain("background: '#0B1120'");
+      expect(uiSrc).toContain("background: '#F8F9FA'");
     });
 
-    it('contains zero unguarded hardcoded light-mode colors in updated screens & pickers', () => {
-      const files = [
-        'app/(customer)/home.tsx',
-        'app/(customer)/services.tsx',
-        'components/common/date-time-bottom-sheet.tsx',
-        'components/common/time-dropdown-picker.tsx',
-        'app/receipt/[jobId].tsx',
-        'components/common/overdue-job-banner.tsx',
-      ];
-      const hexRe =
-        /(backgroundColor|background|borderColor|borderTopColor|borderBottomColor|color)\s*:\s*['"](#(?:FFF(?:FFF)?|F3F4F6|F9FAFB|F8FAFC|F1F5F9|E2E8F0|EAEFEF|E2ECE8|F6F8F7|0F172A|111827))['"]/i;
-      const offenses: string[] = [];
+    // R24: bỏ test "hardcoded light-mode colors chưa guard bằng tc.*" — test này chỉ
+    // có nghĩa khi còn dark mode. App giờ chỉ có light nên màu light cố định là hợp lệ.
 
-      for (const rel of files) {
-        const lines = fs.readFileSync(path.join(MOBILE_ROOT, rel), 'utf8').split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          const trimmed = line.trim();
-          if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) continue;
-          const m = line.match(hexRe);
-          if (!m) continue;
-          if (m[1] === 'color' && (m[2].toUpperCase() === '#FFF' || m[2].toUpperCase() === '#FFFFFF')) {
-            continue;
-          }
-          if (line.includes('isDark') || line.includes('tc.')) continue;
-          offenses.push(`${rel}:${i + 1}: ${trimmed}`);
-        }
-      }
-
-      expect(offenses).toEqual([]);
-    });
-
-    it('supports dark mode in tracking map document while preserving Goong attribution', () => {
+    it('R24: tracking map document chỉ còn light, vẫn giữ Goong attribution', () => {
       const docSrc = fs.readFileSync(
         path.join(MOBILE_ROOT, 'components/common/tracking-map-document.ts'),
         'utf8',
       );
-      expect(docSrc).toContain('isDark');
+      expect(docSrc).not.toContain('isDark');
       expect(docSrc).toContain('goong-attribution');
     });
   });

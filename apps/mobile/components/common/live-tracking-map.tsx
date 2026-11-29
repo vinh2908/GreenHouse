@@ -66,7 +66,7 @@ function LiveTrackingMapComponent({
   const socketConnected = socketStatus.status === 'connected';
   const [nowTick, setNowTick] = useState(() => Date.now());
   const hadHelperPosRef = useRef(false);
-  const mapHtml = useMemo(() => buildTrackingMapHtml(lang, tc.isDark), [lang, tc.isDark]);
+  const mapHtml = useMemo(() => buildTrackingMapHtml(lang), [lang]);
   const webviewSource = useMemo(() => ({ html: mapHtml }), [mapHtml]);
   const webViewRef = useRef<WebView>(null);
   const iframeRef = useRef<any>(null);
@@ -283,16 +283,7 @@ function LiveTrackingMapComponent({
       }
     }
     return trackingTitle(status, viewerRole, lang);
-  }, [
-    status,
-    title,
-    viewerRole,
-    lang,
-    socketConnected,
-    helperPos,
-    helperAgeMs,
-    isCustomerStale,
-  ]);
+  }, [status, title, viewerRole, lang, socketConnected, helperPos, helperAgeMs, isCustomerStale]);
 
   const state = {
     channel: 'greenhouse-tracking',
@@ -304,7 +295,6 @@ function LiveTrackingMapComponent({
     tracking: status === 'helper_on_the_way',
     viewerRole,
     socketConnected,
-    isDark: tc.isDark,
     gpsError: !!gpsError?.error,
     gpsErrorReason: gpsError?.reason || '',
     goongApiKey: process.env.EXPO_PUBLIC_GOONG_API_KEY || '',
@@ -387,7 +377,6 @@ function LiveTrackingMapComponent({
     helperPos?.recorded_at,
     viewerRole,
     socketConnected,
-    tc.isDark,
     status,
     send,
   ]);
@@ -410,12 +399,7 @@ function LiveTrackingMapComponent({
   return (
     <View style={{ width: '100%', gap: 8 }}>
       {/* Banner trạng thái đặt TRÊN khung map — Thẻ riêng ngoài map, 1 dòng không cắt chữ */}
-      <View
-        style={[
-          styles.topStatusCard,
-          tc.isDark && { backgroundColor: '#1E293B', borderWidth: 1, borderColor: tc.border },
-        ]}
-      >
+      <View style={styles.topStatusCard}>
         <View
           style={[
             styles.dot,
@@ -427,15 +411,10 @@ function LiveTrackingMapComponent({
         </Text>
       </View>
 
-      <View
-        style={[
-          styles.container,
-          { height, backgroundColor: tc.isDark ? '#1E293B' : tc.subtle },
-        ]}
-      >
+      <View style={[styles.container, { height, backgroundColor: tc.subtle }]}>
         {Platform.OS === 'web' ? (
           <iframe
-            key={`${retry}-${lang}-${tc.isDark ? 'dark' : 'light'}`}
+            key={`${retry}-${lang}`}
             ref={iframeRef}
             srcDoc={mapHtml}
             onLoad={() => {
@@ -452,7 +431,7 @@ function LiveTrackingMapComponent({
           />
         ) : (
           <WebView
-            key={`${retry}-${lang}-${tc.isDark ? 'dark' : 'light'}`}
+            key={`${retry}-${lang}`}
             ref={webViewRef}
             source={webviewSource}
             originWhitelist={['*']}
@@ -485,10 +464,7 @@ function LiveTrackingMapComponent({
         )}
         {loadError && (
           <TouchableOpacity
-            style={[
-              styles.error,
-              tc.isDark && { backgroundColor: '#422006', borderWidth: 1, borderColor: '#B45309' },
-            ]}
+            style={[styles.error]}
             accessibilityRole="button"
             onPress={() => {
               ready.current = false;
@@ -496,7 +472,7 @@ function LiveTrackingMapComponent({
               setRetry(value => value + 1);
             }}
           >
-            <Text style={{ color: tc.isDark ? '#FEF3C7' : '#78350F', fontWeight: '600' }}>
+            <Text style={{ color: '#78350F', fontWeight: '600' }}>
               {lang === 'en'
                 ? 'Unable to load map. Tap to retry.'
                 : 'Không tải được bản đồ. Chạm để thử lại.'}

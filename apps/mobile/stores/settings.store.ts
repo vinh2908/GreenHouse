@@ -10,15 +10,14 @@ import apiClient from '@/services/api-client';
 
 export type AppLanguage = 'vi' | 'en';
 export type TextSize = 'normal' | 'large';
-export type AppTheme = 'light' | 'dark';
+/** R24: app chỉ còn giao diện sáng. */
+export type AppTheme = 'light';
 
 interface SettingsState {
   language: AppLanguage;
   textSize: TextSize;
-  theme: AppTheme;
   setLanguage: (language: AppLanguage) => void;
   setTextSize: (textSize: TextSize) => void;
-  setTheme: (theme: AppTheme) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -26,18 +25,24 @@ export const useSettingsStore = create<SettingsState>()(
     set => ({
       language: 'vi',
       textSize: 'normal',
-      theme: 'light',
       setLanguage: language => {
         syncDayjsLocale(language);
         set({ language });
         apiClient.patch('/users/me', { language }).catch(() => {});
       },
       setTextSize: textSize => set({ textSize }),
-      setTheme: theme => set({ theme }),
     }),
     {
       name: 'gh_settings_v1',
       storage: createJSONStorage(() => AsyncStorage),
+      // R24: bỏ dark mode — không đọc/ghi theme đã lưu từ bản cũ.
+      partialize: state => ({ language: state.language, textSize: state.textSize }),
+      merge: (persisted, current) => {
+        const { theme: _legacyTheme, ...rest } = (persisted ?? {}) as Partial<SettingsState> & {
+          theme?: unknown;
+        };
+        return { ...current, ...rest };
+      },
       onRehydrateStorage: () => state => {
         if (state?.language) {
           syncDayjsLocale(state.language);

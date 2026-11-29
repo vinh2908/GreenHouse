@@ -2218,8 +2218,8 @@ export default function JobDetailScreen() {
                     return (
                       <View
                         style={{
-                          backgroundColor: tc.isDark ? '#1E3A8A33' : '#EFF6FF',
-                          borderColor: tc.isDark ? '#3B82F6' : '#93C5FD',
+                          backgroundColor: '#EFF6FF',
+                          borderColor: '#93C5FD',
                           borderWidth: 1,
                           borderRadius: 10,
                           paddingHorizontal: 12,
@@ -2230,7 +2230,7 @@ export default function JobDetailScreen() {
                           style={{
                             fontSize: fs(13),
                             fontWeight: '700',
-                            color: tc.isDark ? '#93C5FD' : '#1D4ED8',
+                            color: '#1D4ED8',
                           }}
                         >
                           {lang === 'en'
@@ -2350,7 +2350,7 @@ export default function JobDetailScreen() {
                               justifyContent: 'space-between',
                               alignItems: 'center',
                               marginTop: 6,
-                              backgroundColor: tc.isDark ? '#064E3B44' : '#ECFDF5',
+                              backgroundColor: '#ECFDF5',
                               padding: 8,
                               borderRadius: 8,
                               borderWidth: 1,

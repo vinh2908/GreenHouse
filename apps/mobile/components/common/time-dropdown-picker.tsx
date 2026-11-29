@@ -958,7 +958,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     },
     dropdownPillError: {
       borderColor: COLORS.error,
-      backgroundColor: tc.isDark ? '#450A0A' : '#FEF2F2',
+      backgroundColor: '#FEF2F2',
     },
     dropdownValue: {
       fontSize: fs(16),
@@ -1029,10 +1029,10 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       borderRadius: 8,
     },
     chipBadgeNew: {
-      backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+      backgroundColor: '#DCFCE7',
     },
     chipBadgeNight: {
-      backgroundColor: tc.isDark ? '#451A03' : '#FEF3C7',
+      backgroundColor: '#FEF3C7',
     },
     chipBadgeActive: {
       backgroundColor: 'rgba(255,255,255,0.25)',
@@ -1042,10 +1042,10 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       fontWeight: '800',
     },
     chipBadgeTextNew: {
-      color: tc.isDark ? '#34D399' : '#15803D',
+      color: '#15803D',
     },
     chipBadgeTextNight: {
-      color: tc.isDark ? '#FBBF24' : '#B45309',
+      color: '#B45309',
     },
     chipBadgeTextActive: {
       color: '#FFFFFF',
@@ -1092,7 +1092,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       borderRadius: 8,
     },
     modalItemActive: {
-      backgroundColor: tc.isDark ? '#064E3B' : COLORS.primaryLight,
+      backgroundColor: COLORS.primaryLight,
     },
     modalItemDisabled: {
       opacity: 0.35,
@@ -1103,7 +1103,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       color: tc.text,
     },
     modalItemTextActive: {
-      color: tc.isDark ? '#34D399' : COLORS.primary,
+      color: COLORS.primary,
       fontWeight: '800',
     },
     modalItemTextDisabled: {

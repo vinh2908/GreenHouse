@@ -13,7 +13,8 @@ interface WalletBalanceDisplayProps {
   errorStyle?: StyleProp<TextStyle>;
   containerStyle?: StyleProp<ViewStyle>;
   showRetryButton?: boolean;
-  theme?: 'dark' | 'light';
+  /** Nền đặt số dư: 'card' = thẻ ví màu đậm (chữ trắng), 'plain' = nền trắng. Không liên quan dark mode. */
+  surface?: 'card' | 'plain';
 }
 
 export function WalletBalanceDisplay({
@@ -25,7 +26,7 @@ export function WalletBalanceDisplay({
   errorStyle,
   containerStyle,
   showRetryButton = true,
-  theme = 'dark',
+  surface = 'card',
 }: WalletBalanceDisplayProps) {
   const { lang } = useTranslation();
 
@@ -37,7 +38,7 @@ export function WalletBalanceDisplay({
     );
   }
 
-  const isLight = theme === 'light';
+  const isLight = surface === 'plain';
 
   if (isError && (balance === undefined || balance === null)) {
     return (
