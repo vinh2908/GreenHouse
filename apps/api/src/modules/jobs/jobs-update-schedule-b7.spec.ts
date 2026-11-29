@@ -130,30 +130,6 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     return { customer, helperUser, job };
   }
 
-  // Coordinator fixup (R7 merge): R7 item 2 now REJECTS new quotes on
-  // past-start unassigned jobs at the submitQuote guard, so a pending quote
-  // on such a job can only exist if it was submitted while the start was
-  // still future (the real job-C shape) — seed it directly instead of
-  // going through the endpoint.
-  async function seedPendingQuote(job: any, helperUser: any) {
-    return QuoteModel.create({
-      job_id: job._id,
-      helper_id: helperUser._id,
-      status: QuoteStatus.PENDING,
-      labor_cost: 70000,
-      materials_cost: 0,
-      total_price: 70000,
-      estimated_duration: 2,
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    });
-  }
-
-  const quoteDto = {
-    labor_cost: 70000,
-    materials_cost: 0,
-    estimated_duration: 2,
-  } as never;
-
   beforeAll(async () => {
     mongoInstance = await startStandaloneMongo();
     conn = mongoInstance.conn;
@@ -203,61 +179,6 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     await ServiceModel.deleteMany({});
     await HelperModel.deleteMany({});
     await UserModel.deleteMany({});
-  });
-
-  it('B7-0 (repro): past start + pending quote -> accept throws the live error', async () => {
-    const { customer, helperUser, job } = await seedPastStartJob();
-    const quote = await seedPendingQuote(job, helperUser);
-    expect(quote.status).toBe(QuoteStatus.PENDING);
-
-    await expect(
-      service.selectQuote(String(customer._id), String(job._id), {
-        quote_id: String(quote._id),
-      }),
-    ).rejects.toThrow('Thời gian bắt đầu công việc đã qua');
-  });
-
-  it('B7-1: util patch + updateJob reschedules -> the SAME quote can then be accepted', async () => {
-    const { customer, helperUser, job } = await seedPastStartJob();
-    const quote = await seedPendingQuote(job, helperUser);
-
-    // The modal prefills the CURRENT schedule — even though it is past —
-    // and the pickers flag it; the user moves it to tomorrow 10:00.
-    const original = deriveEditSchedule(job as any);
-    expect(isFutureStart(original.date, original.timeStart)).toBe(false);
-    expect(validateEditSchedule(original)).toBe('past');
-    // Unchanged schedule sends NOTHING (no silent schedule invention).
-    expect(buildSchedulePatchIfChanged(original, original)).toBeNull();
-
-    const edited = {
-      date: vnDateKeyOffset(Date.now(), 1),
-      timeStart: '10:00',
-      durationMinutes: 120,
-    };
-    expect(validateEditSchedule(edited)).toBeNull();
-    const patch = buildSchedulePatchIfChanged(original, edited);
-    expect(patch).toEqual({
-      preferred_date: edited.date,
-      preferred_time_start: '10:00',
-      preferred_time_end: '12:00',
-    });
-
-    const updated = await service.updateJob(String(customer._id), String(job._id), patch as never);
-    expect(updated.preferred_time_start).toBe('10:00');
-    expect(updated.preferred_time_end).toBe('12:00');
-    const stored = await JobModel.findById(job._id).lean();
-    expect(new Date(stored.preferred_date).toISOString().slice(0, 10)).toBe(edited.date);
-
-    // The accept that threw in B7-0 now succeeds end to end.
-    const { job: acceptedJob, contract } = await service.selectQuote(
-      String(customer._id),
-      String(job._id),
-      { quote_id: String(quote._id) },
-    );
-    expect(acceptedJob.status).toBe(JobStatus.CONFIRMED);
-    expect(contract).not.toBeNull();
-    expect(String(contract!.job_id)).toBe(String(job._id));
-    expect(contract!.total_price).toBe(70000);
   });
 
   it('B7-2 (server guards the client mirrors): past / out-of-hours reschedule is rejected', async () => {

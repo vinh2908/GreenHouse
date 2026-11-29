@@ -426,22 +426,6 @@ describe('R8-B (cancelled / non-browsable job detail → 410 Gone, real mongod)'
       expect((loaded as any).cancelled_by_role).toBe('customer');
       expect(JSON.stringify(loaded)).not.toContain('0901234567');
     });
-
-    it('R13-N5-4 (the fix): getJobQuotes on a CANCELLED job still returns the helper’s own REJECTED quote + reason (R12-28 surface)', async () => {
-      const { customer, helperUser } = await seedUsers();
-      const job = await seedJob(String(customer._id), JobStatus.CANCELLED, {
-        cancellation_reason: AUTO_REASON,
-        cancelled_by_role: 'system',
-      });
-      await seedQuote(String(job._id), String(helperUser._id), QuoteStatus.REJECTED, {
-        rejection_reason: AUTO_REASON,
-      });
-
-      const quotes = await service.getJobQuotes(String(job._id), String(helperUser._id), 'helper');
-      expect(quotes).toHaveLength(1);
-      expect((quotes[0] as any).status).toBe(QuoteStatus.REJECTED);
-      expect((quotes[0] as any).rejection_reason).toBe(AUTO_REASON);
-    });
   });
 
   describe('isJobNoLongerAvailableError client mapper', () => {

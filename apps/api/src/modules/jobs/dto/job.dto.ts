@@ -132,6 +132,25 @@ export class CreateJobDto {
   @Min(1)
   @Max(4)
   helpers_needed?: number;
+
+  @ApiPropertyOptional({
+    description: 'R25: số máy (máy lạnh) / số mắt camera để tính giá (1–50, mặc định 1)',
+    minimum: 1,
+    maximum: 50,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  unit_quantity?: number;
+
+  @ApiPropertyOptional({
+    description: "R25: biến thể giá của dịch vụ — 'camera' = lắp camera (giá theo mắt)",
+    enum: ['camera'],
+  })
+  @IsOptional()
+  @IsIn(['camera'])
+  pricing_variant?: string;
 }
 
 export class InviteTeamMemberDto {
@@ -267,6 +286,15 @@ export class SelectQuoteDto {
   // P1-1: optional — when missing (or the old tomorrow-09:00 default), the
   // backend derives scheduled_at from the job's real preferred_date +
   // preferred_time_start instead of booking tomorrow 09:00.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  scheduled_at?: string;
+}
+
+/** R25: khách chọn 1 thợ trong Top 3 (thay select-quote) */
+export class SelectHelperDto {
+  @ApiProperty() @IsMongoId() helper_id: string;
   @ApiPropertyOptional()
   @IsOptional()
   @IsDateString()

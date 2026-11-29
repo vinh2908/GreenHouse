@@ -76,6 +76,15 @@ export class Service {
   @Prop({ default: 15 })
   platform_fee_percent: number;
 
+  // ── R25: giá chuẩn hạng Thường (tiền công, chưa gồm vật tư) ──────────────
+  /** Giá chuẩn (VNĐ) theo pricing_unit — bảng giá thị trường 2026 */
+  @Prop({ default: 0 })
+  base_price: number;
+
+  /** Đơn vị tính: hour | shift | package | device | camera | job */
+  @Prop({ type: String, enum: ['hour', 'shift', 'package', 'device', 'camera', 'job'] })
+  pricing_unit?: 'hour' | 'shift' | 'package' | 'device' | 'camera' | 'job';
+
   // ── Giá cam kết / Fixed price (Roadmap Phase 1 — Feature 7) ─────────────
   // 'quote' = thợ gửi báo giá như cũ; 'fixed' = giá cố định sàn công bố,
   // thợ nhận việc trực tiếp, không qua vòng báo giá.

@@ -207,6 +207,8 @@ export class ServicesService {
         category_id: categories[0]._id,
         name: 'Giúp việc theo giờ',
         slug: 'giup-viec-theo-gio',
+        base_price: 75000, // R25: giá chuẩn hạng Thường
+        pricing_unit: 'hour',
         description: 'Thuê người giúp việc theo số giờ linh hoạt.',
         price_range_min: 50000,
         price_range_max: 120000,
@@ -219,6 +221,8 @@ export class ServicesService {
         category_id: categories[1]._id,
         name: 'Giúp việc theo ngày',
         slug: 'giup-viec-theo-ngay',
+        base_price: 600000, // R25: giá chuẩn hạng Thường
+        pricing_unit: 'package',
         description: 'Thuê người giúp việc trọn ngày (8 tiếng).',
         price_range_min: 350000,
         price_range_max: 700000,
@@ -231,6 +235,8 @@ export class ServicesService {
         category_id: categories[2]._id,
         name: 'Tổng vệ sinh nhà',
         slug: 'tong-ve-sinh-nha',
+        base_price: 1000000, // R25: giá chuẩn hạng Thường
+        pricing_unit: 'package',
         description: 'Vệ sinh toàn diện căn nhà.',
         price_range_min: 500000,
         price_range_max: 3000000,
@@ -243,6 +249,8 @@ export class ServicesService {
         category_id: categories[3]._id,
         name: 'Giúp việc định kỳ',
         slug: 'giup-viec-dinh-ky',
+        base_price: 75000, // R25: giá chuẩn hạng Thường
+        pricing_unit: 'hour',
         description: 'Đặt lịch hàng tuần hoặc hàng tháng.',
         price_range_min: 40000,
         price_range_max: 100000,
@@ -255,6 +263,8 @@ export class ServicesService {
         category_id: categories[4]._id,
         name: 'Nấu ăn gia đình',
         slug: 'nau-an-gia-dinh',
+        base_price: 80000, // R25: giá chuẩn hạng Thường
+        pricing_unit: 'hour',
         description: 'Thuê người nấu bữa ăn tại nhà.',
         price_range_min: 80000,
         price_range_max: 200000,

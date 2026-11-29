@@ -27,6 +27,7 @@ async function seed() {
       base_price_min: 60000,
       base_price_max: 90000,
       pricing_unit: 'hour',
+      base_price: 75000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -39,7 +40,8 @@ async function seed() {
       description: 'Tổng vệ sinh toàn bộ nhà, căn hộ mới xây dựng, chà sàn công nghiệp, lau kính',
       base_price_min: 800000,
       base_price_max: 2500000,
-      pricing_unit: 'job',
+      pricing_unit: 'package',
+      base_price: 1000000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -52,7 +54,8 @@ async function seed() {
       description: 'Sửa chập điện, thay công tắc, ổ cắm, lắp đèn chiếu sáng, đi dây điện an toàn',
       base_price_min: 150000,
       base_price_max: 500000,
-      pricing_unit: 'job',
+      pricing_unit: 'shift',
+      base_price: 250000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -65,7 +68,8 @@ async function seed() {
       description: 'Thông tắc bồn cầu, chậu rửa, rò rỉ đường ống nước, thay vòi sen, phao bồn',
       base_price_min: 150000,
       base_price_max: 600000,
-      pricing_unit: 'job',
+      pricing_unit: 'shift',
+      base_price: 300000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -79,6 +83,7 @@ async function seed() {
       base_price_min: 150000,
       base_price_max: 350000,
       pricing_unit: 'device',
+      base_price: 250000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -92,6 +97,7 @@ async function seed() {
       base_price_min: 80000,
       base_price_max: 150000,
       pricing_unit: 'hour',
+      base_price: 80000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -105,7 +111,8 @@ async function seed() {
         'Sửa máy giặt không vắt, tủ lạnh không đông đá, kêu to, thay linh kiện chính hãng',
       base_price_min: 200000,
       base_price_max: 800000,
-      pricing_unit: 'device',
+      pricing_unit: 'shift',
+      base_price: 300000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),
@@ -118,7 +125,8 @@ async function seed() {
       description: 'Mở khóa cửa, làm chìa mới, lắp đặt hệ thống Camera giám sát an ninh gia đình',
       base_price_min: 150000,
       base_price_max: 1000000,
-      pricing_unit: 'job',
+      pricing_unit: 'shift',
+      base_price: 250000, // R25: giá chuẩn 2026 (hạng Thường)
       platform_fee_percent: 15,
       status: 'active',
       created_at: new Date(),

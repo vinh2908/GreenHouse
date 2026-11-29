@@ -234,56 +234,6 @@ describe('Overdue sweep: start notification + auto-cancel at +5m (R7, real mongo
 
   const notifOfType = (type: string) => notifyCreate.mock.calls.filter(c => c[0]?.type === type);
 
-  it('H1-a: 6 min past start, unassigned → auto-cancels; cancel notice exactly once; no money moves', async () => {
-    const job = await seedJob({
-      startOffsetMin: -6,
-      customer,
-      helperUser,
-      svc,
-      withQuote: true,
-    });
-    await service.sweepOverdueUnassignedJobs();
-
-    const stored = await JobModel.findById(job._id).lean();
-    expect(stored.status).toBe(JobStatus.CANCELLED);
-    expect(stored.cancellation_reason).toMatch(/Tự động hủy/);
-    expect(stored.cancelled_by_role).toBe('system');
-    expect(stored.events.map((e: any) => e.actor_role)).toContain('system');
-    // No money moved: payment untouched, no refund flags, no payments calls.
-    expect(stored.payment_status).toBe(PaymentStatus.UNPAID);
-    expect(stored.refund_pending_retry).toBeFalsy();
-    for (const fn of Object.values(payments)) expect(fn).not.toHaveBeenCalled();
-    // Pending quote rejected + helper told.
-    const quote = await QuoteModel.findOne({ job_id: job._id }).lean();
-    expect(quote.status).toBe(QuoteStatus.REJECTED);
-    // R12-28: báo giá bị từ chối có ghi lý do + thợ vẫn thấy được báo giá
-    // (trạng thái REJECTED) thay vì biến mất lặng lẽ — FAILS on base (không
-    // có rejection_reason; getJobQuotes lọc REJECTED khỏi phía thợ nên trả []).
-    expect(quote.rejection_reason).toMatch(/tự động hủy/);
-    const helperQuotes = await service.getJobQuotes(
-      String(job._id),
-      String(helperUser._id),
-      'helper',
-    );
-    expect(helperQuotes).toHaveLength(1);
-    expect((helperQuotes[0] as any).status).toBe(QuoteStatus.REJECTED);
-    expect((helperQuotes[0] as any).rejection_reason).toMatch(/tự động hủy/);
-    expect(notifOfType('system').length).toBe(1);
-    // Cancel notification exactly once (in-app + email); the start-time
-    // "no helper yet" notice is suppressed when the cancel is due already.
-    expect(notifOfType('job_auto_cancelled').length).toBe(1);
-    expect(notifOfType('job_auto_cancelled')[0][0].payload.job_id).toBe(String(job._id));
-    expect(notifOfType('job_no_helper_at_start').length).toBe(0);
-    expect(sendJobEmail).toHaveBeenCalledTimes(1);
-    expect(sendJobEmail.mock.calls[0][0]).toBe('khach@test.vn');
-    expect(sendJobEmail.mock.calls[0][1]).toMatch(/tự động hủy/i);
-
-    // Second sweep: still exactly once (idempotent — job no longer OPEN).
-    await service.sweepOverdueUnassignedJobs();
-    expect(notifOfType('job_auto_cancelled').length).toBe(1);
-    expect(sendJobEmail).toHaveBeenCalledTimes(1);
-  });
-
   it('H1-b: 1 min past start → start notification once (in-app + email), job stays OPEN; re-run does not re-notify', async () => {
     const job = await seedJob({ startOffsetMin: -1, customer, helperUser, svc });
     await service.sweepOverdueUnassignedJobs();

@@ -101,36 +101,23 @@ async function testFullFlow() {
     ` -> Đã tìm thấy đơn của khách: "${foundJob.title}" tại ${foundJob.address.district}`,
   );
 
-  // ─── BƯỚC 4: Thợ gửi báo giá ───────────────────────────────────────────────
-  console.log('\n📌 [BƯỚC 4] Thợ gửi báo giá cho đơn hàng...');
-  const quote = await post(
-    `/jobs/${newJob._id}/quotes`,
-    {
-      labor_cost: 350000,
-      estimated_duration: 2,
-      notes:
-        'Tôi mang theo đồng hồ đo điện fluke, dây điện Cadivi và aptomat Panasonic chính hãng để thay thế.',
-      available_date: new Date().toISOString().split('T')[0],
-    },
-    helperToken,
-  );
-  console.log(` -> ✅ Gửi báo giá thành công!`);
-  console.log(
-    ` -> Giá công báo: ${quote.labor_cost.toLocaleString()}đ | Phí sàn (15%): ${quote.platform_fee.toLocaleString()}đ | Thợ thực nhận: ${quote.helper_receives.toLocaleString()}đ`,
-  );
+  // ─── BƯỚC 4: Thợ bấm "Nhận đơn" (R25 — không nhập giá) ──────────────────
+  console.log('\n📌 [BƯỚC 4] Thợ bấm "Nhận đơn"...');
+  await post(`/jobs/${newJob._id}/accept`, {}, helperToken);
+  console.log(` -> ✅ Đã nhận đơn — chờ khách chọn trong Top 3`);
 
-  // ─── BƯỚC 5: Khách hàng xem báo giá & chọn Thợ ─────────────────────────────
-  console.log('\n📌 [BƯỚC 5] Khách hàng xem danh sách báo giá & chấp nhận Thợ...');
-  const quotesList = await get(`/jobs/${newJob._id}/quotes`, customerToken);
-  console.log(` -> Số báo giá nhận được: ${quotesList.length}`);
-  const selectedQuote = quotesList[0];
+  // ─── BƯỚC 5: Khách xem Top 3 & chọn Thợ ────────────────────────────────────
+  console.log('\n📌 [BƯỚC 5] Khách xem Top 3 thợ & chọn thợ...');
+  const top = await get(`/jobs/${newJob._id}/top-helpers`, customerToken);
+  console.log(` -> Số thợ trong Top 3: ${top.candidates.length}`);
+  const pick = top.candidates[0];
+  console.log(
+    ` -> Hạng ${pick.tier_label}: tổng ${pick.price.total_price.toLocaleString()}đ | Phí sàn: ${pick.price.platform_fee.toLocaleString()}đ | Thợ thực nhận: ${pick.price.helper_receives.toLocaleString()}đ`,
+  );
 
   const selectResult = await post(
-    `/jobs/${newJob._id}/select-quote`,
-    {
-      quote_id: selectedQuote._id,
-      scheduled_at: new Date().toISOString(),
-    },
+    `/jobs/${newJob._id}/select-helper`,
+    { helper_id: pick.helper_id, scheduled_at: new Date().toISOString() },
     customerToken,
   );
   console.log(` -> ✅ Khách đã chọn thợ! Hợp đồng đã được ký.`);

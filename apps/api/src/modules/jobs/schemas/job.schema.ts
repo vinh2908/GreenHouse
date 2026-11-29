@@ -55,6 +55,36 @@ const TeamMemberSchema = {
   responded_at: { type: Date },
 };
 
+/**
+ * R25: Thợ bấm "Nhận đơn" (thay báo giá). Mỗi thợ 1 lần/đơn.
+ * status: active = đang chờ khách chọn; withdrawn = thợ rút lại;
+ * selected = khách đã chọn; closed = hết lượt (đơn đủ thợ / hủy / hết hạn).
+ */
+const JobAcceptanceSchema = {
+  helper_id: { type: Types.ObjectId, ref: 'User', required: true },
+  accepted_at: { type: Date, required: true },
+  status: {
+    type: String,
+    enum: ['active', 'withdrawn', 'selected', 'closed'],
+    default: 'active',
+  },
+  withdrawn_at: { type: Date },
+  selected_at: { type: Date },
+  /** Snapshot giá đã tính khi khách chọn thợ này (đơn nhóm: mỗi thợ đúng giá của mình) */
+  price: { type: Object },
+};
+
+export type JobAcceptanceStatus = 'active' | 'withdrawn' | 'selected' | 'closed';
+
+export interface JobAcceptance {
+  helper_id: Types.ObjectId;
+  accepted_at: Date;
+  status: JobAcceptanceStatus;
+  withdrawn_at?: Date;
+  selected_at?: Date;
+  price?: Record<string, unknown>;
+}
+
 @Schema({ timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }, versionKey: '__v' })
 export class Job {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -251,6 +281,32 @@ export class Job {
     responded_at?: Date;
   }[];
 
+  // ── R25: Nhận đơn + Top 3 + giá theo hạng thợ ─────────────────────────────
+  @Prop({ type: [JobAcceptanceSchema], default: [] })
+  acceptances: JobAcceptance[];
+
+  /** Số máy (máy lạnh) / số mắt camera — mặc định 1 */
+  @Prop({ default: 1, min: 1, max: 50 })
+  unit_quantity: number;
+
+  /** Biến thể giá của dịch vụ (vd 'camera' cho "Sửa khóa & Lắp Camera") */
+  @Prop()
+  pricing_variant?: string;
+
+  /** Tiền đã chốt khi khách chọn thợ (cùng số với Contract) */
+  @Prop()
+  total_price?: number;
+
+  @Prop()
+  platform_fee?: number;
+
+  @Prop()
+  helper_receives?: number;
+
+  /** Breakdown giá (giá gốc × hệ số hạng + phụ thu km); đơn nhóm: tổng + từng thợ */
+  @Prop({ type: Object })
+  price_breakdown?: Record<string, unknown>;
+
   @Prop({ type: String, enum: PaymentStatus, default: PaymentStatus.UNPAID })
   payment_status: PaymentStatus;
 
@@ -402,6 +458,7 @@ JobSchema.index({ service_id: 1, status: 1 });
 JobSchema.index({ 'address.location': '2dsphere' });
 JobSchema.index({ status: 1, created_at: -1 });
 JobSchema.index({ status: 1, expires_at: 1 });
+JobSchema.index({ 'acceptances.helper_id': 1, status: 1 });
 
 // ─── Quote Schema ─────────────────────────────────────────────────────────────
 
@@ -499,6 +556,10 @@ export class Contract {
 
   @Prop({ type: Types.ObjectId, ref: 'Quote' })
   quote_id?: Types.ObjectId;
+
+  /** R25: breakdown giá theo công thức (giá gốc × hệ số hạng + phụ thu km) */
+  @Prop({ type: Object })
+  price_breakdown?: Record<string, unknown>;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   customer_id: Types.ObjectId;

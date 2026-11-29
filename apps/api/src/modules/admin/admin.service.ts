@@ -1680,8 +1680,26 @@ export class AdminService {
       job.estimated_duration,
     );
 
-    // F4 & R-B11: Kiểm tra giá đơn TRƯỚC atomic claim — cấm claim trước rồi mới check giá làm kẹt đơn
-    const agreedPrice = job.is_fixed_price ? job.fixed_price : job.target_price;
+    // F4 & R-B11: Tính giá TRƯỚC atomic claim — cấm claim trước rồi mới check giá làm kẹt đơn.
+    // R25: giá chốt tính bằng CÙNG công thức của khách chọn thợ (giá gốc × hệ số hạng
+    // + phụ thu km theo đường đi thật), không dùng target_price làm giá chốt nữa
+    // (trừ dịch vụ khác — giá gốc = target_price — và đơn giá cam kết).
+    let priceBreakdown: Record<string, unknown> | undefined;
+    let agreedPrice: number;
+    let formulaFee: number | undefined;
+    const isCustomService = !job.service_id || !!job.custom_service_name;
+    if (job.is_fixed_price) {
+      agreedPrice = job.fixed_price;
+    } else if (isCustomService && !((job.target_price ?? 0) > 0)) {
+      // Dịch vụ khác: giá gốc = target_price của khách — thiếu thì không có cơ sở tính giá
+      agreedPrice = 0;
+    } else {
+      const { tier, coords } = await this.jobsService.tierForHelperOnJob(job, helperId);
+      const price = await this.jobsService.priceJobForHelper(job, tier, coords);
+      agreedPrice = price.total_price;
+      formulaFee = price.platform_fee;
+      priceBreakdown = { ...price, helper_id: helperId, assigned_by: 'admin' };
+    }
     if (!agreedPrice || agreedPrice <= 0) {
       throw new BadRequestException(
         'Đơn chưa có giá chốt hoặc giá dự kiến hợp lệ, không thể gán thợ',
@@ -1721,7 +1739,7 @@ export class AdminService {
         platformFeeRate = service.platform_fee_percent / 100;
       }
     }
-    const platformFee = Math.round(totalPrice * platformFeeRate);
+    const platformFee = formulaFee ?? Math.round(totalPrice * platformFeeRate);
     const helperReceives = totalPrice - platformFee;
 
     const tomorrow = new Date();
@@ -1749,6 +1767,7 @@ export class AdminService {
         platform_fee: platformFee,
         helper_receives: helperReceives,
         warranty_days: 30,
+        price_breakdown: priceBreakdown,
         scheduled_at: scheduledAt,
       });
     } catch (contractErr) {
@@ -1759,6 +1778,10 @@ export class AdminService {
       throw contractErr;
     }
 
+    claimed.total_price = totalPrice;
+    claimed.platform_fee = platformFee;
+    claimed.helper_receives = helperReceives;
+    if (priceBreakdown) claimed.price_breakdown = priceBreakdown;
     claimed.events.push({
       status: targetStatus,
       note: `Admin gán thợ thủ công ${helperUser?.full_name ?? helperId} qua kết quả ghép Hungarian (Admin ID: ${adminId ?? 'hệ thống'})`,
