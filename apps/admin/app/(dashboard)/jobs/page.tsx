@@ -26,7 +26,7 @@ const JOB_STATUS_OPTIONS = [
   { value: '', label: 'Tất cả trạng thái' },
   { value: 'draft', label: 'Nháp' },
   { value: 'open', label: 'Mở' },
-  { value: 'receiving_quotes', label: 'Nhận báo giá' },
+  { value: 'receiving_quotes', label: 'Có thợ nhận đơn' },
   { value: 'quote_selected', label: 'Đã chọn báo giá' },
   { value: 'confirmed', label: 'Đã xác nhận' },
   { value: 'helper_on_the_way', label: 'Thợ trên đường' },

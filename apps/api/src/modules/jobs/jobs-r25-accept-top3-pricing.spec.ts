@@ -629,3 +629,20 @@ describe('R25 Phần 2.1 — endpoint báo giá cũ trả 410 Gone (không 500)'
     await expect(ctrl.getQuotes()).resolves.toEqual([]);
   });
 });
+
+describe('R25 Phần 4 — SOS Backup không phụ thuộc báo giá', () => {
+  it('module sos-backup không import Quote/QuoteModel — bỏ báo giá không đụng luồng SOS', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as typeof import('path');
+    const dir = path.join(__dirname, '..', 'sos-backup');
+    const files = fs
+      .readdirSync(dir)
+      .filter((f: string) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect(src).not.toMatch(/\bQuote(Model|Schema|Document|Status)?\b/);
+    }
+  });
+});

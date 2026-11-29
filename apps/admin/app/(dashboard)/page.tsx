@@ -15,7 +15,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Users, UserCheck, Briefcase, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { Users, UserCheck, Briefcase, TrendingUp, Download } from 'lucide-react';
 import {
   useDashboardStats,
   useAnalyticsSummary,
@@ -24,7 +25,16 @@ import {
   useRevenuePerMonth,
   useTopHelpers,
 } from '@/hooks/use-admin';
-import { StatCard, Card, CardHeader, CardTitle, CardContent, Loading } from '@/components/ui';
+import {
+  StatCard,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Loading,
+  Button,
+} from '@/components/ui';
+import { apiClient } from '@/lib/api-client';
 import { formatVND } from '@/lib/utils';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -97,9 +107,12 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
+        </div>
+        <ExportExcelButton />
       </div>
 
       {/* A77, C08, C12: Đếm số việc chờ xử lý kèm link và responsive flex-wrap */}
@@ -328,6 +341,43 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+    </div>
+  );
+}
+
+/** R25 Phần 5: tải 1 file .xlsx — mỗi bảng 1 sheet (đơn, doanh thu, thợ, khách, ...) */
+function ExportExcelButton() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const handleExport = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiClient.get('/admin/export/excel', { responseType: 'blob' });
+      const disposition = String(res.headers['content-disposition'] ?? '');
+      const match = /filename="?([^";]+)"?/.exec(disposition);
+      const fileName = match?.[1] ?? 'greenhouse-admin.xlsx';
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Xuất Excel thất bại, vui lòng thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button onClick={handleExport} loading={loading} disabled={loading}>
+        <Download className="mr-2 h-4 w-4" />
+        Xuất Excel
+      </Button>
+      {error ? <span className="text-xs text-red-600">{error}</span> : null}
     </div>
   );
 }

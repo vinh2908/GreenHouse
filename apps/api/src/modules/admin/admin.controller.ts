@@ -10,7 +10,10 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { AdminExportService } from './export/admin-export.service';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import {
@@ -57,7 +60,26 @@ export function parseAdminPagination(
 @Roles(UserRole.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly adminExportService: AdminExportService,
+  ) {}
+
+  // ─── R25 Phần 5: Xuất Excel toàn bộ (1 file, nhiều sheet) ─────────────────
+
+  @Get('export/excel')
+  @ApiOperation({ summary: '[Admin] Xuất Excel: mỗi bảng 1 sheet (đơn, doanh thu, thợ, ...)' })
+  async exportExcel(@Res() res: Response) {
+    const buffer = await this.adminExportService.buildWorkbook();
+    const fileName = this.adminExportService.fileName();
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.end(buffer);
+  }
 
   // ─── Dashboard ────────────────────────────────────────────────────────────
 

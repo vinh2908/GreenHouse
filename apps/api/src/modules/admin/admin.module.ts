@@ -5,6 +5,7 @@ import { JobsModule } from '../jobs/jobs.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { AdminExportService } from './export/admin-export.service';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { HelperProfile, HelperProfileSchema } from '../helpers/schemas/helper-profile.schema';
 import { Job, JobSchema, Contract, ContractSchema } from '../jobs/schemas/job.schema';
@@ -53,7 +54,7 @@ import { Service, ServiceSchema } from '../services/schemas/service.schema';
     forwardRef(() => JobsModule),
   ],
   controllers: [AdminController],
-  providers: [AdminService],
+  providers: [AdminService, AdminExportService],
   exports: [AdminService],
 })
 export class AdminModule {}
