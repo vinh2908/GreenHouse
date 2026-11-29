@@ -30,7 +30,6 @@ import {
   Phone,
   Ban,
   CheckCircle2,
-  DollarSign,
   MapPin,
   Clock,
   RotateCcw,
@@ -70,10 +69,10 @@ dayjs.extend(relativeTime);
 
 import {
   useJobDetail,
-  useJobQuotes,
   useJobContract,
   useJobReview,
-  useSubmitQuote,
+  useAcceptJob,
+  useWithdrawAcceptance,
   useHelperOnTheWay,
   useHelperArrived,
   useStartJob,
@@ -129,7 +128,6 @@ export default function HelperJobDetailScreen() {
   useJobSocketUpdates(id);
   const { width } = useWindowDimensions();
 
-  const { data: quotes } = useJobQuotes(id);
   const { data: contract } = useJobContract(id);
   const { data: helperProfile } = useHelperProfile();
   const gps = useLiveGpsStore(s => s.point);
@@ -219,7 +217,8 @@ export default function HelperJobDetailScreen() {
     (job as any)?.estimated_travel_minutes,
   ]);
 
-  const submitQuote = useSubmitQuote();
+  const acceptJobMutation = useAcceptJob();
+  const withdrawAcceptance = useWithdrawAcceptance();
   const acceptFixed = useAcceptFixedPrice();
   const rejectJob = useRejectJob();
   const unrejectJob = useUnrejectJob();
@@ -239,11 +238,6 @@ export default function HelperJobDetailScreen() {
   const completeJob = useCompleteJob();
   const confirmCashPayment = useConfirmCashPayment();
   const proposeAmendment = useProposeAmendment();
-
-  const [showQuoteModal, setShowQuoteModal] = useState(false);
-  const [laborCost, setLaborCost] = useState('');
-  const [estimatedDuration, setEstimatedDuration] = useState('3');
-  const [notes, setNotes] = useState('');
 
   // ── Contract Amendment Proposal States ───────────────────────────────────
   const [showAmendmentModal, setShowAmendmentModal] = useState(false);
@@ -431,38 +425,16 @@ export default function HelperJobDetailScreen() {
     }),
   );
 
-  // Kiểm tra xem thợ hiện tại đã gửi báo giá chưa (ẩn nếu đã từ chối hoặc báo giá không còn pending)
-  const myQuote = isRejectedByMe
-    ? null
-    : quotes?.find((q: any) => {
-        const helperId = typeof q.helper_id === 'string' ? q.helper_id : q.helper_id?._id;
-        return helperId === currentUser?._id && q.status === 'pending';
-      });
+  // R25: trạng thái "Nhận đơn" của chính thợ (server chỉ trả my_acceptance của
+  // người gọi, không lộ thợ khác). 'selected' = khách đã chọn mình.
+  const myAcceptance: {
+    status: 'active' | 'withdrawn' | 'selected' | 'closed';
+    accepted_at?: string;
+  } | null = isRejectedByMe ? null : ((job as any).my_acceptance ?? null);
+  const hasActiveAcceptance = myAcceptance?.status === 'active';
+  const myAcceptanceClosed = myAcceptance?.status === 'closed';
 
-  // R12-28: báo giá của chính thợ đã bị từ chối (vd đơn tự động hủy ở
-  // start+5) — trước đây getJobQuotes lọc REJECTED khỏi phía thợ nên báo giá
-  // "biến mất lặng lẽ"; giờ API trả cả REJECTED kèm rejection_reason.
-  const myRejectedQuote = quotes?.find((q: any) => {
-    const helperId = typeof q.helper_id === 'string' ? q.helper_id : q.helper_id?._id;
-    return helperId === currentUser?._id && q.status === 'rejected';
-  });
-
-  // B4: báo giá ĐÃ ĐƯỢC CHỌN của chính thợ được cổng isMyActiveJob dùng làm
-  // bằng chứng dự phòng (xem utils/job-assignment.ts) khi payload job còn cũ
-  // (helper_id null). API getJobQuotes đã trả cả 'accepted' cho thợ gọi
-  // (chỉ báo giá của chính mình).
-
-  const quoteServiceObj =
-    typeof job.service_id === 'object' && job.service_id ? (job.service_id as any) : null;
-
-  // S3 & M-17: fee percent shown for my quote comes from the server-computed
-  // split (helper_receives / total_price), never a hardcoded 15%.
-  const myQuoteFeePercent =
-    myQuote?.total_price > 0
-      ? Math.round(100 - (myQuote.helper_receives / myQuote.total_price) * 100)
-      : (quoteServiceObj?.platform_fee_percent ?? null);
-
-  const handleOpenQuoteModal = () => {
+  const handleAcceptJob = async () => {
     if (helperProfile?.verification_status !== 'approved') {
       const msg = t('helper_job.kyc_required_msg');
       Alert.alert(t('helper_job.kyc_required_title'), msg, [
@@ -471,38 +443,57 @@ export default function HelperJobDetailScreen() {
       ]);
       return;
     }
-    setShowQuoteModal(true);
-  };
-  const total = Number(laborCost) || 0;
-  // H11: Bỏ fallback ?? 15 — không có phí thật thì không bịa 15%
-  const quoteFeePercent: number | null = quoteServiceObj?.platform_fee_percent ?? null;
-  const platformFee = quoteFeePercent != null ? Math.round((total * quoteFeePercent) / 100) : null;
-  const helperReceives = platformFee != null ? total - platformFee : null;
-
-  const handleSubmitQuote = async () => {
-    if (!laborCost || !Number.isFinite(Number(laborCost)) || Number(laborCost) < 50000) {
-      Toast.show({ type: 'error', text1: t('helper_job.min_quote_toast') });
-      return;
-    }
     try {
-      await submitQuote.mutateAsync({
-        jobId: id!,
-        labor_cost: Number(laborCost),
-        estimated_duration: Number(estimatedDuration),
-        notes: notes || undefined,
-      });
+      await acceptJobMutation.mutateAsync(id!);
       Toast.show({
         type: 'success',
-        text1: t('helper_job.quote_success_title'),
-        text2: t('helper_job.quote_success_desc'),
+        text1: lang === 'en' ? 'Job accepted' : 'Đã nhận đơn',
+        text2:
+          lang === 'en'
+            ? 'Waiting for the customer to choose from the Top 3.'
+            : 'Đang chờ khách chọn trong Top 3 thợ.',
       });
-      setShowQuoteModal(false);
     } catch (err: unknown) {
       const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
         ?.message;
-      const msg = serverMsg ? mapServerErrorMessage(serverMsg, lang) : t('helper_job.quote_fail');
-      Toast.show({ type: 'error', text1: msg });
+      Toast.show({
+        type: 'error',
+        text1: serverMsg
+          ? mapServerErrorMessage(serverMsg, lang)
+          : lang === 'en'
+            ? 'Could not accept the job'
+            : 'Không nhận được đơn',
+      });
     }
+  };
+
+  const handleWithdrawAcceptance = () => {
+    Alert.alert(
+      lang === 'en' ? 'Withdraw acceptance?' : 'Rút lại nhận đơn?',
+      lang === 'en'
+        ? 'You will be removed from the customer’s Top 3 for this job.'
+        : 'Bạn sẽ không còn nằm trong Top 3 thợ khách đang xem cho đơn này.',
+      [
+        { text: t('common_cancel'), style: 'cancel' },
+        {
+          text: lang === 'en' ? 'Withdraw' : 'Rút lại',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await withdrawAcceptance.mutateAsync(id!);
+              Toast.show({ type: 'success', text1: lang === 'en' ? 'Withdrawn' : 'Đã rút lại' });
+            } catch (err: unknown) {
+              const serverMsg = (err as { response?: { data?: { message?: string } } })?.response
+                ?.data?.message;
+              Toast.show({
+                type: 'error',
+                text1: serverMsg ? mapServerErrorMessage(serverMsg, lang) : t('common_error'),
+              });
+            }
+          },
+        },
+      ],
+    );
   };
 
   // Feature 7/9: đơn giá cam kết hoặc đơn bảo hành — nhận trực tiếp, ẩn form báo giá
@@ -907,6 +898,12 @@ export default function HelperJobDetailScreen() {
     ]);
   };
 
+  // R25: khách đã chọn mình (my_acceptance = selected) là bằng chứng dự phòng
+  // cho cổng B4 khi payload job còn cũ (helper_id null) — thay báo giá accepted cũ.
+  const quotes =
+    myAcceptance?.status === 'selected' && currentUser?._id
+      ? [{ helper_id: currentUser._id, status: 'accepted' }]
+      : [];
   // B4: cổng "đơn đang làm của tôi" — xem utils/job-assignment.ts. Ngoài
   // job.helper_id còn chấp nhận báo giá accepted của chính thợ (khi helper_id
   // còn null vì payload cũ), để 3 thẻ khách / hợp đồng / tiến độ không biến
@@ -925,10 +922,7 @@ export default function HelperJobDetailScreen() {
     contract?.helper_receives ??
     (job as any)?.helper_payout ??
     (job as any)?.final_price ??
-    quotes?.find((q: any) => {
-      const hId = typeof q.helper_id === 'string' ? q.helper_id : q.helper_id?._id;
-      return hId === currentUser?._id;
-    })?.helper_receives;
+    (job as any)?.helper_receives;
 
   const completedAt =
     job?.completed_at ??
@@ -1036,9 +1030,8 @@ export default function HelperJobDetailScreen() {
                 <Text style={{ fontWeight: '600' }}>{job.cancellation_reason}</Text>
               </Text>
             ) : null}
-            {/* R12-28: báo giá của thợ đã bị từ chối kèm lý do — không để báo
-                giá "biến mất lặng lẽ" khi đơn tự động hủy. */}
-            {myRejectedQuote ? (
+            {/* R25: thợ đã nhận đơn nhưng đơn hủy / hết hạn → nhãn "Đã hết lượt". */}
+            {myAcceptanceClosed ? (
               <View
                 style={{
                   flexDirection: 'row',
@@ -1050,23 +1043,11 @@ export default function HelperJobDetailScreen() {
                 }}
               >
                 <Badge
-                  label={lang === 'en' ? 'Quote rejected' : 'Báo giá đã bị từ chối'}
+                  label={lang === 'en' ? 'No longer in the running' : 'Đã hết lượt'}
                   color={COLORS.gray[200]}
                   textColor={COLORS.gray[600]}
                   size="sm"
                 />
-                {(myRejectedQuote as any)?.rejection_reason ? (
-                  <Text
-                    style={{
-                      fontSize: fs(12),
-                      color: tc.textSecondary,
-                      fontStyle: 'italic',
-                      flex: 1,
-                    }}
-                  >
-                    {(myRejectedQuote as any).rejection_reason}
-                  </Text>
-                ) : null}
               </View>
             ) : null}
             <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
@@ -1777,8 +1758,8 @@ export default function HelperJobDetailScreen() {
                       type: 'success',
                       text1:
                         lang === 'en'
-                          ? 'Job unhidden, you can now submit a quote'
-                          : 'Đã hoàn tác, bạn có thể gửi báo giá cho đơn này',
+                          ? 'Job unhidden, you can accept it again'
+                          : 'Đã hoàn tác, bạn có thể nhận đơn này',
                     });
                   }}
                   style={{
@@ -1878,7 +1859,15 @@ export default function HelperJobDetailScreen() {
                   onPress={handleRejectJob}
                 />
               </Card>
-            ) : myQuote ? (
+            ) : myAcceptanceClosed ? (
+              <Card style={{ backgroundColor: tc.subtle, padding: 16, gap: 6 }}>
+                <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textSecondary }}>
+                  {lang === 'en'
+                    ? 'The customer chose another helper'
+                    : 'Khách đã chọn thợ khác cho đơn này'}
+                </Text>
+              </Card>
+            ) : hasActiveAcceptance ? (
               <Card
                 style={{
                   backgroundColor: COLORS.successLight,
@@ -1890,73 +1879,37 @@ export default function HelperJobDetailScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <CheckCircle2 size={16} color={COLORS.success} />
                   <Text style={{ fontWeight: '800', fontSize: fs(15), color: COLORS.success }}>
-                    {myQuote.status === 'accepted'
-                      ? lang === 'en'
-                        ? 'Your quote has been selected!'
-                        : 'Báo giá của bạn đã được chọn!'
-                      : lang === 'en'
-                        ? 'You submitted a quote for this job'
-                        : 'Bạn đã gửi báo giá cho đơn này'}
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginTop: 4,
-                  }}
-                >
-                  <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                    {lang === 'en' ? 'Quoted labor price:' : 'Giá công đã báo:'}
-                  </Text>
-                  <PriceText amount={myQuote.total_price} size={16} />
-                </View>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
                     {lang === 'en'
-                      ? `Net wallet payout ${myQuoteFeePercent != null ? `(-${myQuoteFeePercent}%)` : '(fee per service)'}:`
-                      : `Thực nhận về ví ${myQuoteFeePercent != null ? `(trừ ${myQuoteFeePercent}%)` : '(phí theo dịch vụ)'}:`}
+                      ? 'Job accepted — waiting for the customer to choose'
+                      : 'Đã nhận đơn — chờ khách chọn'}
                   </Text>
-                  <PriceText amount={myQuote.helper_receives} size={15} color={COLORS.success} />
                 </View>
-                <Text
-                  style={{
-                    fontSize: fs(12),
-                    color: tc.textMuted,
-                    marginTop: 2,
-                    fontStyle: 'italic',
-                  }}
-                >
-                  {myQuote.status === 'accepted'
-                    ? lang === 'en'
-                      ? 'Waiting for the customer to select the remaining team helpers before starting.'
-                      : 'Đang chờ khách hàng chọn đủ số thợ cho đơn nhóm để bắt đầu.'
-                    : lang === 'en'
-                      ? 'Waiting for customer review and selection.'
-                      : 'Đang chờ khách hàng xem xét và lựa chọn bạn.'}
+                <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 18 }}>
+                  {lang === 'en'
+                    ? 'The customer sees the top helper of each tier (Premium / Plus / Standard) with a price calculated from the service rate, your tier and the road distance. You will be notified when chosen.'
+                    : 'Khách thấy 1 thợ điểm cao nhất mỗi hạng (Premium / Plus / Thường) với giá tính sẵn theo giá dịch vụ, hạng của bạn và quãng đường đi. Bạn sẽ được báo khi khách chọn.'}
                 </Text>
                 <Button
-                  title={lang === 'en' ? 'Decline / Skip this job' : 'Từ chối / Bỏ qua đơn này'}
+                  title={lang === 'en' ? 'Withdraw acceptance' : 'Rút lại nhận đơn'}
                   variant="outline"
-                  loading={rejectJob.isPending}
-                  onPress={handleRejectJob}
+                  loading={withdrawAcceptance.isPending}
+                  onPress={handleWithdrawAcceptance}
                   style={{ marginTop: 6 }}
                 />
               </Card>
             ) : (
               <View style={{ gap: 10 }}>
                 <Button
-                  title={lang === 'en' ? 'Send quote to customer' : 'Gửi báo giá cho khách'}
-                  onPress={handleOpenQuoteModal}
-                  icon={<DollarSign size={18} color="#fff" />}
+                  title={lang === 'en' ? 'Accept job' : 'Nhận đơn'}
+                  onPress={handleAcceptJob}
+                  loading={acceptJobMutation.isPending}
+                  icon={<CheckCircle2 size={18} color="#fff" />}
                 />
+                <Text style={{ fontSize: fs(12), color: tc.textMuted, textAlign: 'center' }}>
+                  {lang === 'en'
+                    ? 'No price to enter — the price is calculated automatically.'
+                    : 'Không cần nhập giá — giá được tính tự động theo công thức.'}
+                </Text>
                 <Button
                   title={lang === 'en' ? 'Decline / Skip this job' : 'Từ chối / Bỏ qua đơn này'}
                   variant="outline"
@@ -2232,214 +2185,6 @@ export default function HelperJobDetailScreen() {
                 }
                 loading={proposeAmendment.isPending}
                 onPress={handleSubmitAmendment}
-              />
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
-
-      {/* ── Quote Modal ───────────────────────────────────────────────── */}
-      <Modal visible={showQuoteModal} animationType="slide" presentationStyle="pageSheet">
-        <View
-          style={{ flex: 1, backgroundColor: tc.surface, paddingTop: Math.max(insets.top, 16) }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 20 }}>
-            <TouchableOpacity onPress={() => setShowQuoteModal(false)}>
-              <X size={24} color={COLORS.gray[700]} />
-            </TouchableOpacity>
-            <Text
-              style={{
-                fontSize: fs(18),
-                fontWeight: '800',
-                marginLeft: 12,
-                color: tc.text,
-              }}
-            >
-              {t('helper_job.quote_modal_title')}
-            </Text>
-          </View>
-
-          <KeyboardAvoidingView
-            style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          >
-            <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }}>
-              <View style={{ gap: 8 }}>
-                <Text style={{ fontWeight: '700', color: tc.textSecondary }}>
-                  {t('helper_job.labor_price_label')}
-                </Text>
-                <TextInput
-                  style={{
-                    borderWidth: 1.5,
-                    borderColor: tc.border,
-                    borderRadius: 14,
-                    padding: 14,
-                    fontSize: fs(22),
-                    fontWeight: '800',
-                    color: tc.text,
-                  }}
-                  placeholder={lang === 'en' ? 'E.g., 300000' : 'VD: 300000'}
-                  value={laborCost}
-                  onChangeText={setLaborCost}
-                  keyboardType="numeric"
-                  placeholderTextColor={COLORS.gray[400]}
-                />
-                {laborCost !== '' && !Number.isFinite(Number(laborCost)) && (
-                  <Text
-                    style={{
-                      fontSize: fs(12),
-                      color: COLORS.error,
-                      fontWeight: '600',
-                      marginTop: 4,
-                    }}
-                  >
-                    {lang === 'en' ? 'Price must be a number' : 'Giá phải là số'}
-                  </Text>
-                )}
-                {laborCost !== '' &&
-                  Number.isFinite(Number(laborCost)) &&
-                  Number(laborCost) < 50000 && (
-                    <Text
-                      style={{
-                        fontSize: fs(12),
-                        color: COLORS.error,
-                        fontWeight: '600',
-                        marginTop: 4,
-                      }}
-                    >
-                      {t('helper_job.min_quote_warning')} (
-                      {lang === 'en' ? 'current: ' : 'hiện tại: '}
-                      {formatCurrency(Number(laborCost), lang)}₫)
-                    </Text>
-                  )}
-              </View>
-
-              {total > 0 && (
-                <Card style={{ backgroundColor: COLORS.primaryLight, gap: 10 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={{ color: tc.textSecondary, fontWeight: '600' }}>
-                      {t('helper_job.cust_pays')}
-                    </Text>
-                    <PriceText amount={total} size={14} color={tc.text} bold={false} />
-                  </View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ color: tc.textMuted, fontWeight: '500' }}>
-                      {quoteFeePercent != null
-                        ? lang === 'en'
-                          ? `Platform fee (${quoteFeePercent}%)`
-                          : `Phí nền tảng (${quoteFeePercent}%)`
-                        : lang === 'en'
-                          ? 'Platform fee'
-                          : 'Phí sàn'}
-                    </Text>
-                    {platformFee != null ? (
-                      <PriceText
-                        amount={platformFee}
-                        size={14}
-                        color={COLORS.gray[500]}
-                        bold={false}
-                      />
-                    ) : (
-                      <Text style={{ fontSize: fs(13), color: tc.textMuted, fontStyle: 'italic' }}>
-                        {lang === 'en' ? 'Fee not set yet' : 'Chưa có phí'}
-                      </Text>
-                    )}
-                  </View>
-                  <Separator my={4} />
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <Text style={{ fontWeight: '800', color: tc.text }}>
-                      {t('helper_job.net_payout')}
-                    </Text>
-                    {helperReceives != null ? (
-                      <PriceText amount={helperReceives} size={17} />
-                    ) : (
-                      <Text style={{ fontSize: fs(13), fontWeight: '700', color: tc.textMuted }}>
-                        {lang === 'en' ? 'Calculated upon fee setting' : 'Xác định khi có phí'}
-                      </Text>
-                    )}
-                  </View>
-                </Card>
-              )}
-
-              <View style={{ gap: 8 }}>
-                <Text style={{ fontWeight: '700', color: tc.textSecondary }}>
-                  {t('helper_job.est_hours')}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  {[1, 2, 3, 4, 5, 6, 8].map(h => (
-                    <TouchableOpacity
-                      key={h}
-                      onPress={() => setEstimatedDuration(String(h))}
-                      style={{
-                        paddingHorizontal: 16,
-                        paddingVertical: 10,
-                        borderRadius: 14,
-                        borderWidth: 2,
-                        borderColor:
-                          estimatedDuration === String(h) ? COLORS.primary : COLORS.gray[200],
-                        backgroundColor:
-                          estimatedDuration === String(h) ? COLORS.primaryLight : '#fff',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontWeight: '800',
-                          color:
-                            estimatedDuration === String(h) ? COLORS.primary : COLORS.gray[700],
-                        }}
-                      >
-                        {h}h
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-
-              <View style={{ gap: 8 }}>
-                <Text style={{ fontWeight: '700', color: tc.textSecondary }}>
-                  {t('helper_job.quote_notes_label')}
-                </Text>
-                <TextInput
-                  style={{
-                    borderWidth: 1.5,
-                    borderColor: tc.border,
-                    borderRadius: 14,
-                    padding: 14,
-                    fontSize: fs(15),
-                    minHeight: 80,
-                    textAlignVertical: 'top',
-                    color: tc.text,
-                  }}
-                  placeholder={t('helper_job.quote_notes_placeholder')}
-                  value={notes}
-                  onChangeText={setNotes}
-                  multiline
-                  placeholderTextColor={COLORS.gray[400]}
-                />
-              </View>
-
-              <Button
-                title={t('helper_job.submit_quote_btn')}
-                loading={submitQuote.isPending}
-                disabled={
-                  !laborCost ||
-                  !Number.isFinite(Number(laborCost)) ||
-                  Number(laborCost) < 50000 ||
-                  submitQuote.isPending
-                }
-                onPress={handleSubmitQuote}
               />
             </ScrollView>
           </KeyboardAvoidingView>

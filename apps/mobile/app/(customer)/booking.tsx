@@ -216,6 +216,9 @@ export default function BookingScreen() {
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherPreview, setVoucherPreview] = useState<VoucherPreview | null>(null);
   const [helpersNeeded, setHelpersNeeded] = useState(1); // Đơn nhóm (Feature 5)
+  // R25: số máy (máy lạnh) / số mắt camera + biến thể "Lắp camera" của dịch vụ khóa
+  const [unitQuantity, setUnitQuantity] = useState(1);
+  const [pricingVariant, setPricingVariant] = useState<'' | 'camera'>('');
 
   const [step, setStep] = useState(params.service_id || params.custom_service_name ? 1 : 0);
   const [selectedService, setSelectedService] = useState<string>(
@@ -432,6 +435,8 @@ export default function BookingScreen() {
   const resetForm = () => {
     setStep(0);
     setSelectedService('');
+    setUnitQuantity(1);
+    setPricingVariant('');
     setAddress({
       full_address: '',
       ward: '',
@@ -462,6 +467,10 @@ export default function BookingScreen() {
 
   const svcList = services && services.length > 0 ? services : [];
   const selectedServiceData = svcList.find(s => s._id === selectedService);
+  // R25: giá máy lạnh tính theo số máy, lắp camera theo số mắt
+  const isAcService = selectedServiceData?.slug === 'ac_repair';
+  const isLocksmith = selectedServiceData?.slug === 'locksmith';
+  const showQuantity = isAcService || (isLocksmith && pricingVariant === 'camera');
   // Feature 7: dịch vụ giá cam kết — giá cố định, không qua vòng báo giá
   const isFixedPriceService =
     selectedServiceData?.pricing_model === 'fixed' && (selectedServiceData?.fixed_price ?? 0) > 0;
@@ -1259,6 +1268,8 @@ export default function BookingScreen() {
           offerToFavorite && params.favorite_helper_id ? params.favorite_helper_id : undefined,
         voucher_code: voucherPreview ? voucherCode : undefined,
         helpers_needed: helpersNeeded > 1 ? helpersNeeded : undefined,
+        unit_quantity: showQuantity && unitQuantity > 1 ? unitQuantity : undefined,
+        pricing_variant: isLocksmith && pricingVariant === 'camera' ? 'camera' : undefined,
       });
       resetForm();
       router.replace('/(customer)/jobs');
@@ -2708,6 +2719,111 @@ export default function BookingScreen() {
                 </Card>
               )}
 
+              {/* ── R25: số máy / lắp camera (giá tính theo máy / mắt) ──────── */}
+              {(isAcService || isLocksmith) && (
+                <Card style={{ gap: 10 }}>
+                  {isLocksmith ? (
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {(
+                        [
+                          ['', lang === 'en' ? 'Lock repair' : 'Sửa khóa'],
+                          ['camera', lang === 'en' ? 'Camera install' : 'Lắp camera'],
+                        ] as const
+                      ).map(([v, label]) => (
+                        <TouchableOpacity
+                          key={v || 'lock'}
+                          onPress={() => setPricingVariant(v)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 10,
+                            borderRadius: 14,
+                            borderWidth: 1.5,
+                            borderColor: pricingVariant === v ? COLORS.primary : COLORS.gray[200],
+                            backgroundColor: pricingVariant === v ? COLORS.primaryLight : '#fff',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontWeight: '800',
+                              fontSize: fs(14),
+                              color: pricingVariant === v ? COLORS.primaryDark : COLORS.gray[700],
+                            }}
+                          >
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : null}
+                  {showQuantity ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Text
+                        style={{ flex: 1, fontWeight: '800', fontSize: fs(15), color: tc.text }}
+                      >
+                        {isAcService
+                          ? lang === 'en'
+                            ? 'Number of AC units'
+                            : 'Số máy lạnh'
+                          : lang === 'en'
+                            ? 'Number of cameras'
+                            : 'Số mắt camera'}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setUnitQuantity(q => Math.max(1, q - 1))}
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 18,
+                          borderWidth: 1.5,
+                          borderColor: COLORS.gray[200],
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
+                          −
+                        </Text>
+                      </TouchableOpacity>
+                      <Text
+                        style={{
+                          minWidth: 28,
+                          textAlign: 'center',
+                          fontSize: fs(16),
+                          fontWeight: '800',
+                          color: tc.text,
+                        }}
+                      >
+                        {unitQuantity}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => setUnitQuantity(q => Math.min(50, q + 1))}
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 18,
+                          borderWidth: 1.5,
+                          borderColor: COLORS.primary,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text
+                          style={{ fontSize: fs(18), fontWeight: '800', color: COLORS.primary }}
+                        >
+                          +
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                  <Text style={{ fontSize: fs(12), color: tc.textMuted, lineHeight: 17 }}>
+                    {lang === 'en'
+                      ? 'Labor is priced per unit (AC 250,000₫/unit, camera 200,000₫/camera at Standard tier). Materials are billed separately.'
+                      : 'Tiền công tính theo máy / mắt (máy lạnh 250.000₫/máy, camera 200.000₫/mắt ở hạng Thường). Vật tư tính riêng theo thực tế.'}
+                  </Text>
+                </Card>
+              )}
+
               {/* ── Đơn nhóm: số thợ cần ────────────────────────────────── */}
               <Card style={{ gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -2895,7 +3011,8 @@ export default function BookingScreen() {
                 } else if (currentEstimateAmount > 0) {
                   subtotalText = `${fmtNum(currentEstimateAmount)}₫`;
                 } else {
-                  subtotalText = lang === 'en' ? 'Quoted upon offer' : 'Thợ báo giá theo thực tế';
+                  subtotalText =
+                    lang === 'en' ? 'By helper tier + distance' : 'Theo hạng thợ + quãng đường';
                 }
 
                 const calcDiscount = voucherPreview

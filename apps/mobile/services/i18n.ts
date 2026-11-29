@@ -89,8 +89,8 @@ export const STRINGS = {
   onboarding_start: { vi: 'Bắt đầu', en: 'Get started' },
   onboarding_1_title: { vi: 'Đặt dịch vụ trong 1 phút', en: 'Book a service in 1 minute' },
   onboarding_1_body: {
-    vi: 'Chọn dịch vụ, chọn giờ, mô tả yêu cầu — thợ gần bạn sẽ báo giá. Bạn chọn báo giá phù hợp rồi chờ thợ đến.',
-    en: 'Pick a service, time and describe the job — nearby helpers quote a price. Choose the quote you like and wait for the helper.',
+    vi: 'Chọn dịch vụ, chọn giờ, mô tả yêu cầu — thợ gần bạn bấm Nhận đơn. Bạn chọn 1 trong Top 3 thợ với giá tính sẵn rồi chờ thợ đến.',
+    en: 'Pick a service, time and describe the job — nearby helpers accept it. Choose one of the Top 3 helpers at a pre-calculated price and wait for them.',
   },
   onboarding_2_title: { vi: 'SOS luôn ở ngay tay', en: 'SOS is always at hand' },
   onboarding_2_body: {
@@ -113,7 +113,7 @@ export const STRINGS = {
   // ─── Job statuses (dùng qua JobStatusBadge) ───────────────────────────────
   status_draft: { vi: 'Bản nháp', en: 'Draft' },
   status_open: { vi: 'Đang tìm thợ', en: 'Finding helper' },
-  status_receiving_quotes: { vi: 'Có báo giá', en: 'Quotes received' },
+  status_receiving_quotes: { vi: 'Có thợ nhận đơn', en: 'Helpers accepted' },
   status_quote_selected: { vi: 'Chờ thợ xác nhận', en: 'Waiting helper confirmation' },
   status_confirmed: { vi: 'Đã nhận đơn', en: 'Confirmed' },
   status_helper_on_the_way: { vi: 'Đang di chuyển', en: 'On the way' },
@@ -133,7 +133,7 @@ export const STRINGS = {
     en: 'Track and manage your requests',
   },
   jobs_tab_all: { vi: 'Tất cả', en: 'All' },
-  jobs_tab_waiting: { vi: 'Chờ thợ báo giá', en: 'Waiting for quotes' },
+  jobs_tab_waiting: { vi: 'Chờ chọn thợ', en: 'Choosing helper' },
   jobs_tab_working: { vi: 'Đang làm', en: 'In progress' },
   jobs_tab_review: { vi: 'Nghiệm thu / Khiếu nại', en: 'Review / Disputes' },
   jobs_tab_done: { vi: 'Hoàn thành / Hoàn tiền', en: 'Completed / Refunded' },
@@ -147,8 +147,8 @@ export const STRINGS = {
   jobs_empty_action: { vi: 'Đăng yêu cầu ngay', en: 'Post a request now' },
   jobs_details: { vi: 'Chi tiết', en: 'Details' },
   jobs_helper_label: { vi: 'Thợ:', en: 'Helper:' },
-  jobs_quotes_count: { vi: ' {count} thợ đã báo giá', en: ' {count} helpers quoted' },
-  jobs_waiting_quotes: { vi: 'Đang chờ thợ báo giá', en: 'Waiting for quotes' },
+  jobs_quotes_count: { vi: ' {count} thợ đã nhận đơn', en: ' {count} helpers accepted' },
+  jobs_waiting_quotes: { vi: 'Đang chờ thợ nhận đơn', en: 'Waiting for helpers' },
   jobs_service_fallback: { vi: 'Dịch vụ', en: 'Service' },
   jobs_badge_recurring: { vi: ' Định kỳ', en: ' Recurring' },
   jobs_badge_private: { vi: ' Gửi riêng', en: ' Private offer' },
@@ -315,7 +315,7 @@ export const STRINGS = {
     vi: 'Xem khu vực nào đang có nhiều đơn chờ báo giá nhất',
     en: 'See which areas have the most jobs waiting for quotes',
   },
-  helper_jobs_quote_now: { vi: 'Báo giá ngay', en: 'Quote now' },
+  helper_jobs_quote_now: { vi: 'Nhận đơn', en: 'Accept job' },
   helper_jobs_view_detail: { vi: 'Xem chi tiết', en: 'View details' },
   helper_jobs_empty_available: { vi: 'Chưa có đơn mới quanh đây', en: 'No new jobs nearby' },
   helper_jobs_empty_available_sub: {
@@ -496,8 +496,8 @@ export const STRINGS = {
     en: 'System is finding the best matching helper near you.',
   },
   home_status_quotes_desc: {
-    vi: 'Đã có thợ gửi báo giá, bấm để xem chi tiết và xác nhận thợ.',
-    en: 'Helpers have quoted, tap to view details and confirm.',
+    vi: 'Đã có thợ nhận đơn, bấm để xem Top 3 thợ và chọn thợ.',
+    en: 'Helpers have accepted, tap to view the Top 3 and choose.',
   },
   home_status_helper_accepted_desc: {
     vi: 'Thợ đã nhận việc và đang chuẩn bị dụng cụ đến điểm hẹn.',
@@ -726,9 +726,9 @@ export const STRINGS = {
     vi: 'Hệ thống đang quét đơn trong bán kính phục vụ. Đơn mới sẽ tự động hiển thị tại đây.',
     en: 'Scanning for jobs within service area. New jobs will appear automatically.',
   },
-  dash_quotes_count: { vi: '{count} thợ đã báo giá', en: '{count} helpers quoted' },
-  dash_no_quotes: { vi: 'Chưa có báo giá nào', en: 'No quotes yet' },
-  dash_send_quote_now: { vi: 'Gửi báo giá ngay →', en: 'Send quote now →' },
+  dash_quotes_count: { vi: '{count} thợ đã nhận đơn', en: '{count} helpers accepted' },
+  dash_no_quotes: { vi: 'Chưa có thợ nhận đơn', en: 'No helper accepted yet' },
+  dash_send_quote_now: { vi: 'Nhận đơn ngay →', en: 'Accept job now →' },
   dash_helper_role_label: { vi: 'Đối tác Thợ / Người giúp việc', en: 'Partner Helper / Worker' },
   dash_kyc_pending: { vi: 'Hồ sơ e-KYC đang được xét duyệt', en: 'e-KYC profile under review' },
   dash_kyc_required: {
@@ -811,7 +811,7 @@ export const STRINGS = {
   },
   home_ai_scan_step1: { vi: '1 · Chụp ảnh', en: '1 · Take photo' },
   home_ai_scan_step2: { vi: '2 · AI phân tích', en: '2 · AI analyze' },
-  home_ai_scan_step3: { vi: '3 · Nhận báo giá', en: '3 · Get quotes' },
+  home_ai_scan_step3: { vi: '3 · Chọn thợ', en: '3 · Choose helper' },
   home_ai_scan_btn: { vi: 'Chụp ảnh ngay', en: 'Snap photo now' },
   home_ai_scan_pick: { vi: 'hoặc chọn ảnh sự cố của bạn', en: 'or choose your issue photo' },
   home_location_unidentified: { vi: 'Chưa xác định vị trí của bạn', en: 'Location not identified' },
@@ -1215,8 +1215,8 @@ export const STRINGS = {
   booking_ai_estimate_market: { vi: 'AI ước tính giá thị trường', en: 'AI Market Price Estimate' },
   booking_ai_estimate_title: { vi: 'Ước tính giá (AI)', en: 'Price Estimate (AI)' },
   booking_ai_market_note: {
-    vi: 'Giá thực tế do thợ tự do báo giá cụ thể',
-    en: 'Actual price quoted by helpers',
+    vi: 'Giá chốt theo hạng thợ + quãng đường khi bạn chọn thợ',
+    en: 'Final price depends on helper tier + distance when you choose',
   },
   booking_address_unknown: { vi: 'Chưa rõ địa chỉ', en: 'Address unspecified' },
   booking_address_notes_label: { vi: 'Ghi chú địa chỉ', en: 'Address notes' },
@@ -1232,8 +1232,8 @@ export const STRINGS = {
     en: 'Guaranteed price job will be sent to nearby helpers — first helper to accept will perform it.',
   },
   booking_quote_tip_regular: {
-    vi: 'Sau khi đăng, các thợ xung quanh sẽ gửi báo giá. Bạn có thể tự do so sánh tay nghề & giá cả trước khi chọn thợ.',
-    en: 'After posting, nearby helpers will quote. Compare skill & prices before choosing.',
+    vi: 'Sau khi đăng, thợ xung quanh bấm Nhận đơn. Bạn xem Top 3 (Premium / Plus / Thường) với giá tính sẵn theo hạng thợ + quãng đường rồi chọn.',
+    en: 'After posting, nearby helpers accept. You see the Top 3 (Premium / Plus / Standard) with prices by tier + distance and choose.',
   },
   booking_send_private_to: { vi: 'Gửi riêng cho {name}', en: 'Send privately to {name}' },
   booking_private_offer_desc: {

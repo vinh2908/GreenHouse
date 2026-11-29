@@ -39,6 +39,7 @@ import {
   useTeamInvitations,
   useRespondTeamInvitation,
   useAcceptFixedPrice,
+  useAcceptJob,
   useSkippedJobs,
   useUnrejectJob,
 } from '@/hooks/use-api';
@@ -103,6 +104,7 @@ export default function HelperJobsScreen() {
   const respondInvitation = useRespondTeamInvitation();
   // Feature 7/9: nhận việc trực tiếp (giá cam kết / đơn bảo hành)
   const acceptFixed = useAcceptFixedPrice();
+  const acceptJob = useAcceptJob();
   const isAuth = useAuthStore(s => s.isAuthenticated);
   const { data: helperProfile, isLoading: pLoading } = useHelperProfile();
   const kycStatus = helperProfile?.verification_status as string | undefined;
@@ -573,8 +575,8 @@ export default function HelperJobsScreen() {
                       ? `Profile rejected${helperProfile?.rejection_reason ? ': ' + helperProfile.rejection_reason : ''}. Please resubmit.`
                       : `Hồ sơ bị từ chối${helperProfile?.rejection_reason ? ': ' + helperProfile.rejection_reason : ''}. Vui lòng nộp lại.`
                     : lang === 'en'
-                      ? 'Only verified helpers can view jobs and submit quotes.'
-                      : 'Chỉ thợ đã xác thực danh tính mới được xem đơn và gửi báo giá cho khách.'
+                      ? 'Only verified helpers can view and accept jobs.'
+                      : 'Chỉ thợ đã xác thực danh tính mới được xem đơn và nhận đơn.'
               }
             />
             {kycStatus !== 'pending' && (
@@ -691,6 +693,7 @@ export default function HelperJobsScreen() {
               fixed_price?: number;
               is_warranty?: boolean;
               is_sos?: boolean;
+              my_acceptance?: { status: string } | null;
             }) => (
               <TouchableOpacity
                 key={job._id}
@@ -885,14 +888,57 @@ export default function HelperJobsScreen() {
                               : `Nhận việc ngay • ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`}
                         </Text>
                       </TouchableOpacity>
+                    ) : tabIndex === 0 && job.my_acceptance?.status === 'active' ? (
+                      <Text
+                        style={{ fontSize: fs(12.5), fontWeight: '800', color: COLORS.success }}
+                      >
+                        {lang === 'en'
+                          ? 'Accepted — awaiting customer'
+                          : 'Đã nhận đơn — chờ khách chọn'}
+                      </Text>
+                    ) : tabIndex === 0 ? (
+                      // R25: "Nhận đơn" ngay trên danh sách — không nhập giá
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        disabled={acceptJob.isPending}
+                        onPress={() =>
+                          acceptJob.mutate(job._id, {
+                            onSuccess: () =>
+                              Toast.show({
+                                type: 'success',
+                                text1: lang === 'en' ? 'Job accepted' : 'Đã nhận đơn',
+                                text2:
+                                  lang === 'en'
+                                    ? 'Waiting for the customer to choose from the Top 3.'
+                                    : 'Đang chờ khách chọn trong Top 3 thợ.',
+                              }),
+                            onError: (err: any) => {
+                              const msg =
+                                err?.response?.data?.message ||
+                                (lang === 'en'
+                                  ? 'Could not accept the job'
+                                  : 'Không nhận được đơn');
+                              Toast.show({ type: 'error', text1: msg });
+                            },
+                          })
+                        }
+                        style={{
+                          backgroundColor: COLORS.primary,
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                          {t('helper_jobs_quote_now')}
+                        </Text>
+                      </TouchableOpacity>
                     ) : (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                         <Text
                           style={{ fontSize: fs(13), fontWeight: '800', color: COLORS.primary }}
                         >
-                          {tabIndex === 0
-                            ? t('helper_jobs_quote_now')
-                            : t('helper_jobs_view_detail')}
+                          {t('helper_jobs_view_detail')}
                         </Text>
                         <ChevronRight size={14} color={COLORS.primary} />
                       </View>

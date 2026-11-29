@@ -23,9 +23,7 @@ import { formatCurrency } from '@/services/i18n';
 import {
   useHelperPublicProfile,
   useHelperReviews,
-  useJobDetail,
   useReplyReview,
-  useSelectQuote,
   useFavorites,
   useAddFavorite,
   useRemoveFavorite,
@@ -45,10 +43,9 @@ import {
 } from '@/components/ui';
 
 export default function HelperPublicProfileScreen() {
-  const { id, jobId, quoteId } = useLocalSearchParams<{
+  const { id, jobId } = useLocalSearchParams<{
     id: string;
     jobId?: string;
-    quoteId?: string;
   }>();
   const router = useRouter();
   const { t, fs, lang } = useTranslation();
@@ -65,27 +62,9 @@ export default function HelperPublicProfileScreen() {
     isError: pError,
     refetch,
   } = useHelperPublicProfile(id);
-  // P1-1: when hired from a job context, scheduled_at must be that job's
-  // real preferred_date + preferred_time_start, never tomorrow 09:00.
-  const { data: hireJob } = useJobDetail(jobId);
-  const hireJobScheduledAt = (() => {
-    const dateStr =
-      typeof hireJob?.preferred_date === 'string'
-        ? hireJob.preferred_date.slice(0, 10)
-        : hireJob?.preferred_date
-          ? new Date(hireJob.preferred_date).toISOString().slice(0, 10)
-          : '';
-    const timeStr = (hireJob?.preferred_time_start ?? '').trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && /^\d{1,2}:\d{2}$/.test(timeStr)) {
-      const [h, m] = timeStr.split(':').map(Number);
-      return `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
-    }
-    return undefined;
-  })();
   // B113: đang xem hồ sơ thợ → nhận helper:status_changed để cập nhật trạng thái ngay
   useHelperStatusSocket(id);
   const { data: reviewsData, isLoading: rLoading } = useHelperReviews(id);
-  const selectQuote = useSelectQuote();
   // B1: thợ trả lời đánh giá của chính mình (chỉ hiện khi đang xem hồ sơ của mình)
   // S12: route id có thể là user id (favorites, job-detail) hoặc Helper doc id
   // ((helper)/profile fallback) — so với cả hai.
@@ -241,35 +220,17 @@ export default function HelperPublicProfileScreen() {
         lang === 'en' ? 'Select or create a job to chat' : 'Chọn hoặc tạo đơn hàng để nhắn tin',
       text2:
         lang === 'en'
-          ? 'The chat will automatically open when you select helper quote.'
-          : 'Cuộc trò chuyện sẽ tự động mở khi bạn chọn báo giá của thợ.',
+          ? 'The chat opens automatically once you choose this helper for a job.'
+          : 'Cuộc trò chuyện sẽ tự động mở khi bạn chọn thợ cho đơn.',
     });
     router.push('/(customer)/booking');
   };
 
-  const handleHireHelper = async () => {
-    if (jobId && quoteId) {
-      try {
-        await selectQuote.mutateAsync({
-          jobId,
-          quote_id: quoteId,
-          scheduled_at: hireJobScheduledAt,
-        });
-        Toast.show({
-          type: 'success',
-          text1: lang === 'en' ? `Selected ${helperName}!` : `Đã chọn ${helperName}!`,
-          text2:
-            lang === 'en'
-              ? 'Digital contract created successfully.'
-              : 'Hợp đồng số đã được tạo thành công.',
-        });
-        router.replace({ pathname: '/job-detail/[id]', params: { id: jobId } });
-      } catch (err: any) {
-        const msg =
-          err?.response?.data?.message ||
-          (lang === 'en' ? 'Unable to select this quote' : 'Chưa thể chọn báo giá này');
-        Toast.show({ type: 'error', text1: msg });
-      }
+  const handleHireHelper = () => {
+    // R25: bỏ nút chấp nhận báo giá khi mở kèm jobId — khách chọn thợ trong
+    // Top 3 ngay trên màn chi tiết đơn (giá tính sẵn theo hạng thợ).
+    if (jobId) {
+      router.replace({ pathname: '/job-detail/[id]', params: { id: jobId } });
       return;
     }
     router.push('/(customer)/booking');
@@ -879,20 +840,19 @@ export default function HelperPublicProfileScreen() {
           />
           <Button
             title={
-              quoteId
+              jobId
                 ? lang === 'en'
-                  ? 'Accept quote'
-                  : 'Chấp nhận báo giá'
+                  ? 'Back to Top 3'
+                  : 'Về Top 3 để chọn thợ'
                 : lang === 'en'
                   ? 'Hire this helper'
                   : 'Thuê thợ này'
             }
             style={{ flex: 1 }}
-            loading={selectQuote.isPending}
             icon={<CheckCircle2 size={18} color="#fff" />}
             onPress={handleHireHelper}
           />
-          {isCustomer && !quoteId && (
+          {isCustomer && !jobId && (
             <Button
               title={lang === 'en' ? 'Monthly contract' : 'Thuê theo tháng'}
               variant="secondary"

@@ -2885,7 +2885,7 @@ export default function CustomerHomeScreen() {
                   helperStatusText = lang === 'en' ? 'Finding helper' : 'Đang tìm thợ';
                 } else if (j.status === 'receiving_quotes' || j.status === 'bidding') {
                   statusBadgeText = t('status_receiving_quotes');
-                  helperStatusText = lang === 'en' ? 'Receiving quotes' : 'Đang nhận báo giá';
+                  helperStatusText = lang === 'en' ? 'Helpers accepted' : 'Có thợ nhận đơn';
                 } else if (j.status === 'quote_selected') {
                   statusBadgeText =
                     lang === 'en' ? 'Waiting Helper Confirmation' : 'Chờ thợ xác nhận';

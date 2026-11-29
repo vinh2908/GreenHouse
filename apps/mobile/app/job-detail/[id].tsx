@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { formatDate, formatDateTime, formatDateWithWeekday, vnDateKey } from '@/utils/date-format';
-import { resolveQuotesErrorMessage, resolveQuotesListState } from '@/utils/quotes-list-state';
+import { TopHelpersCard, PriceBreakdownLines } from '@/components/common/top-helpers-card';
 import { formatCurrency } from '@/services/i18n';
 import {
   View,
@@ -65,9 +65,8 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useJobDetail,
-  useJobQuotes,
   useJobContract,
-  useSelectQuote,
+  useSelectHelper,
   useCancelJob,
   useApproveJob,
   useCreateReview,
@@ -87,10 +86,10 @@ import {
   useApplyVoucherToJob,
   useDetachVoucherFromJob,
   useCallConfig,
-  useRejectQuote,
   useJobSosHistory,
   type VoucherPreview,
 } from '@/hooks/use-api';
+import type { TopHelperCandidate } from '@/hooks/use-api';
 import { useJobSocketUpdates, useHelperLocation } from '@/hooks/use-socket';
 import { useTranslation } from '@/hooks/use-i18n';
 import {
@@ -157,7 +156,7 @@ interface StatusStep {
 const STATUS_STEPS: StatusStep[] = [
   { key: 'draft', label: 'Bản nháp', label_en: 'Draft' },
   { key: 'open', label: 'Đăng yêu cầu', label_en: 'Post request' },
-  { key: 'receiving_quotes', label: 'Nhận báo giá', label_en: 'Receive quotes' },
+  { key: 'receiving_quotes', label: 'Chọn thợ', label_en: 'Choose helper' },
   { key: 'quote_selected', label: 'Chờ thợ xác nhận', label_en: 'Waiting helper confirmation' },
   { key: 'confirmed', label: 'Đã xác nhận', label_en: 'Confirmed' },
   { key: 'helper_on_the_way', label: 'Thợ đang di chuyển', label_en: 'Helper on the way' },
@@ -269,25 +268,8 @@ export default function JobDetailScreen() {
       longitude: helperLocation.lng,
     };
   }, [helperLocation?.lat, helperLocation?.lng]);
-  const {
-    data: quotes,
-    isLoading: quotesLoading,
-    isError: quotesError,
-    error: quotesFetchError,
-    refetch: refetchQuotes,
-  } = useJobQuotes(id);
-  // B6 (R6): phân biệt loading / error / empty cho danh sách báo giá — fetch
-  // lỗi không được giả làm "đang quét" nữa. useJobQuotes trả về useQuery nên
-  // isLoading/isError/error/refetch đã có sẵn, màn hình trước đây chỉ lấy
-  // data nên bỏ qua hết. Poll 15s + timeout của api-client không đổi.
-  const quotesListState = resolveQuotesListState({
-    quotes,
-    isLoading: quotesLoading,
-    isError: quotesError,
-  });
-  const quotesErrorMessage = resolveQuotesErrorMessage(quotesFetchError);
   const { data: contract } = useJobContract(id);
-  const selectQuote = useSelectQuote();
+  const selectHelper = useSelectHelper();
   const cancelJob = useCancelJob();
   const updateJob = useUpdateJob();
   const rebroadcastJob = useRebroadcastJob();
@@ -296,15 +278,12 @@ export default function JobDetailScreen() {
   const payJob = usePayJob();
   const openDispute = useOpenDispute();
   const respondAmendment = useRespondAmendment();
-  const rejectQuote = useRejectQuote();
   const { data: sosHistory } = useJobSosHistory(id);
   const queryClient = useQueryClient();
 
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReasonChip, setCancelReasonChip] = useState('');
   const [cancelReasonText, setCancelReasonText] = useState('');
-  const [quoteToReject, setQuoteToReject] = useState<string | null>(null);
-  const [quoteRejectReason, setQuoteRejectReason] = useState('');
   const [amendmentToReject, setAmendmentToReject] = useState<string | null>(null);
   const [amendmentRejectReason, setAmendmentRejectReason] = useState('');
   const [showSosHistoryModal, setShowSosHistoryModal] = useState(false);
@@ -332,10 +311,11 @@ export default function JobDetailScreen() {
 
   const [showReview, setShowReview] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [quoteToAccept, setQuoteToAccept] = useState<string | null>(null);
+  // R25: thợ khách đang xác nhận chọn trong Top 3 (kèm giá tính sẵn)
+  const [helperToSelect, setHelperToSelect] = useState<TopHelperCandidate | null>(null);
 
   // ── Deep-link focus (đi từ thông báo): tự cuộn tới khu vực thao tác ──────
-  // focus='quotes'   → mục "Danh sách thợ báo giá" (nơi bấm "Chấp nhận thợ này")
+  // focus='quotes'   → mục "Top 3 thợ đã nhận đơn" (nơi bấm "Chọn thợ này")
   // focus='tracking' → bản đồ theo dõi trực tiếp (nơi xem thợ đang tới)
   // focus='edit'     → mở thẳng modal sửa đơn (banner "Dời giờ" ở danh sách / home)
   // Chỉ cuộn 1 lần, sau khi dữ liệu đã tải và section đã đo được vị trí.
@@ -362,7 +342,7 @@ export default function JobDetailScreen() {
     };
     timer = setTimeout(attempt, 80);
     return () => clearTimeout(timer);
-  }, [focus, job, quotes]);
+  }, [focus, job]);
 
   // R9: canEdit hoisted above the early returns cùng với effect focus='edit'
   // (dep của nó) — chỉ phụ thuộc job?.status nên an toàn khi job còn null.
@@ -1043,16 +1023,16 @@ export default function JobDetailScreen() {
     }
   };
 
-  const handleSelectQuote = async () => {
-    if (!quoteToAccept || !id || selectQuote.isPending) return;
+  const handleSelectHelper = async () => {
+    if (!helperToSelect || !id || selectHelper.isPending) return;
 
     try {
-      const res: any = await selectQuote.mutateAsync({
+      const res: any = await selectHelper.mutateAsync({
         jobId: id,
-        quote_id: quoteToAccept,
+        helper_id: helperToSelect.helper_id,
         scheduled_at: jobScheduledAt,
       });
-      setQuoteToAccept(null);
+      setHelperToSelect(null);
       const updatedJob = res?.data?.data?.job ?? res?.data?.job;
       const neededCount = updatedJob?.helpers_needed ?? job?.helpers_needed ?? 1;
       const pickedCount = updatedJob
@@ -1136,29 +1116,6 @@ export default function JobDetailScreen() {
     } finally {
       cancellingRef.current = false;
       setIsCancelling(false);
-    }
-  };
-
-  // A89: Khách từ chối báo giá
-  const handleConfirmRejectQuote = async () => {
-    if (!id || !quoteToReject) return;
-    try {
-      await rejectQuote.mutateAsync({
-        jobId: id,
-        quoteId: quoteToReject,
-        reason: quoteRejectReason.trim() || undefined,
-      });
-      setQuoteToReject(null);
-      setQuoteRejectReason('');
-      Toast.show({
-        type: 'success',
-        text1: lang === 'en' ? 'Quote rejected' : 'Đã từ chối báo giá thành công',
-      });
-    } catch (err: any) {
-      const msg =
-        err?.response?.data?.message ||
-        (lang === 'en' ? 'Failed to reject quote' : 'Từ chối báo giá thất bại');
-      Toast.show({ type: 'error', text1: msg });
     }
   };
 
@@ -2156,7 +2113,7 @@ export default function JobDetailScreen() {
           </Card>
         )}
 
-        {/* ── Quotes List / Chờ thợ nhận việc giá cam kết ────────────── */}
+        {/* ── R25: Top 3 thợ đã nhận đơn / Chờ thợ nhận việc giá cam kết ── */}
         {['open', 'receiving_quotes'].includes(job.status) && (
           <View
             onLayout={e => {
@@ -2189,363 +2146,16 @@ export default function JobDetailScreen() {
               </Card>
             ) : (
               <Card style={{ gap: 12, padding: 16 }}>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Text style={{ fontWeight: '800', fontSize: fs(16), color: tc.text }}>
-                    {lang === 'en'
-                      ? `Quotes received (${quotes?.length ?? 0})`
-                      : `Danh sách thợ báo giá (${quotes?.length ?? 0})`}
-                  </Text>
-                </View>
-
-                {(job.helpers_needed ?? 1) > 1 &&
-                  (() => {
-                    const needed = job.helpers_needed ?? 1;
-                    const fromJob =
-                      (job.helper_id ? 1 : 0) +
-                      ((job.team ?? []) as any[]).filter(m => m.status === 'accepted').length;
-                    const fromQuotes = Array.isArray(quotes)
-                      ? quotes.filter((q: any) => q.status === 'accepted').length
-                      : 0;
-                    const selectedCount = Math.min(needed, Math.max(fromJob, fromQuotes));
-                    const remaining = Math.max(0, needed - selectedCount);
-                    if (remaining <= 0) return null;
-                    return (
-                      <View
-                        style={{
-                          backgroundColor: '#EFF6FF',
-                          borderColor: '#93C5FD',
-                          borderWidth: 1,
-                          borderRadius: 10,
-                          paddingHorizontal: 12,
-                          paddingVertical: 9,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: fs(13),
-                            fontWeight: '700',
-                            color: '#1D4ED8',
-                          }}
-                        >
-                          {lang === 'en'
-                            ? `Selected ${selectedCount}/${needed} helpers — select ${remaining} more`
-                            : `Đã chọn ${selectedCount}/${needed} thợ — chọn thêm ${remaining} thợ nữa`}
-                        </Text>
-                      </View>
-                    );
-                  })()}
-
-                {quotesListState === 'list' ? (
-                  quotes.map((q: any) => {
-                    const hName =
-                      q.helper_id?.full_name || (lang === 'en' ? 'Partner Helper' : 'Thợ đối tác');
-                    const hAvatar = q.helper_id?.avatar;
-                    return (
-                      <View
-                        key={q._id}
-                        style={{
-                          borderWidth: 1.5,
-                          borderColor: tc.border,
-                          borderRadius: 14,
-                          padding: 14,
-                          gap: 10,
-                          backgroundColor: tc.surface,
-                        }}
-                      >
-                        <TouchableOpacity
-                          activeOpacity={0.8}
-                          onPress={() => {
-                            const hId =
-                              typeof q.helper_id === 'string' ? q.helper_id : q.helper_id?._id;
-                            if (hId)
-                              router.push({
-                                pathname: '/helper-profile/[id]',
-                                params: { id: hId, jobId: id, quoteId: q._id },
-                              });
-                          }}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-                        >
-                          <Avatar name={hName} uri={hAvatar} size={42} />
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Text
-                                style={{
-                                  fontWeight: '800',
-                                  fontSize: fs(14),
-                                  color: tc.text,
-                                }}
-                              >
-                                {hName}
-                              </Text>
-                              {q.helper_unverified ? (
-                                <View
-                                  style={{
-                                    backgroundColor: COLORS.errorLight,
-                                    borderWidth: 1,
-                                    borderColor: COLORS.error,
-                                    borderRadius: 6,
-                                    paddingHorizontal: 6,
-                                    paddingVertical: 2,
-                                  }}
-                                >
-                                  <Text
-                                    style={{
-                                      fontSize: fs(10),
-                                      color: COLORS.error,
-                                      fontWeight: '700',
-                                    }}
-                                  >
-                                    {lang === 'en' ? 'Unverified' : 'Chưa xác minh'}
-                                  </Text>
-                                </View>
-                              ) : (
-                                <ShieldCheck size={14} color={COLORS.success} />
-                              )}
-                            </View>
-                            <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 1 }}>
-                              {q.distance_km != null
-                                ? lang === 'en'
-                                  ? `~${q.distance_km}km away • Est. arrival ~${formatTravelTime(q.estimated_minutes, 'en')}`
-                                  : `Cách ${q.distance_km}km • Dự kiến đến ~${formatTravelTime(q.estimated_minutes, 'vi')}`
-                                : lang === 'en'
-                                  ? 'Helper location unavailable'
-                                  : 'Chưa xác định được vị trí thợ'}
-                              {q.available_date && ` • ${formatDate(q.available_date, lang)}`}
-                            </Text>
-                          </View>
-                          <PriceText amount={q.total_price} size={18} />
-                        </TouchableOpacity>
-
-                        {q.notes && (
-                          <View
-                            style={{
-                              backgroundColor: tc.background,
-                              padding: 10,
-                              borderRadius: 8,
-                            }}
-                          >
-                            <Text
-                              style={{
-                                fontSize: fs(13),
-                                color: tc.textSecondary,
-                                fontStyle: 'italic',
-                                lineHeight: 18,
-                              }}
-                            >
-                              "{q.notes}"
-                            </Text>
-                          </View>
-                        )}
-
-                        {q.status === 'accepted' ? (
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              marginTop: 6,
-                              backgroundColor: '#ECFDF5',
-                              padding: 8,
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: COLORS.success,
-                            }}
-                          >
-                            <Badge
-                              label={lang === 'en' ? 'Selected' : 'Đã chọn'}
-                              color={COLORS.success}
-                              textColor="#FFFFFF"
-                              size="sm"
-                            />
-                            <Text
-                              style={{
-                                fontSize: fs(12),
-                                color: COLORS.success,
-                                fontWeight: '700',
-                              }}
-                            >
-                              {lang === 'en' ? 'Included in team' : 'Đã vào danh sách thực hiện'}
-                            </Text>
-                          </View>
-                        ) : ['rejected', 'withdrawn', 'expired'].includes(q.status) ? (
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              marginTop: 6,
-                              backgroundColor: tc.subtle,
-                              padding: 8,
-                              borderRadius: 8,
-                            }}
-                          >
-                            <Badge
-                              label={
-                                q.status === 'withdrawn'
-                                  ? lang === 'en'
-                                    ? 'Withdrawn'
-                                    : 'Đã rút'
-                                  : q.status === 'expired'
-                                    ? lang === 'en'
-                                      ? 'Expired'
-                                      : 'Đã hết hạn'
-                                    : lang === 'en'
-                                      ? 'Rejected'
-                                      : 'Đã từ chối'
-                              }
-                              color={COLORS.gray[200]}
-                              textColor={COLORS.gray[600]}
-                              size="sm"
-                            />
-                            {q.rejection_reason && (
-                              <Text
-                                style={{
-                                  fontSize: fs(12),
-                                  color: tc.textSecondary,
-                                  fontStyle: 'italic',
-                                  flex: 1,
-                                  marginLeft: 8,
-                                }}
-                              >
-                                {q.rejection_reason}
-                              </Text>
-                            )}
-                          </View>
-                        ) : q.helper_unverified ? (
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 6,
-                              marginTop: 6,
-                              backgroundColor: COLORS.errorLight,
-                              padding: 8,
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: COLORS.error,
-                            }}
-                          >
-                            <AlertTriangle size={14} color={COLORS.error} />
-                            <Text
-                              style={{
-                                fontSize: fs(12),
-                                color: COLORS.error,
-                                fontWeight: '600',
-                                flex: 1,
-                              }}
-                            >
-                              {lang === 'en'
-                                ? 'Unverified Helper · Quote Hidden'
-                                : 'Thợ chưa xác minh danh tính · Báo giá bị ẩn'}
-                            </Text>
-                          </View>
-                        ) : (
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              gap: 8,
-                              justifyContent: 'flex-end',
-                              marginTop: 4,
-                            }}
-                          >
-                            <Button
-                              title={lang === 'en' ? 'Decline' : 'Từ chối'}
-                              size="sm"
-                              variant="outline"
-                              fullWidth={false}
-                              onPress={() => {
-                                setQuoteToReject(q._id);
-                                setQuoteRejectReason('');
-                              }}
-                            />
-                            <Button
-                              title={lang === 'en' ? 'Accept helper' : 'Chấp nhận thợ này'}
-                              size="sm"
-                              fullWidth={false}
-                              loading={selectQuote.isPending && quoteToAccept === q._id}
-                              onPress={() => setQuoteToAccept(q._id)}
-                            />
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })
-                ) : quotesListState === 'error' ? (
-                  // B6 (R6): fetch báo giá lỗi PHẢI hiện lỗi + nút thử lại — không
-                  // bao giờ giả làm "đang quét" hay danh sách rỗng.
-                  <View style={{ paddingVertical: 14, alignItems: 'center', gap: 8 }}>
-                    <AlertTriangle size={20} color={COLORS.error} />
-                    <Text
-                      style={{
-                        fontSize: fs(14),
-                        fontWeight: '800',
-                        color: tc.text,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {lang === 'en' ? "Couldn't load quotes" : 'Không tải được danh sách báo giá'}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: fs(13),
-                        color: tc.textMuted,
-                        textAlign: 'center',
-                        lineHeight: 19,
-                      }}
-                    >
-                      {lang === 'en'
-                        ? 'Please check your connection and try again — the quotes may already exist.'
-                        : 'Vui lòng kiểm tra kết nối mạng và thử lại — có thể báo giá đã có nhưng chưa tải được.'}
-                    </Text>
-                    {quotesErrorMessage ? (
-                      <Text style={{ fontSize: fs(12), color: tc.textMuted, textAlign: 'center' }}>
-                        {quotesErrorMessage}
-                      </Text>
-                    ) : null}
-                    <Button
-                      title={lang === 'en' ? 'Retry' : 'Thử lại'}
-                      size="sm"
-                      fullWidth={false}
-                      icon={<RotateCcw size={16} color="#FFF" />}
-                      onPress={() => void refetchQuotes()}
-                    />
-                  </View>
-                ) : quotesListState === 'loading' ? (
-                  // B6 (R6): chỉ fetch ĐẦU TIÊN chưa có dữ liệu mới được hiện
-                  // "đang quét" — kèm spinner thật.
-                  <View
-                    style={{
-                      paddingVertical: 14,
-                      alignItems: 'center',
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <ActivityIndicator size="small" color={COLORS.primary} />
-                    <Text style={{ fontSize: fs(13), color: tc.textMuted }}>
-                      {lang === 'en'
-                        ? 'Scanning and notifying nearby helpers...'
-                        : 'Đang quét và gửi đơn tới các thợ trong khu vực lân cận...'}
-                    </Text>
-                  </View>
-                ) : (
-                  // B6 (R6): đã tải xong, 0 báo giá — trạng thái rỗng trung thực,
-                  // không chữ "đang quét".
-                  <View style={{ paddingVertical: 14, alignItems: 'center' }}>
-                    <Text style={{ fontSize: fs(13), color: tc.textMuted, textAlign: 'center' }}>
-                      {lang === 'en'
-                        ? 'No quotes yet — nearby helpers have been notified; their quotes will appear here as soon as they respond.'
-                        : 'Chưa có thợ nào báo giá — đơn đã được gửi tới các thợ trong khu vực lân cận, báo giá sẽ hiển thị tại đây ngay khi thợ phản hồi.'}
-                    </Text>
-                  </View>
-                )}
+                <TopHelpersCard
+                  jobId={id!}
+                  helpersNeeded={job.helpers_needed ?? 1}
+                  selectedCount={
+                    (job.helper_id ? 1 : 0) +
+                    ((job.team ?? []) as any[]).filter(m => m.status === 'accepted').length
+                  }
+                  selectingHelperId={selectHelper.isPending ? helperToSelect?.helper_id : null}
+                  onSelect={c => setHelperToSelect(c)}
+                />
               </Card>
             )}
           </View>
@@ -2598,6 +2208,37 @@ export default function JobDetailScreen() {
                 />
               </View>
             )}
+            {/* R25: breakdown giá đã chốt — tiền công theo hạng, phụ thu km, phí nền tảng */}
+            {contract.price_breakdown && !contract.price_breakdown.group ? (
+              <View style={{ backgroundColor: tc.subtle, borderRadius: 10, padding: 10 }}>
+                <PriceBreakdownLines price={contract.price_breakdown} />
+              </View>
+            ) : contract.price_breakdown?.group ? (
+              <View style={{ backgroundColor: tc.subtle, borderRadius: 10, padding: 10, gap: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: tc.textSecondary, fontSize: fs(13) }}>
+                    {lang === 'en' ? 'Distance surcharge (all helpers)' : 'Phụ thu km (cả nhóm)'}
+                  </Text>
+                  <PriceText
+                    amount={contract.price_breakdown.km_surcharge ?? 0}
+                    size={13}
+                    color={tc.text}
+                    bold={false}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: tc.textSecondary, fontSize: fs(13) }}>
+                    {lang === 'en' ? 'Platform fee (included)' : 'Phí nền tảng (đã gồm)'}
+                  </Text>
+                  <PriceText
+                    amount={contract.platform_fee ?? 0}
+                    size={13}
+                    color={tc.text}
+                    bold={false}
+                  />
+                </View>
+              </View>
+            ) : null}
             <Separator my={4} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ fontWeight: '800', color: tc.text, fontSize: fs(15) }}>
@@ -3091,12 +2732,12 @@ export default function JobDetailScreen() {
 
       {/* ── Confirm helper selection ───────────────────────────────────── */}
       <Modal
-        visible={Boolean(quoteToAccept)}
+        visible={Boolean(helperToSelect)}
         transparent
         animationType="fade"
         statusBarTranslucent
         onRequestClose={() => {
-          if (!selectQuote.isPending) setQuoteToAccept(null);
+          if (!selectHelper.isPending) setHelperToSelect(null);
         }}
       >
         <View
@@ -3157,24 +2798,37 @@ export default function JobDetailScreen() {
               }}
             >
               {lang === 'en'
-                ? 'After confirmation, this quote is finalized and the contract and chat conversation will be created.'
-                : 'Sau khi xác nhận, báo giá này sẽ được chốt và hợp đồng cùng cuộc trò chuyện sẽ được tạo.'}
+                ? `${helperToSelect?.full_name ?? ''} — the price below is locked into the contract and a chat is created.`
+                : `${helperToSelect?.full_name ?? ''} — giá dưới đây sẽ được chốt vào hợp đồng và cuộc trò chuyện sẽ được tạo.`}
             </Text>
+            {helperToSelect ? (
+              <View
+                style={{
+                  width: '100%',
+                  backgroundColor: tc.subtle,
+                  borderRadius: 10,
+                  padding: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <PriceBreakdownLines price={helperToSelect.price} />
+              </View>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
               <Button
                 title={lang === 'en' ? 'Later' : 'Để sau'}
                 variant="outline"
                 fullWidth={false}
-                disabled={selectQuote.isPending}
+                disabled={selectHelper.isPending}
                 style={{ flex: 1, alignSelf: 'auto' }}
-                onPress={() => setQuoteToAccept(null)}
+                onPress={() => setHelperToSelect(null)}
               />
               <Button
                 title={lang === 'en' ? 'Confirm selection' : 'Xác nhận chọn'}
                 fullWidth={false}
-                loading={selectQuote.isPending}
+                loading={selectHelper.isPending}
                 style={{ flex: 1, alignSelf: 'auto' }}
-                onPress={handleSelectQuote}
+                onPress={handleSelectHelper}
               />
             </View>
           </View>
@@ -4464,101 +4118,6 @@ export default function JobDetailScreen() {
                 loading={cancelJob.isPending || isCancelling}
                 disabled={!cancelReasonChip && !cancelReasonText.trim()}
                 onPress={handleConfirmCancel}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* A89: Modal xác nhận từ chối báo giá */}
-      <Modal
-        visible={Boolean(quoteToReject)}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={() => {
-          if (!rejectQuote.isPending) setQuoteToReject(null);
-        }}
-      >
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center',
-            backgroundColor: 'rgba(17,24,39,0.5)',
-            padding: 20,
-          }}
-        >
-          <View
-            style={{
-              width: '100%',
-              maxWidth: 400,
-              backgroundColor: tc.surface,
-              borderRadius: 14,
-              padding: 20,
-              gap: 14,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-                {lang === 'en' ? 'Decline Helper Quote' : 'Từ chối báo giá của thợ'}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setQuoteToReject(null)}
-                disabled={rejectQuote.isPending}
-              >
-                <X size={20} color={COLORS.gray[500]} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 18 }}>
-              {lang === 'en'
-                ? 'Are you sure you want to decline this quote? The helper will be notified with your feedback.'
-                : 'Bạn có chắc chắn muốn từ chối báo giá này? Thợ sẽ nhận được thông báo phản hồi từ bạn.'}
-            </Text>
-
-            <TextInput
-              style={{
-                borderWidth: 1,
-                borderColor: tc.border,
-                borderRadius: 8,
-                padding: 10,
-                fontSize: fs(13.5),
-                color: tc.text,
-                minHeight: 50,
-                textAlignVertical: 'top',
-              }}
-              placeholder={
-                lang === 'en'
-                  ? 'Reason (optional, e.g. price too high)...'
-                  : 'Lý do từ chối (không bắt buộc, VD: giá chưa phù hợp)...'
-              }
-              placeholderTextColor={COLORS.gray[400]}
-              value={quoteRejectReason}
-              onChangeText={setQuoteRejectReason}
-              multiline
-            />
-
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                title={lang === 'en' ? 'Back' : 'Quay lại'}
-                variant="outline"
-                style={{ flex: 1 }}
-                disabled={rejectQuote.isPending}
-                onPress={() => setQuoteToReject(null)}
-              />
-              <Button
-                title={lang === 'en' ? 'Confirm Decline' : 'Xác nhận từ chối'}
-                variant="danger"
-                style={{ flex: 1 }}
-                loading={rejectQuote.isPending}
-                onPress={handleConfirmRejectQuote}
               />
             </View>
           </View>

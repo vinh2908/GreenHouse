@@ -405,7 +405,7 @@ export function useJobDetail(jobId?: string, routeOpts?: JobDetailRouteOptions) 
     // B4: trạng thái giao đơn (helper_id / status) đổi phía server bất cứ lúc
     // nào khi khách chọn báo giá — màn chi tiết đang mở không được chỉ trông
     // chờ socket event (lỡ 1 event vì socket rớt / tab nền là mất luôn, không
-    // phát lại). Poll cùng nhịp 15s như useJobQuotes + fetch mới mỗi lần mở
+    // phát lại). Poll cùng nhịp 15s như useTopHelpers + fetch mới mỗi lần mở
     // màn, để thẻ tiến độ của thợ được giao hiện lại chậm nhất sau 15s thay
     // vì kẹt ở snapshot cũ (helper_id null) vô thời hạn. Nhịp 15s này cũng
     // giữ badge trạng thái ("Có báo giá") khớp với danh sách báo giá sau khi
@@ -415,15 +415,78 @@ export function useJobDetail(jobId?: string, routeOpts?: JobDetailRouteOptions) 
   });
 }
 
-export function useJobQuotes(jobId?: string) {
-  return useQuery({
-    queryKey: ['job', jobId, 'quotes'],
+// ─── R25: Top 3 thợ đã "Nhận đơn" (thay danh sách báo giá) ──────────────────
+
+export type HelperTier = 'premium' | 'plus' | 'standard';
+
+export interface JobPriceBreakdown {
+  tier: HelperTier;
+  tier_multiplier: number;
+  base_price: number;
+  pricing_unit: 'hour' | 'shift' | 'package' | 'device' | 'camera' | 'job' | 'custom';
+  hours: number | null;
+  quantity: number;
+  labor_cost: number;
+  distance_km: number;
+  chargeable_km: number;
+  km_surcharge: number;
+  distance_estimated: boolean;
+  subtotal: number;
+  min_applied: boolean;
+  total_price: number;
+  platform_fee_percent: number;
+  platform_fee: number;
+  helper_receives: number;
+}
+
+export interface TopHelperCandidate {
+  helper_id: string;
+  full_name: string;
+  avatar?: string | null;
+  tier: HelperTier;
+  tier_label: string;
+  score: number;
+  rating: number;
+  total_reviews: number;
+  completed_jobs: number;
+  years_experience: number;
+  distance_km: number;
+  distance_estimated: boolean;
+  accepted_at: string;
+  price: JobPriceBreakdown;
+}
+
+export interface TopHelpersResponse {
+  job_id: string;
+  helpers_needed: number;
+  selected_count: number;
+  can_select: boolean;
+  total_accepted: number;
+  candidates: TopHelperCandidate[];
+}
+
+export function useTopHelpers(jobId?: string, enabled = true) {
+  return useQuery<TopHelpersResponse>({
+    queryKey: ['job', jobId, 'top-helpers'],
     queryFn: async () => {
-      const { data } = await apiClient.get(`/jobs/${jobId}/quotes`);
+      const { data } = await apiClient.get(`/jobs/${jobId}/top-helpers`);
       return data.data;
     },
-    enabled: !!jobId,
+    enabled: !!jobId && enabled,
+    // Top 3 tính lại theo thời gian thực khi có thợ mới nhận đơn
     refetchInterval: 15000,
+  });
+}
+
+export function useSelectHelper() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ jobId, ...dto }: { jobId: string; helper_id: string; scheduled_at?: string }) =>
+      apiClient.post(`/jobs/${jobId}/select-helper`, dto),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['job', vars.jobId] });
+      qc.invalidateQueries({ queryKey: ['jobs', 'my'] });
+    },
   });
 }
 
@@ -545,32 +608,6 @@ export function useCreateWarrantyJob() {
       qc.invalidateQueries({ queryKey: ['job', sourceJobId] });
       qc.invalidateQueries({ queryKey: ['jobs', 'my'] });
       qc.invalidateQueries({ queryKey: ['job', newJob?._id] });
-    },
-  });
-}
-
-export function useSelectQuote() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ jobId, ...dto }: { jobId: string; quote_id: string; scheduled_at?: string }) =>
-      apiClient.post(`/jobs/${jobId}/select-quote`, dto),
-    onSuccess: (_, vars) => {
-      qc.invalidateQueries({ queryKey: ['job', vars.jobId] });
-      qc.invalidateQueries({ queryKey: ['jobs', 'my'] });
-    },
-  });
-}
-
-// A89: Khách hàng từ chối báo giá của thợ
-export function useRejectQuote() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ jobId, quoteId, reason }: { jobId: string; quoteId: string; reason?: string }) =>
-      apiClient.post(`/jobs/${jobId}/quotes/${quoteId}/reject`, { reason }),
-    onSuccess: (_, vars) => {
-      qc.invalidateQueries({ queryKey: ['job', vars.jobId] });
-      qc.invalidateQueries({ queryKey: ['job-quotes', vars.jobId] });
-      qc.invalidateQueries({ queryKey: ['jobs', 'my'] });
     },
   });
 }
@@ -875,25 +912,27 @@ export function useHelperJobs(status?: string, page?: number, limit?: number) {
   });
 }
 
-export function useSubmitQuote() {
+// R25: Thợ bấm "Nhận đơn" (không nhập giá)
+export function useAcceptJob() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      jobId,
-      ...dto
-    }: {
-      jobId: string;
-      labor_cost: number;
-      materials_cost?: number;
-      estimated_duration: number;
-      notes?: string;
-      available_date?: string;
-    }) => {
+    mutationFn: (jobId: string) => {
       syncHelperLocation();
-      return apiClient.post(`/jobs/${jobId}/quotes`, dto);
+      return apiClient.post(`/jobs/${jobId}/accept`);
     },
-    onSuccess: (_, vars) => {
-      qc.invalidateQueries({ queryKey: ['job', vars.jobId] });
+    onSuccess: (_, jobId) => {
+      qc.invalidateQueries({ queryKey: ['job', jobId] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+export function useWithdrawAcceptance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => apiClient.post(`/jobs/${jobId}/accept/withdraw`),
+    onSuccess: (_, jobId) => {
+      qc.invalidateQueries({ queryKey: ['job', jobId] });
       qc.invalidateQueries({ queryKey: ['jobs'] });
     },
   });
@@ -920,9 +959,7 @@ export function useHelperOnTheWay() {
         // R23 Mục 1: kích hoạt useLiveGps ngay lập tức không chờ poll 15s
         qc.setQueriesData<{ _id: string }[]>({ queryKey: ['jobs', 'live-travel'] }, old => {
           const list = Array.isArray(old) ? old : [];
-          return list.some(j => String(j._id) === String(jobId))
-            ? list
-            : [...list, { _id: jobId }];
+          return list.some(j => String(j._id) === String(jobId)) ? list : [...list, { _id: jobId }];
         });
         qc.refetchQueries({ queryKey: ['jobs', 'live-travel'] });
       }

@@ -61,6 +61,8 @@ function makeJobsService(opts?: { voucherThrows?: boolean }) {
         },
       }),
     ),
+    // R25: closeAllAcceptances đóng acceptance active bằng updateOne + arrayFilters
+    updateOne: jest.fn(() => ({ exec: async () => ({ modifiedCount: 1 }) })),
   };
 
   const pendingQuotes: Doc[] = [];
@@ -197,23 +199,25 @@ describe('JobsService.cancelJob - Khôi phục voucher và điểm loyalty', () 
     expect(vouchersService.restoreForJob).toHaveBeenCalledTimes(1);
   });
 
-  it('B60: 3 thợ đã báo giá → hủy đơn → cả 3 nhận thông báo "Đơn hàng đã bị hủy"', async () => {
-    const { service, notificationsService, pendingQuotes, customerId, jobId } = makeJobsService();
-    const quotedHelpers = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()];
-    for (const helperId of quotedHelpers) {
-      pendingQuotes.push({ helper_id: helperId });
-    }
+  it('R25 (thay B60): 3 thợ đã "Nhận đơn" → hủy đơn → cả 3 hết lượt + nhận thông báo', async () => {
+    const { service, notificationsService, jobRecord, customerId, jobId } = makeJobsService();
+    const acceptedHelpers = [new Types.ObjectId(), new Types.ObjectId(), new Types.ObjectId()];
+    jobRecord['acceptances'] = acceptedHelpers.map(h => ({
+      helper_id: h,
+      accepted_at: new Date(),
+      status: 'active',
+    }));
 
     await service.cancelJob(String(customerId), 'customer', String(jobId), {
       reason: 'Thay đổi kế hoạch cá nhân',
     });
 
-    for (const helperId of quotedHelpers) {
+    for (const helperId of acceptedHelpers) {
       const call = (notificationsService.create as jest.Mock).mock.calls.find(
-        (c: any[]) => c[0].userId === String(helperId) && c[0].title === 'Đơn hàng đã bị hủy',
+        (c: any[]) => c[0].userId === String(helperId) && c[0].title === 'Đơn không còn nhận thợ',
       );
       expect(call).toBeDefined();
-      expect(call[0].body).toContain('không còn hiệu lực');
+      expect(call[0].body).toContain('Khách hàng đã hủy đơn');
     }
   });
 });
