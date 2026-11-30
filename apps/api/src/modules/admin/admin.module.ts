@@ -6,6 +6,8 @@ import { PaymentsModule } from '../payments/payments.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { AdminExportService } from './admin-export.service';
+import { AdminSheetsSyncService } from './admin-sheets-sync.service';
+import { AdminSyncState, AdminSyncStateSchema } from './schemas/admin-sync-state.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { HelperProfile, HelperProfileSchema } from '../helpers/schemas/helper-profile.schema';
 import { Job, JobSchema, Contract, ContractSchema } from '../jobs/schemas/job.schema';
@@ -48,13 +50,14 @@ import { Service, ServiceSchema } from '../services/schemas/service.schema';
       { name: CustomerProfile.name, schema: CustomerProfileSchema },
       { name: SosBackupRequest.name, schema: SosBackupRequestSchema },
       { name: HelperPenaltyEvent.name, schema: HelperPenaltyEventSchema },
+      { name: AdminSyncState.name, schema: AdminSyncStateSchema },
     ]),
     NotificationsModule,
     PaymentsModule,
     forwardRef(() => JobsModule),
   ],
   controllers: [AdminController],
-  providers: [AdminService, AdminExportService],
+  providers: [AdminService, AdminExportService, AdminSheetsSyncService],
   exports: [AdminService],
 })
 export class AdminModule {}

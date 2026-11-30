@@ -19,12 +19,18 @@ import {
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
 import { UserRole } from '@homemate/types';
 
-function formatVnTimestamp(dateValue: unknown): string {
-  if (!dateValue) return '';
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function toVnDate(dateValue: unknown): Date | null {
+  if (!dateValue) return null;
   const d = new Date(dateValue as string | number | Date);
-  if (Number.isNaN(d.getTime())) return '';
-  const vnMs = d.getTime() + 7 * 60 * 60 * 1000;
-  const vn = new Date(vnMs);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + VN_OFFSET_MS);
+}
+
+export function formatVnTimestamp(dateValue: unknown): string {
+  const vn = toVnDate(dateValue);
+  if (!vn) return '';
   const dd = String(vn.getUTCDate()).padStart(2, '0');
   const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
   const yyyy = vn.getUTCFullYear();
@@ -33,11 +39,146 @@ function formatVnTimestamp(dateValue: unknown): string {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
+export type StatusKind =
+  | 'job'
+  | 'payment'
+  | 'dispute'
+  | 'sos'
+  | 'kyc'
+  | 'helper_status'
+  | 'user_status'
+  | 'monthly_contract'
+  | 'claim'
+  | 'appeal'
+  | 'tx_type';
+
+const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
+  job: {
+    draft: 'Nháp',
+    open: 'Mở',
+    receiving_quotes: 'Đang nhận thợ',
+    quote_selected: 'Đã chọn thợ',
+    confirmed: 'Đã xác nhận',
+    helper_on_the_way: 'Thợ đang di chuyển',
+    helper_arrived: 'Thợ đã đến nơi',
+    in_progress: 'Đang làm việc',
+    pending_review: 'Chờ nghiệm thu',
+    completed: 'Hoàn thành',
+    cancelled: 'Đã hủy',
+    disputed: 'Tranh chấp',
+    expired: 'Đã hết hạn',
+    refunded: 'Đã hoàn tiền',
+  },
+  payment: {
+    paid: 'Đã thanh toán',
+    unpaid: 'Chưa thanh toán',
+    partial: 'Thanh toán một phần',
+    refunded: 'Đã hoàn tiền',
+    pending: 'Chờ thanh toán',
+    completed: 'Hoàn thành',
+    failed: 'Thất bại',
+  },
+  dispute: {
+    open: 'Đang mở',
+    under_review: 'Đang xem xét',
+    resolved: 'Đã xử lý',
+    rejected: 'Đã từ chối',
+    appealed: 'Đang kháng cáo',
+  },
+  sos: {
+    awaiting_customer: 'Chờ khách quyết định',
+    pending: 'Đang tìm thợ thay',
+    accepted: 'Đã nhận thay',
+    customer_cancelled: 'Khách hủy đơn',
+    decision_timeout: 'Quá hạn phản hồi',
+    expired: 'Hết hạn',
+    cancelled: 'Đã hủy',
+  },
+  kyc: {
+    approved: 'Đã duyệt',
+    pending: 'Chờ duyệt',
+    rejected: 'Từ chối',
+    unverified: 'Chưa xác minh',
+  },
+  helper_status: {
+    online: 'Đang trực tuyến',
+    offline: 'Ngoại tuyến',
+    busy: 'Đang bận',
+  },
+  user_status: {
+    active: 'Hoạt động',
+    inactive: 'Ngừng hoạt động',
+    suspended: 'Tạm khóa',
+  },
+  monthly_contract: {
+    active: 'Đang hoạt động',
+    paused: 'Tạm dừng',
+    cancelled: 'Đã hủy',
+    completed: 'Hoàn thành',
+    pending: 'Chờ xác nhận',
+  },
+  claim: {
+    pending: 'Chờ xử lý',
+    approved: 'Đã duyệt',
+    rejected: 'Từ chối',
+    paid: 'Đã chi trả',
+  },
+  appeal: {
+    none: 'Không có',
+    pending: 'Chờ xử lý',
+    approved: 'Chấp nhận',
+    rejected: 'Từ chối',
+  },
+  tx_type: {
+    payment: 'Thanh toán',
+    commission: 'Phí nền tảng',
+    earning: 'Thu nhập thợ',
+    refund: 'Hoàn tiền',
+    withdrawal: 'Rút tiền',
+    topup: 'Nạp ví',
+    deposit: 'Đặt cọc',
+  },
+};
+
+export function mapStatusToVi(kind: StatusKind, raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  return STATUS_MAPS[kind]?.[str] ?? str;
+}
+
 export interface SheetColumnSpec {
   header: string;
   key: string;
   width?: number;
   isCurrency?: boolean;
+  isDate?: boolean;
+  wrapText?: boolean;
+  statusKind?: StatusKind;
+}
+
+export interface AdminExportSummary {
+  totalJobs: number;
+  completedJobs: number;
+  openJobs: number;
+  disputedJobs: number;
+  cancelledJobs: number;
+  totalRevenue: number;
+  totalPlatformFee: number;
+  totalHelperReceives: number;
+  totalCustomers: number;
+  totalHelpers: number;
+  approvedHelpers: number;
+  pendingKycHelpers: number;
+  avgRating: number;
+  sosOpenCount: number;
+  sosResolvedCount: number;
+  openDisputesCount: number;
+  activeVouchersCount: number;
+  activeMonthlyContractsCount: number;
+  top5Helpers: Array<{ rank: number; name: string; completed_jobs: number; score: number }>;
+  revenueLast6Months: Array<{ month: string; total: number }>;
+  exportedAt: Date;
 }
 
 export interface AdminExportDatasets {
@@ -51,9 +192,24 @@ export interface AdminExportDatasets {
   claims: any[];
   sosRequests: any[];
   reviews: any[];
+  summary?: AdminExportSummary;
+}
+
+export interface SheetSpec {
+  name: string;
+  rowsKey: keyof Omit<AdminExportDatasets, 'summary'>;
+  totalColKeys?: string[];
+  columns: SheetColumnSpec[];
+}
+
+export interface SheetValuesMatrix {
+  sheetName: string;
+  headers: string[];
+  rows: (string | number)[][];
 }
 
 export const EXCEL_SHEET_NAMES = [
+  'Tổng kết',
   'Đơn hàng',
   'Doanh thu',
   'Thợ',
@@ -65,6 +221,459 @@ export const EXCEL_SHEET_NAMES = [
   'SOS Backup',
   'Đánh giá',
 ] as const;
+
+export const DATA_SHEET_SPECS: SheetSpec[] = [
+  {
+    name: 'Đơn hàng',
+    rowsKey: 'jobs',
+    totalColKeys: ['total_price', 'platform_fee'],
+    columns: [
+      { header: 'Mã đơn', key: 'id', width: 26 },
+      { header: 'Tiêu đề', key: 'title', width: 34, wrapText: true },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
+      { header: 'Dịch vụ', key: 'service_name', width: 24 },
+      { header: 'Địa chỉ', key: 'address', width: 38, wrapText: true },
+      { header: 'Giá trị đơn (VNĐ)', key: 'total_price', width: 20, isCurrency: true },
+      { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
+      { header: 'Trạng thái', key: 'status', width: 20, statusKind: 'job' },
+      { header: 'Thanh toán', key: 'payment_status', width: 20, statusKind: 'payment' },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Doanh thu',
+    rowsKey: 'revenueTransactions',
+    totalColKeys: ['amount', 'platform_fee'],
+    columns: [
+      { header: 'Mã giao dịch', key: 'id', width: 26 },
+      { header: 'Người dùng', key: 'user_name', width: 24 },
+      { header: 'Loại giao dịch', key: 'type', width: 20, statusKind: 'tx_type' },
+      { header: 'Mô tả', key: 'description', width: 34, wrapText: true },
+      { header: 'Số tiền (VNĐ)', key: 'amount', width: 20, isCurrency: true },
+      { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'payment' },
+      { header: 'Thời gian', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Thợ',
+    rowsKey: 'helpers',
+    totalColKeys: ['balance'],
+    columns: [
+      { header: 'Mã thợ', key: 'id', width: 26 },
+      { header: 'Họ tên', key: 'full_name', width: 24 },
+      { header: 'Số điện thoại', key: 'phone', width: 16 },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'helper_status' },
+      { header: 'Xác minh e-KYC', key: 'verification_status', width: 18, statusKind: 'kyc' },
+      { header: 'Điểm đánh giá', key: 'rating', width: 15 },
+      { header: 'Điểm thợ', key: 'score', width: 14 },
+      { header: 'Số đơn hoàn thành', key: 'completed_jobs', width: 18 },
+      { header: 'Số dư ví (VNĐ)', key: 'balance', width: 20, isCurrency: true },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Khách hàng',
+    rowsKey: 'customers',
+    totalColKeys: ['total_spent'],
+    columns: [
+      { header: 'Mã khách', key: 'id', width: 26 },
+      { header: 'Họ tên', key: 'full_name', width: 24 },
+      { header: 'Số điện thoại', key: 'phone', width: 16 },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'user_status' },
+      { header: 'Xác minh', key: 'is_verified', width: 16 },
+      { header: 'Tổng đơn đã đặt', key: 'total_jobs', width: 16 },
+      { header: 'Tổng chi tiêu (VNĐ)', key: 'total_spent', width: 20, isCurrency: true },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Khiếu nại',
+    rowsKey: 'disputes',
+    totalColKeys: ['amount'],
+    columns: [
+      { header: 'Mã khiếu nại', key: 'id', width: 26 },
+      { header: 'Mã đơn', key: 'job_id', width: 26 },
+      { header: 'Tiêu đề đơn', key: 'job_title', width: 32, wrapText: true },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Thợ', key: 'helper_name', width: 24 },
+      { header: 'Lý do', key: 'reason', width: 32, wrapText: true },
+      { header: 'Số tiền (VNĐ)', key: 'amount', width: 18, isCurrency: true },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'dispute' },
+      { header: 'Phán quyết', key: 'resolution_action', width: 20 },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Hợp đồng tháng',
+    rowsKey: 'monthlyContracts',
+    totalColKeys: ['monthly_salary'],
+    columns: [
+      { header: 'Mã hợp đồng', key: 'id', width: 26 },
+      { header: 'Tiêu đề', key: 'title', width: 30, wrapText: true },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
+      { header: 'Lương tháng (VNĐ)', key: 'monthly_salary', width: 20, isCurrency: true },
+      { header: 'Phí sàn (%)', key: 'platform_fee_percent', width: 14 },
+      { header: 'Khung giờ', key: 'schedule', width: 18 },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'monthly_contract' },
+      { header: 'Ngày bắt đầu', key: 'start_date', width: 20, isDate: true },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Voucher',
+    rowsKey: 'vouchers',
+    columns: [
+      { header: 'Mã voucher', key: 'code', width: 18 },
+      { header: 'Mô tả', key: 'description', width: 30, wrapText: true },
+      { header: 'Loại ưu đãi', key: 'discount_type', width: 22 },
+      { header: 'Giá trị giảm', key: 'discount_value', width: 16, isCurrency: true },
+      { header: 'Đơn tối thiểu (VNĐ)', key: 'min_order_amount', width: 20, isCurrency: true },
+      { header: 'Đã dùng', key: 'used_count', width: 12 },
+      { header: 'Giới hạn lượt', key: 'total_usage_limit', width: 16 },
+      { header: 'Hiệu lực từ', key: 'valid_from', width: 20, isDate: true },
+      { header: 'Hết hạn', key: 'valid_to', width: 20, isDate: true },
+      { header: 'Trạng thái', key: 'is_active', width: 18 },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Yêu cầu bồi thường',
+    rowsKey: 'claims',
+    totalColKeys: ['requested_amount', 'approved_amount'],
+    columns: [
+      { header: 'Mã yêu cầu', key: 'id', width: 26 },
+      { header: 'Mã đơn gốc', key: 'job_id', width: 26 },
+      { header: 'Tiêu đề đơn', key: 'job_title', width: 30, wrapText: true },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Mô tả', key: 'description', width: 34, wrapText: true },
+      { header: 'Số tiền yêu cầu (VNĐ)', key: 'requested_amount', width: 22, isCurrency: true },
+      { header: 'Số tiền duyệt (VNĐ)', key: 'approved_amount', width: 22, isCurrency: true },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'claim' },
+      { header: 'Ngày gửi', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'SOS Backup',
+    rowsKey: 'sosRequests',
+    columns: [
+      { header: 'Mã SOS', key: 'id', width: 26 },
+      { header: 'Mã đơn', key: 'job_id', width: 26 },
+      { header: 'Tiêu đề đơn', key: 'job_title', width: 30, wrapText: true },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Thợ gốc', key: 'original_helper', width: 24 },
+      { header: 'Thợ thay thế', key: 'replacement_helper', width: 24 },
+      { header: 'Lý do SOS', key: 'reason', width: 24, wrapText: true },
+      { header: 'Trạng thái', key: 'status', width: 22, statusKind: 'sos' },
+      { header: 'Cần chú ý', key: 'admin_attention', width: 14 },
+      { header: 'Thời gian tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Đánh giá',
+    rowsKey: 'reviews',
+    columns: [
+      { header: 'Mã đánh giá', key: 'id', width: 26 },
+      { header: 'Mã đơn', key: 'job_id', width: 26 },
+      { header: 'Khách hàng', key: 'customer_name', width: 24 },
+      { header: 'Thợ', key: 'helper_name', width: 24 },
+      { header: 'Số sao', key: 'rating', width: 12 },
+      { header: 'Nhận xét', key: 'comment', width: 36, wrapText: true },
+      { header: 'Phản hồi thợ', key: 'helper_reply', width: 32, wrapText: true },
+      { header: 'Kháng nghị', key: 'appeal_status', width: 16, statusKind: 'appeal' },
+      { header: 'Hiển thị', key: 'is_hidden', width: 14 },
+      { header: 'Ngày đánh giá', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+];
+
+function columnIndexToLetter(colIndex1Based: number): string {
+  let n = colIndex1Based;
+  let s = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function getLast6MonthsKeys(now = new Date()): string[] {
+  const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
+  const res: string[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth() - i, 1));
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const yyyy = d.getUTCFullYear();
+    res.push(`${mm}/${yyyy}`);
+  }
+  return res;
+}
+
+export function computeExportSummary(datasets: AdminExportDatasets): AdminExportSummary {
+  if (datasets.summary) return datasets.summary;
+
+  const jobs = datasets.jobs ?? [];
+  const txs = datasets.revenueTransactions ?? [];
+  const helpers = datasets.helpers ?? [];
+  const customers = datasets.customers ?? [];
+  const disputes = datasets.disputes ?? [];
+  const monthlyContracts = datasets.monthlyContracts ?? [];
+  const vouchers = datasets.vouchers ?? [];
+  const sosRequests = datasets.sosRequests ?? [];
+  const reviews = datasets.reviews ?? [];
+
+  let completedJobs = 0;
+  let openJobs = 0;
+  let disputedJobs = 0;
+  let cancelledJobs = 0;
+
+  for (const j of jobs) {
+    const st = String(j.status || '');
+    if (st === 'completed' || st === 'Hoàn thành') completedJobs += 1;
+    else if (st === 'open' || st === 'receiving_quotes' || st === 'Mở' || st === 'Đang nhận thợ') {
+      openJobs += 1;
+    } else if (st === 'disputed' || st === 'Tranh chấp') {
+      disputedJobs += 1;
+    } else if (st === 'cancelled' || st === 'Đã hủy') {
+      cancelledJobs += 1;
+    }
+  }
+
+  let totalRevenue = 0;
+  let totalPlatformFee = 0;
+  const monthRevMap = new Map<string, number>();
+  for (const tx of txs) {
+    const st = String(tx.status || '');
+    const paySt = String(tx.payment_status || '');
+    const isPaidOrDone =
+      st === 'completed' ||
+      st === 'paid' ||
+      st === 'Hoàn thành' ||
+      st === 'Đã thanh toán' ||
+      paySt === 'paid' ||
+      paySt === 'Đã thanh toán';
+    if (!isPaidOrDone) continue;
+
+    const amt = Number(tx.amount ?? 0);
+    const fee = Number(tx.platform_fee ?? 0);
+    totalRevenue += amt;
+    totalPlatformFee += fee;
+
+    const vnDate = toVnDate(tx.created_at);
+    if (vnDate) {
+      const key = `${String(vnDate.getUTCMonth() + 1).padStart(2, '0')}/${vnDate.getUTCFullYear()}`;
+      monthRevMap.set(key, (monthRevMap.get(key) ?? 0) + amt);
+    }
+  }
+  const totalHelperReceives = totalRevenue - totalPlatformFee;
+
+  let approvedHelpers = 0;
+  let pendingKycHelpers = 0;
+  for (const h of helpers) {
+    const kyc = String(h.verification_status || '');
+    if (kyc === 'approved' || kyc === 'Đã duyệt') approvedHelpers += 1;
+    else if (kyc === 'pending' || kyc === 'Chờ duyệt') pendingKycHelpers += 1;
+  }
+
+  const ratings = reviews.map(r => Number(r.rating ?? 0)).filter(r => r > 0);
+  const avgRating =
+    ratings.length > 0
+      ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 100) / 100
+      : 0;
+
+  let sosOpenCount = 0;
+  let sosResolvedCount = 0;
+  for (const s of sosRequests) {
+    const st = String(s.status || '');
+    if (
+      st === 'awaiting_customer' ||
+      st === 'pending' ||
+      st === 'Chờ khách quyết định' ||
+      st === 'Đang tìm thợ thay'
+    ) {
+      sosOpenCount += 1;
+    } else {
+      sosResolvedCount += 1;
+    }
+  }
+
+  const openDisputesCount = disputes.filter(d => {
+    const st = String(d.status || '');
+    return st === 'open' || st === 'under_review' || st === 'Đang mở' || st === 'Đang xem xét';
+  }).length;
+
+  const activeVouchersCount = vouchers.filter(
+    v => v.is_active === 'Đang kích hoạt' || v.is_active === true,
+  ).length;
+
+  const activeMonthlyContractsCount = monthlyContracts.filter(mc => {
+    const st = String(mc.status || '');
+    return st === 'active' || st === 'Đang hoạt động';
+  }).length;
+
+  const top5Helpers = [...helpers]
+    .sort((a, b) => Number(b.completed_jobs ?? 0) - Number(a.completed_jobs ?? 0))
+    .slice(0, 5)
+    .map((h, idx) => ({
+      rank: idx + 1,
+      name: h.full_name || h.phone || h.id || 'Thợ',
+      completed_jobs: Number(h.completed_jobs ?? 0),
+      score: Number(h.score ?? 0),
+    }));
+
+  const monthKeys = getLast6MonthsKeys();
+  const revenueLast6Months = monthKeys.map(month => ({
+    month,
+    total: monthRevMap.get(month) ?? 0,
+  }));
+
+  return {
+    totalJobs: jobs.length,
+    completedJobs,
+    openJobs,
+    disputedJobs,
+    cancelledJobs,
+    totalRevenue,
+    totalPlatformFee,
+    totalHelperReceives,
+    totalCustomers: customers.length,
+    totalHelpers: helpers.length,
+    approvedHelpers,
+    pendingKycHelpers,
+    avgRating,
+    sosOpenCount,
+    sosResolvedCount,
+    openDisputesCount,
+    activeVouchersCount,
+    activeMonthlyContractsCount,
+    top5Helpers,
+    revenueLast6Months,
+    exportedAt: new Date(),
+  };
+}
+
+interface SummaryRowEntry {
+  label: string;
+  value: string | number;
+  isSection?: boolean;
+  isCurrency?: boolean;
+}
+
+function buildSummaryEntries(summary: AdminExportSummary): SummaryRowEntry[] {
+  const entries: SummaryRowEntry[] = [
+    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', isSection: true },
+    { label: 'Tổng số đơn', value: summary.totalJobs },
+    { label: 'Đơn hoàn thành', value: summary.completedJobs },
+    { label: 'Đơn đang mở', value: summary.openJobs },
+    { label: 'Đơn tranh chấp', value: summary.disputedJobs },
+    { label: 'Đơn đã hủy', value: summary.cancelledJobs },
+    { label: 'DOANH THU & TÀI CHÍNH', value: '', isSection: true },
+    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, isCurrency: true },
+    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, isCurrency: true },
+    { label: 'Tổng tiền thợ nhận (VNĐ)', value: summary.totalHelperReceives, isCurrency: true },
+    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', isSection: true },
+    { label: 'Tổng khách hàng', value: summary.totalCustomers },
+    { label: 'Tổng thợ', value: summary.totalHelpers },
+    { label: 'Thợ đã duyệt', value: summary.approvedHelpers },
+    { label: 'Thợ chờ e-KYC', value: summary.pendingKycHelpers },
+    { label: 'Điểm đánh giá trung bình', value: summary.avgRating },
+    {
+      label: 'Số SOS (đang mở / đã xử lý)',
+      value: `${summary.sosOpenCount} / ${summary.sosResolvedCount}`,
+    },
+    { label: 'Số khiếu nại đang mở', value: summary.openDisputesCount },
+    { label: 'Số voucher đang kích hoạt', value: summary.activeVouchersCount },
+    { label: 'Số hợp đồng tháng đang hoạt động', value: summary.activeMonthlyContractsCount },
+    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', isSection: true },
+  ];
+
+  if (summary.top5Helpers.length === 0) {
+    entries.push({ label: 'Chưa có dữ liệu thợ', value: '' });
+  } else {
+    for (const h of summary.top5Helpers) {
+      entries.push({
+        label: `Hạng ${h.rank} — ${h.name}`,
+        value: `${h.completed_jobs} đơn hoàn thành · ${h.score} điểm`,
+      });
+    }
+  }
+
+  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', isSection: true });
+  for (const m of summary.revenueLast6Months) {
+    entries.push({ label: m.month, value: m.total, isCurrency: true });
+  }
+
+  entries.push({ label: 'Xuất lúc', value: formatVnTimestamp(summary.exportedAt) });
+  return entries;
+}
+
+export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValuesMatrix[] {
+  const summary = computeExportSummary(datasets);
+  const summaryEntries = buildSummaryEntries(summary);
+  const matrices: SheetValuesMatrix[] = [
+    {
+      sheetName: 'Tổng kết',
+      headers: ['Chỉ số', 'Giá trị'],
+      rows: summaryEntries.map(e => [e.label, e.value]),
+    },
+  ];
+
+  for (const spec of DATA_SHEET_SPECS) {
+    const rawRows = datasets[spec.rowsKey] ?? [];
+    const fullColumns: SheetColumnSpec[] = [
+      { header: 'STT', key: '__stt', width: 8 },
+      ...spec.columns,
+    ];
+    const headers = fullColumns.map(c => c.header);
+    const totalSet = new Set(spec.totalColKeys ?? []);
+
+    const rows: (string | number)[][] = rawRows.map(
+      (rowData: Record<string, any>, rowIdx: number) =>
+        fullColumns.map(col => {
+          if (col.key === '__stt') return rowIdx + 1;
+          const val = rowData[col.key];
+          if (col.isDate) return formatVnTimestamp(val);
+          if (col.statusKind) return mapStatusToVi(col.statusKind, val);
+          return val ?? '';
+        }),
+    );
+
+    if (totalSet.size > 0) {
+      const endRowNum = Math.max(2, rawRows.length + 1);
+      const totalRow = fullColumns.map((col, colIdx) => {
+        if (colIdx === 0) return 'TỔNG CỘNG';
+        if (totalSet.has(col.key)) {
+          const letter = columnIndexToLetter(colIdx + 1);
+          return `=SUM(${letter}2:${letter}${endRowNum})`;
+        }
+        return '';
+      });
+      rows.push(totalRow);
+    }
+
+    matrices.push({ sheetName: spec.name, headers, rows });
+  }
+
+  return matrices;
+}
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  left: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  bottom: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  right: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+};
+
+const TOTAL_TOP_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'medium', color: { argb: 'FF334155' } },
+  left: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  bottom: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  right: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+};
 
 @Injectable()
 export class AdminExportService {
@@ -90,7 +699,7 @@ export class AdminExportService {
     return col.find({}).sort({ created_at: -1 }).toArray();
   }
 
-  async exportAllToExcelBuffer(): Promise<Buffer> {
+  async buildExportDatasets(): Promise<AdminExportDatasets> {
     const [
       jobs,
       contracts,
@@ -166,7 +775,7 @@ export class AdminExportService {
         platform_fee: Number(c?.platform_fee ?? j.platform_fee ?? 0),
         status: j.status || '',
         payment_status: j.payment_status || 'unpaid',
-        created_at: formatVnTimestamp(j.created_at),
+        created_at: j.created_at ?? null,
       };
     });
 
@@ -182,7 +791,8 @@ export class AdminExportService {
         amount: Number(tx.amount ?? 0),
         platform_fee: Number(contract?.platform_fee ?? 0),
         status: tx.status || '',
-        created_at: formatVnTimestamp(tx.created_at),
+        payment_status: job?.payment_status ?? tx.status ?? '',
+        created_at: tx.created_at ?? null,
       };
     });
 
@@ -199,7 +809,7 @@ export class AdminExportService {
         score: Number(hp.helper_score_snapshot ?? hp.score ?? 0),
         completed_jobs: Number(hp.completed_jobs ?? 0),
         balance: Number(wal?.balance ?? 0),
-        created_at: formatVnTimestamp(hp.created_at || usr?.created_at),
+        created_at: hp.created_at || usr?.created_at || null,
       };
     });
 
@@ -218,11 +828,10 @@ export class AdminExportService {
         is_verified: u.is_verified ? 'Đã xác minh' : 'Chưa xác minh',
         total_jobs: Number(cp?.total_jobs ?? stats.count),
         total_spent: Number(stats.total),
-        created_at: formatVnTimestamp(u.created_at),
+        created_at: u.created_at ?? null,
       };
     });
 
-    // Disputes: merge DisputeCase docs with legacy disputed jobs lacking a DisputeCase
     const disputeJobIds = new Set(disputes.map((d: any) => String(d.job_id)));
     const legacyDisputedJobs = jobs.filter(
       (j: any) =>
@@ -245,7 +854,7 @@ export class AdminExportService {
           amount: Number(contract?.total_price ?? job?.total_price ?? 0),
           status: d.status || 'open',
           resolution_action: d.resolution?.action || '',
-          created_at: formatVnTimestamp(d.created_at),
+          created_at: d.created_at ?? null,
         };
       }),
       ...legacyDisputedJobs.map((j: any) => {
@@ -262,7 +871,7 @@ export class AdminExportService {
           amount: Number(contract?.total_price ?? j.total_price ?? 0),
           status: j.dispute_resolution ? 'resolved' : 'open',
           resolution_action: j.dispute_resolution?.action || '',
-          created_at: formatVnTimestamp(j.dispute_opened_at || j.created_at),
+          created_at: j.dispute_opened_at || j.created_at || null,
         };
       }),
     ];
@@ -282,8 +891,8 @@ export class AdminExportService {
         platform_fee_percent: Number(mc.platform_fee_percent ?? 15),
         schedule,
         status: mc.status || '',
-        start_date: formatVnTimestamp(mc.start_date),
-        created_at: formatVnTimestamp(mc.created_at),
+        start_date: mc.start_date ?? null,
+        created_at: mc.created_at ?? null,
       };
     });
 
@@ -296,10 +905,10 @@ export class AdminExportService {
       used_count: Number(v.used_count ?? 0),
       total_usage_limit:
         v.total_usage_limit != null ? Number(v.total_usage_limit) : 'Không giới hạn',
-      valid_from: formatVnTimestamp(v.valid_from),
-      valid_to: formatVnTimestamp(v.valid_to),
+      valid_from: v.valid_from ?? null,
+      valid_to: v.valid_to ?? null,
       is_active: v.is_active ? 'Đang kích hoạt' : 'Tạm tắt',
-      created_at: formatVnTimestamp(v.created_at),
+      created_at: v.created_at ?? null,
     }));
 
     const formattedClaims = claims.map((c: any) => {
@@ -314,7 +923,7 @@ export class AdminExportService {
         requested_amount: Number(c.requested_amount ?? 0),
         approved_amount: Number(c.approved_amount ?? 0),
         status: c.status || '',
-        created_at: formatVnTimestamp(c.created_at),
+        created_at: c.created_at ?? null,
       };
     });
 
@@ -336,7 +945,7 @@ export class AdminExportService {
         reason: s.reason || '',
         status: s.status || '',
         admin_attention: s.admin_attention ? 'Có' : 'Không',
-        created_at: formatVnTimestamp(s.created_at),
+        created_at: s.created_at ?? null,
       };
     });
 
@@ -353,11 +962,11 @@ export class AdminExportService {
         helper_reply: r.helper_reply || '',
         appeal_status: r.appeal_status || 'none',
         is_hidden: r.is_hidden ? 'Đã ẩn' : 'Hiển thị',
-        created_at: formatVnTimestamp(r.created_at),
+        created_at: r.created_at ?? null,
       };
     });
 
-    return this.buildWorkbookBuffer({
+    const datasets: AdminExportDatasets = {
       jobs: formattedJobs,
       revenueTransactions: formattedRevenue,
       helpers: formattedHelpers,
@@ -368,7 +977,14 @@ export class AdminExportService {
       claims: formattedClaims,
       sosRequests: formattedSos,
       reviews: formattedReviews,
-    });
+    };
+    datasets.summary = computeExportSummary(datasets);
+    return datasets;
+  }
+
+  async exportAllToExcelBuffer(): Promise<Buffer> {
+    const datasets = await this.buildExportDatasets();
+    return this.buildWorkbookBuffer(datasets);
   }
 
   async buildWorkbookBuffer(datasets: AdminExportDatasets): Promise<Buffer> {
@@ -376,11 +992,73 @@ export class AdminExportService {
     workbook.creator = 'GreenHouse Admin';
     workbook.created = new Date();
 
-    const addSheet = (name: string, columns: SheetColumnSpec[], rows: Record<string, any>[]) => {
-      const sheet = workbook.addWorksheet(name, {
-        views: [{ state: 'frozen', ySplit: 1 }],
+    const summary = computeExportSummary(datasets);
+    const summaryEntries = buildSummaryEntries(summary);
+
+    // Sheet 1 (index 0): Tổng kết
+    const summarySheet = workbook.addWorksheet('Tổng kết', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+      pageSetup: {
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        printTitlesRow: '1:1',
+      },
+    });
+    summarySheet.columns = [
+      { header: 'Chỉ số', key: 'label', width: 42 },
+      { header: 'Giá trị', key: 'value', width: 22 },
+    ];
+    const sumHeader = summarySheet.getRow(1);
+    sumHeader.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    sumHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
+    sumHeader.alignment = { vertical: 'middle', horizontal: 'center' };
+    sumHeader.height = 24;
+    sumHeader.eachCell(cell => {
+      cell.border = THIN_BORDER;
+    });
+    summarySheet.autoFilter = {
+      from: { row: 1, column: 1 },
+      to: { row: 1, column: 2 },
+    };
+
+    summaryEntries.forEach((entry, idx) => {
+      const row = summarySheet.addRow({ label: entry.label, value: entry.value });
+      if (entry.isSection) {
+        row.font = { bold: true, color: { argb: 'FF065F46' } };
+        row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+      } else if (idx % 2 === 1) {
+        row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      }
+      if (entry.isCurrency && typeof entry.value === 'number') {
+        row.getCell(2).numFmt = '#,##0';
+      }
+      row.eachCell({ includeEmpty: true }, cell => {
+        cell.border = THIN_BORDER;
       });
-      sheet.columns = columns.map(c => ({
+    });
+
+    const addSheet = (spec: SheetSpec) => {
+      const rows: Record<string, any>[] = datasets[spec.rowsKey] ?? [];
+      const fullColumns: SheetColumnSpec[] = [
+        { header: 'STT', key: '__stt', width: 8 },
+        ...spec.columns,
+      ];
+      const totalSet = new Set(spec.totalColKeys ?? []);
+
+      const sheet = workbook.addWorksheet(spec.name, {
+        views: [{ state: 'frozen', ySplit: 1 }],
+        pageSetup: {
+          orientation: 'landscape',
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+          printTitlesRow: '1:1',
+        },
+      });
+
+      sheet.columns = fullColumns.map(c => ({
         header: c.header,
         key: c.key,
         width: c.width ?? Math.max(16, c.header.length + 6),
@@ -395,185 +1073,82 @@ export class AdminExportService {
       };
       headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
       headerRow.height = 24;
+      headerRow.eachCell(cell => {
+        cell.border = THIN_BORDER;
+      });
 
-      for (const rowData of rows) {
-        const addedRow = sheet.addRow(rowData);
-        columns.forEach((col, idx) => {
-          if (col.isCurrency && typeof rowData[col.key] === 'number') {
-            addedRow.getCell(idx + 1).numFmt = '#,##0';
+      sheet.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: { row: 1, column: fullColumns.length },
+      };
+
+      rows.forEach((rawRow, rowIdx) => {
+        const mappedRow: Record<string, any> = {};
+        for (const col of fullColumns) {
+          if (col.key === '__stt') {
+            mappedRow[col.key] = rowIdx + 1;
+          } else if (col.isDate) {
+            mappedRow[col.key] = toVnDate(rawRow[col.key]) ?? '';
+          } else if (col.statusKind) {
+            mappedRow[col.key] = mapStatusToVi(col.statusKind, rawRow[col.key]);
+          } else {
+            mappedRow[col.key] = rawRow[col.key] ?? '';
+          }
+        }
+
+        const addedRow = sheet.addRow(mappedRow);
+        const isZebra = rowIdx % 2 === 1;
+        fullColumns.forEach((col, colIdx) => {
+          const cell = addedRow.getCell(colIdx + 1);
+          cell.border = THIN_BORDER;
+          if (isZebra) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+          }
+          if (col.wrapText) {
+            cell.alignment = { wrapText: true, vertical: 'middle' };
+          } else if (col.key === '__stt') {
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          } else {
+            cell.alignment = { vertical: 'middle' };
+          }
+          if (col.isCurrency && typeof mappedRow[col.key] === 'number') {
+            cell.numFmt = '#,##0';
+          } else if (col.isDate && mappedRow[col.key] instanceof Date) {
+            cell.numFmt = 'dd/mm/yyyy hh:mm';
+          }
+        });
+      });
+
+      if (totalSet.size > 0) {
+        const endRowNum = Math.max(2, rows.length + 1);
+        const totalRowObj: Record<string, any> = {};
+        fullColumns.forEach((col, colIdx) => {
+          if (colIdx === 0) {
+            totalRowObj[col.key] = 'TỔNG CỘNG';
+          } else if (totalSet.has(col.key)) {
+            const letter = columnIndexToLetter(colIdx + 1);
+            totalRowObj[col.key] = { formula: `SUM(${letter}2:${letter}${endRowNum})` };
+          } else {
+            totalRowObj[col.key] = '';
+          }
+        });
+        const totalRow = sheet.addRow(totalRowObj);
+        totalRow.font = { bold: true };
+        fullColumns.forEach((col, colIdx) => {
+          const cell = totalRow.getCell(colIdx + 1);
+          cell.border = TOTAL_TOP_BORDER;
+          if (totalSet.has(col.key)) {
+            cell.numFmt = '#,##0';
           }
         });
       }
+
       return sheet;
     };
 
-    addSheet(
-      'Đơn hàng',
-      [
-        { header: 'Mã đơn', key: 'id', width: 26 },
-        { header: 'Tiêu đề', key: 'title', width: 34 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
-        { header: 'Dịch vụ', key: 'service_name', width: 24 },
-        { header: 'Địa chỉ', key: 'address', width: 38 },
-        { header: 'Giá trị đơn (VNĐ)', key: 'total_price', width: 20, isCurrency: true },
-        { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
-        { header: 'Trạng thái', key: 'status', width: 18 },
-        { header: 'Thanh toán', key: 'payment_status', width: 16 },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.jobs,
-    );
-
-    addSheet(
-      'Doanh thu',
-      [
-        { header: 'Mã giao dịch', key: 'id', width: 26 },
-        { header: 'Người dùng', key: 'user_name', width: 24 },
-        { header: 'Loại giao dịch', key: 'type', width: 22 },
-        { header: 'Mô tả', key: 'description', width: 34 },
-        { header: 'Số tiền (VNĐ)', key: 'amount', width: 20, isCurrency: true },
-        { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Thời gian', key: 'created_at', width: 18 },
-      ],
-      datasets.revenueTransactions,
-    );
-
-    addSheet(
-      'Thợ',
-      [
-        { header: 'Mã thợ', key: 'id', width: 26 },
-        { header: 'Họ tên', key: 'full_name', width: 24 },
-        { header: 'Số điện thoại', key: 'phone', width: 16 },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Xác minh e-KYC', key: 'verification_status', width: 18 },
-        { header: 'Điểm đánh giá', key: 'rating', width: 15 },
-        { header: 'Điểm thợ', key: 'score', width: 14 },
-        { header: 'Số đơn hoàn thành', key: 'completed_jobs', width: 18 },
-        { header: 'Số dư ví (VNĐ)', key: 'balance', width: 20, isCurrency: true },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.helpers,
-    );
-
-    addSheet(
-      'Khách hàng',
-      [
-        { header: 'Mã khách', key: 'id', width: 26 },
-        { header: 'Họ tên', key: 'full_name', width: 24 },
-        { header: 'Số điện thoại', key: 'phone', width: 16 },
-        { header: 'Email', key: 'email', width: 28 },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Xác minh', key: 'is_verified', width: 16 },
-        { header: 'Tổng đơn đã đặt', key: 'total_jobs', width: 16 },
-        { header: 'Tổng chi tiêu (VNĐ)', key: 'total_spent', width: 20, isCurrency: true },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.customers,
-    );
-
-    addSheet(
-      'Khiếu nại',
-      [
-        { header: 'Mã khiếu nại', key: 'id', width: 26 },
-        { header: 'Mã đơn', key: 'job_id', width: 26 },
-        { header: 'Tiêu đề đơn', key: 'job_title', width: 32 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Thợ', key: 'helper_name', width: 24 },
-        { header: 'Lý do', key: 'reason', width: 32 },
-        { header: 'Số tiền (VNĐ)', key: 'amount', width: 18, isCurrency: true },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Phán quyết', key: 'resolution_action', width: 20 },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.disputes,
-    );
-
-    addSheet(
-      'Hợp đồng tháng',
-      [
-        { header: 'Mã hợp đồng', key: 'id', width: 26 },
-        { header: 'Tiêu đề', key: 'title', width: 30 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
-        { header: 'Lương tháng (VNĐ)', key: 'monthly_salary', width: 20, isCurrency: true },
-        { header: 'Phí sàn (%)', key: 'platform_fee_percent', width: 14 },
-        { header: 'Khung giờ', key: 'schedule', width: 18 },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Ngày bắt đầu', key: 'start_date', width: 18 },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.monthlyContracts,
-    );
-
-    addSheet(
-      'Voucher',
-      [
-        { header: 'Mã voucher', key: 'code', width: 18 },
-        { header: 'Mô tả', key: 'description', width: 30 },
-        { header: 'Loại ưu đãi', key: 'discount_type', width: 22 },
-        { header: 'Giá trị giảm', key: 'discount_value', width: 16, isCurrency: true },
-        { header: 'Đơn tối thiểu (VNĐ)', key: 'min_order_amount', width: 20, isCurrency: true },
-        { header: 'Đã dùng', key: 'used_count', width: 12 },
-        { header: 'Giới hạn lượt', key: 'total_usage_limit', width: 16 },
-        { header: 'Hiệu lực từ', key: 'valid_from', width: 18 },
-        { header: 'Hết hạn', key: 'valid_to', width: 18 },
-        { header: 'Trạng thái', key: 'is_active', width: 18 },
-        { header: 'Ngày tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.vouchers,
-    );
-
-    addSheet(
-      'Yêu cầu bồi thường',
-      [
-        { header: 'Mã yêu cầu', key: 'id', width: 26 },
-        { header: 'Mã đơn gốc', key: 'job_id', width: 26 },
-        { header: 'Tiêu đề đơn', key: 'job_title', width: 30 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Mô tả', key: 'description', width: 34 },
-        { header: 'Số tiền yêu cầu (VNĐ)', key: 'requested_amount', width: 22, isCurrency: true },
-        { header: 'Số tiền duyệt (VNĐ)', key: 'approved_amount', width: 22, isCurrency: true },
-        { header: 'Trạng thái', key: 'status', width: 16 },
-        { header: 'Ngày gửi', key: 'created_at', width: 18 },
-      ],
-      datasets.claims,
-    );
-
-    addSheet(
-      'SOS Backup',
-      [
-        { header: 'Mã SOS', key: 'id', width: 26 },
-        { header: 'Mã đơn', key: 'job_id', width: 26 },
-        { header: 'Tiêu đề đơn', key: 'job_title', width: 30 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Thợ gốc', key: 'original_helper', width: 24 },
-        { header: 'Thợ thay thế', key: 'replacement_helper', width: 24 },
-        { header: 'Lý do SOS', key: 'reason', width: 24 },
-        { header: 'Trạng thái', key: 'status', width: 18 },
-        { header: 'Cần chú ý', key: 'admin_attention', width: 14 },
-        { header: 'Thời gian tạo', key: 'created_at', width: 18 },
-      ],
-      datasets.sosRequests,
-    );
-
-    addSheet(
-      'Đánh giá',
-      [
-        { header: 'Mã đánh giá', key: 'id', width: 26 },
-        { header: 'Mã đơn', key: 'job_id', width: 26 },
-        { header: 'Khách hàng', key: 'customer_name', width: 24 },
-        { header: 'Thợ', key: 'helper_name', width: 24 },
-        { header: 'Số sao', key: 'rating', width: 12 },
-        { header: 'Nhận xét', key: 'comment', width: 36 },
-        { header: 'Phản hồi thợ', key: 'helper_reply', width: 32 },
-        { header: 'Kháng nghị', key: 'appeal_status', width: 16 },
-        { header: 'Hiển thị', key: 'is_hidden', width: 14 },
-        { header: 'Ngày đánh giá', key: 'created_at', width: 18 },
-      ],
-      datasets.reviews,
-    );
+    for (const spec of DATA_SHEET_SPECS) {
+      addSheet(spec);
+    }
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(arrayBuffer);

@@ -16,6 +16,7 @@ import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { AdminExportService } from './admin-export.service';
+import { AdminSheetsSyncService } from './admin-sheets-sync.service';
 import {
   AdminSuspendDto,
   AdminKycActionDto,
@@ -63,6 +64,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly adminExportService: AdminExportService,
+    private readonly adminSheetsSyncService: AdminSheetsSyncService,
   ) {}
 
   // ─── Dashboard & Export ───────────────────────────────────────────────────
@@ -74,16 +76,29 @@ export class AdminController {
   }
 
   @Get('export/excel')
-  @ApiOperation({ summary: '[Admin] Xuất toàn bộ dữ liệu quản trị ra file Excel 10 sheet (.xlsx)' })
+  @ApiOperation({ summary: '[Admin] Xuất toàn bộ dữ liệu quản trị ra file Excel 11 sheet (.xlsx)' })
   async exportExcel(@Res() res: Response) {
     const buffer = await this.adminExportService.exportAllToExcelBuffer();
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const stamp = new Date().toISOString().slice(0, 10);
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
     res.setHeader('Content-Disposition', `attachment; filename="greenhouse-report-${stamp}.xlsx"`);
     res.status(200).send(buffer);
+  }
+
+  @Post('export/sheets/sync')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Admin] Đồng bộ toàn bộ 11 tab báo cáo lên Google Sheets' })
+  async syncGoogleSheets() {
+    return this.adminSheetsSyncService.syncToGoogleSheets();
+  }
+
+  @Get('export/sheets/status')
+  @ApiOperation({ summary: '[Admin] Kiểm tra trạng thái đồng bộ Google Sheets' })
+  async getGoogleSheetsStatus() {
+    return this.adminSheetsSyncService.getStatus();
   }
 
   // ─── Users ────────────────────────────────────────────────────────────────

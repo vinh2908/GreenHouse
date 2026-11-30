@@ -22,9 +22,9 @@ const TARGET_RULES: PricingRule[] = [
   { slug: 'caregiving', base_price: 150000, pricing_unit: 'hour' },
   { slug: 'pet_care', base_price: 100000, pricing_unit: 'hour' },
   { slug: 'laundry', base_price: 20000, pricing_unit: 'kg' },
-  { slug: 'plumber', base_price: 300000, pricing_unit: 'job', checkOnly: true },
-  { slug: 'moving_help', base_price: 300000, pricing_unit: 'job' },
-  { slug: 'handyman', base_price: 200000, pricing_unit: 'job' },
+  { slug: 'plumber', base_price: 300000, pricing_unit: 'hour' },
+  { slug: 'moving_help', base_price: 300000, pricing_unit: 'hour' },
+  { slug: 'handyman', base_price: 200000, pricing_unit: 'hour' },
   { slug: 'ac_repair', base_price: 250000, pricing_unit: 'device' },
 ];
 
