@@ -395,6 +395,8 @@ export interface AdminService {
   slug: string;
   description: string;
   status: 'active' | 'inactive';
+  base_price?: number;
+  pricing_unit?: string;
   price_range_min: number;
   price_range_max: number;
   base_price_min?: number;

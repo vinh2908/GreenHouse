@@ -240,10 +240,10 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       expect(sheetNames).toEqual([...EXCEL_SHEET_NAMES]);
 
       const jobSheet = wb.getWorksheet('Đơn hàng')!;
-      expect(jobSheet.getRow(2).getCell(2).value).toBe('Dọn dẹp nhà cửa định kỳ');
-      expect(typeof jobSheet.getRow(2).getCell(7).value).toBe('number');
-      expect(jobSheet.getRow(2).getCell(7).value).toBe(292500);
-      expect(jobSheet.getRow(2).getCell(7).numFmt).toBe('#,##0');
+      expect(jobSheet.getRow(2).getCell(3).value).toBe('Dọn dẹp nhà cửa định kỳ');
+      expect(typeof jobSheet.getRow(2).getCell(8).value).toBe('number');
+      expect(jobSheet.getRow(2).getCell(8).value).toBe(292500);
+      expect(jobSheet.getRow(2).getCell(8).numFmt).toBe('#,##0');
     });
   });
 
@@ -430,14 +430,19 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       expect(res.total_price).toBe(115000);
     });
 
-    it('plumber, Premium, 0km -> total_price=390000', () => {
+    it('plumber 2 giờ, Premium, 0km -> total_price=780000, hours=2', () => {
       const res = calculatePriceBreakdown({
-        service: { base_price: 300000, pricing_unit: 'job' },
-        job: { service_id: 'svc' },
+        service: { base_price: 300000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '09:00',
+          preferred_time_end: '11:00',
+        },
         tier: 'premium',
         distanceKm: 0,
       });
-      expect(res.total_price).toBe(390000);
+      expect(res.hours).toBe(2);
+      expect(res.total_price).toBe(780000);
     });
 
     it('laundry với unit_quantity thiếu (mặc định 1), Plus, 0km -> labor_cost=23000, total_price=50000 (kẹp sàn tối thiểu tổng)', () => {
@@ -449,6 +454,57 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       });
       expect(res.labor_cost).toBe(23000);
       expect(res.total_price).toBe(50000);
+    });
+  });
+
+  describe('R28 — 3 dịch vụ thợ đổi sang tính theo giờ (plumber, moving_help, handyman)', () => {
+    it('plumber 2 giờ, Plus, 4.1km -> total_price=694200, hours=2, labor_cost=690000, km_surcharge=4200', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 300000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '09:00',
+          preferred_time_end: '11:00',
+        },
+        tier: 'plus',
+        distanceKm: 4.1,
+      });
+      expect(res.hours).toBe(2);
+      expect(res.labor_cost).toBe(690000);
+      expect(res.km_surcharge).toBe(4200);
+      expect(res.total_price).toBe(694200);
+    });
+
+    it('moving_help 3 giờ, Thường, 5km -> total_price=906000, labor_cost=900000, km_surcharge=6000', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 300000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '09:00',
+          preferred_time_end: '12:00',
+        },
+        tier: 'standard',
+        distanceKm: 5,
+      });
+      expect(res.labor_cost).toBe(900000);
+      expect(res.km_surcharge).toBe(6000);
+      expect(res.total_price).toBe(906000);
+    });
+
+    it('handyman 1 giờ, Premium, 1.5km -> total_price=260000, labor_cost=260000, km_surcharge=0', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 200000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '09:00',
+          preferred_time_end: '10:00',
+        },
+        tier: 'premium',
+        distanceKm: 1.5,
+      });
+      expect(res.labor_cost).toBe(260000);
+      expect(res.km_surcharge).toBe(0);
+      expect(res.total_price).toBe(260000);
     });
   });
 });

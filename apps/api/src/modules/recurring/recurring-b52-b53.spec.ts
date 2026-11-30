@@ -286,37 +286,43 @@ describe('RecurringService (B52/B53)', () => {
     });
 
     it('O7(c): warning marker được tách riêng vào warning_notifications_sent, không làm phình hay nhiễm mảng skipped_dates', async () => {
-      const plan = {
-        _id: new Types.ObjectId(),
-        customer_id: new Types.ObjectId(),
-        title: 'Gói dọn dẹp ngày 31',
-        frequency: 'monthly',
-        month_days: [31],
-        time_start: '09:00',
-        start_date: new Date('2026-01-01'),
-        skipped_dates: [],
-        warning_notifications_sent: [] as string[],
-        status: 'active',
-        save: jest.fn().mockResolvedValue(true),
-      };
-      const planModel: any = {
-        updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
-        findByIdAndUpdate: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(true) }),
-      };
-      const notifService: any = {
-        create: jest.fn().mockResolvedValue({}),
-      };
-      const dummy = {} as any;
-      const service = new RecurringService(planModel, dummy, dummy, dummy, dummy, notifService);
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-11-30T03:00:00.000Z'));
+      try {
+        const plan = {
+          _id: new Types.ObjectId(),
+          customer_id: new Types.ObjectId(),
+          title: 'Gói dọn dẹp ngày 31',
+          frequency: 'monthly',
+          month_days: [31],
+          time_start: '09:00',
+          start_date: new Date('2026-01-01'),
+          skipped_dates: [],
+          warning_notifications_sent: [] as string[],
+          status: 'active',
+          save: jest.fn().mockResolvedValue(true),
+        };
+        const planModel: any = {
+          updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+          findByIdAndUpdate: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(true) }),
+        };
+        const notifService: any = {
+          create: jest.fn().mockResolvedValue({}),
+        };
+        const dummy = {} as any;
+        const service = new RecurringService(planModel, dummy, dummy, dummy, dummy, notifService);
 
-      await service.generateJobsForPlan(plan as any);
+        await service.generateJobsForPlan(plan as any);
 
-      // skipped_dates TUYỆT ĐỐI không chứa marker skip_warn_
-      expect(plan.skipped_dates.some((d: string) => d.startsWith('skip_warn_'))).toBe(false);
-      // warning_notifications_sent chứa marker cảnh báo
-      expect(plan.warning_notifications_sent.some((d: string) => d.startsWith('skip_warn_'))).toBe(
-        true,
-      );
+        // skipped_dates TUYỆT ĐỐI không chứa marker skip_warn_
+        expect(plan.skipped_dates.some((d: string) => d.startsWith('skip_warn_'))).toBe(false);
+        // warning_notifications_sent chứa marker cảnh báo
+        expect(
+          plan.warning_notifications_sent.some((d: string) => d.startsWith('skip_warn_')),
+        ).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

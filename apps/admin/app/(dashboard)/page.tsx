@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   LineChart,
@@ -16,7 +16,15 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Users, UserCheck, Briefcase, TrendingUp, Download } from 'lucide-react';
+import {
+  Users,
+  UserCheck,
+  Briefcase,
+  TrendingUp,
+  Download,
+  RefreshCw,
+  RotateCw,
+} from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import {
   useDashboardStats,
@@ -65,6 +73,33 @@ const STATUS_VI: Record<string, string> = {
   refunded: 'Đã hoàn tiền',
 };
 
+function formatVnTimeHHmm(dateInput: Date | string | number): string {
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function formatVnDateTime(dateInput: Date | string | number): string {
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+  return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
+}
+
 export default function DashboardPage() {
   const {
     data: stats,
@@ -73,17 +108,121 @@ export default function DashboardPage() {
     refetch: refetchStats,
   } = useDashboardStats();
   const { data: summary, isError: summaryError, refetch: refetchSummary } = useAnalyticsSummary();
-  const { data: jobsPerDay, isError: jobsPerDayError } = useJobsPerDay(30);
-  const { data: jobsByStatus, isError: jobsByStatusError } = useJobsByStatus();
-  const { data: revenuePerMonth, isError: revenueError } = useRevenuePerMonth(6);
-  const { data: topHelpers, isError: topHelpersError } = useTopHelpers();
+  const {
+    data: jobsPerDay,
+    isError: jobsPerDayError,
+    refetch: refetchJobsPerDay,
+  } = useJobsPerDay(30);
+  const {
+    data: jobsByStatus,
+    isError: jobsByStatusError,
+    refetch: refetchJobsByStatus,
+  } = useJobsByStatus();
+  const {
+    data: revenuePerMonth,
+    isError: revenueError,
+    refetch: refetchRevenuePerMonth,
+  } = useRevenuePerMonth(6);
+  const {
+    data: topHelpers,
+    isError: topHelpersError,
+    refetch: refetchTopHelpers,
+  } = useTopHelpers();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const [reloadError, setReloadError] = useState<string | null>(null);
+  const [reloadedAt, setReloadedAt] = useState<string | null>(null);
+  const [syncingSheets, setSyncingSheets] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<{
+    time: string;
+    url?: string;
+    isLastStatus?: boolean;
+  } | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    apiClient
+      .get('/admin/export/sheets/status')
+      .then(res => {
+        if (!mounted) return;
+        const st = res?.data?.data;
+        if (st?.last_synced_at) {
+          setSyncMessage({
+            time: formatVnDateTime(st.last_synced_at),
+            url: st.spreadsheet_url || undefined,
+            isLastStatus: true,
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleReloadAll = async () => {
+    if (reloading || exporting || syncingSheets) return;
+    setReloading(true);
+    setReloadError(null);
+    try {
+      const results = await Promise.all([
+        refetchStats(),
+        refetchSummary(),
+        refetchJobsPerDay(),
+        refetchJobsByStatus(),
+        refetchRevenuePerMonth(),
+        refetchTopHelpers(),
+      ]);
+      if (results.some(r => r.isError)) {
+        setReloadError('Một phần dữ liệu thống kê không thể tải lại. Vui lòng thử lại.');
+      } else {
+        setReloadedAt(formatVnTimeHHmm(new Date()));
+      }
+    } catch {
+      setReloadError('Không thể tải lại dữ liệu. Vui lòng thử lại.');
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const runSheetsSync = async (isBackground = false) => {
+    if (syncingSheets) return;
+    setSyncingSheets(true);
+    if (!isBackground) {
+      setSyncError(null);
+    }
+    setSyncWarning(null);
+    try {
+      const res = await apiClient.post('/admin/export/sheets/sync', {}, { timeout: 60000 });
+      const data = res?.data?.data;
+      const syncedTime = formatVnTimeHHmm(data?.synced_at || new Date());
+      setSyncMessage({
+        time: syncedTime,
+        url: data?.spreadsheet_url || undefined,
+        isLastStatus: false,
+      });
+      setSyncError(null);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message || 'Không thể đồng bộ Google Sheets. Vui lòng thử lại.';
+      if (isBackground) {
+        setSyncWarning(`Đã tải Excel, nhưng đồng bộ Google Sheets thất bại: ${msg}`);
+      } else {
+        setSyncError(msg);
+      }
+    } finally {
+      setSyncingSheets(false);
+    }
+  };
 
   const handleExportExcel = async () => {
-    if (exporting) return;
+    if (exporting || reloading || syncingSheets) return;
     setExporting(true);
     setExportError(null);
+    setSyncWarning(null);
     try {
       const response = await apiClient.get('/admin/export/excel', {
         responseType: 'blob',
@@ -101,6 +240,9 @@ export default function DashboardPage() {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
+
+      // Tự động đẩy ngầm lên Google Sheets sau khi tải xong Excel (không chặn)
+      void runSheetsSync(true);
     } catch (err: any) {
       setExportError(
         err?.response?.data?.message || 'Không thể xuất file Excel. Vui lòng thử lại.',
@@ -129,24 +271,93 @@ export default function DashboardPage() {
     );
   }
 
+  const buttonsDisabled = exporting || reloading || syncingSheets;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            disabled={exporting}
-            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
-          >
-            <Download className="h-4 w-4" />
-            {exporting ? 'Đang xuất Excel...' : 'Xuất Excel'}
-          </button>
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleReloadAll}
+              disabled={buttonsDisabled}
+              className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3.5 py-2 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground disabled:opacity-60"
+            >
+              <RotateCw className={`h-4 w-4 ${reloading ? 'animate-spin' : ''}`} />
+              {reloading ? 'Đang tải lại...' : 'Tải lại'}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={buttonsDisabled}
+              className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? 'Đang xuất Excel...' : 'Xuất Excel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => runSheetsSync(false)}
+              disabled={buttonsDisabled}
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncingSheets ? 'animate-spin' : ''}`} />
+              {syncingSheets ? 'Đang đồng bộ...' : 'Đồng bộ Google Sheets'}
+            </button>
+          </div>
+          {reloadedAt && <p className="text-xs text-muted-foreground">Cập nhật lúc {reloadedAt}</p>}
+          {reloadError && <p className="text-xs text-destructive">{reloadError}</p>}
           {exportError && <p className="text-xs text-destructive">{exportError}</p>}
+          {syncError && <p className="text-xs text-destructive">{syncError}</p>}
+          {syncWarning && <p className="text-xs text-amber-600">{syncWarning}</p>}
+          {!syncError && (
+            <p className="text-xs text-muted-foreground">
+              {syncMessage ? (
+                syncMessage.isLastStatus ? (
+                  <>
+                    Đồng bộ lần cuối: {syncMessage.time}
+                    {syncMessage.url && (
+                      <>
+                        {' — '}
+                        <a
+                          href={syncMessage.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline font-medium"
+                        >
+                          Mở Google Sheets
+                        </a>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Đã đồng bộ lúc {syncMessage.time}
+                    {syncMessage.url && (
+                      <>
+                        {' — '}
+                        <a
+                          href={syncMessage.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline font-medium"
+                        >
+                          Mở Google Sheets
+                        </a>
+                      </>
+                    )}
+                  </>
+                )
+              ) : (
+                'Chưa đồng bộ lần nào'
+              )}
+            </p>
+          )}
         </div>
       </div>
 

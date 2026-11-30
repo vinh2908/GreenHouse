@@ -327,6 +327,19 @@ export default function ServicesPage() {
                       <span className="font-semibold text-emerald-700">
                         Giá cam kết: {formatVND(s.fixed_price ?? 0)}
                       </span>
+                    ) : s.base_price && s.base_price > 0 ? (
+                      <span className="font-semibold text-slate-900">
+                        {formatVND(s.base_price)}
+                        {s.pricing_unit === 'hour'
+                          ? '/giờ'
+                          : s.pricing_unit === 'kg'
+                            ? '/kg'
+                            : s.pricing_unit === 'device'
+                              ? '/máy'
+                              : s.pricing_unit === 'eye'
+                                ? '/mắt'
+                                : '/ca'}
+                      </span>
                     ) : (
                       <>
                         {formatVND(s.price_range_min || s.base_price_min || 0)} –{' '}
