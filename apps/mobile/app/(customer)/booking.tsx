@@ -245,6 +245,7 @@ export default function BookingScreen() {
   const [dateChip, setDateChip] = useState<'today' | 'tomorrow' | 'sat' | 'sun' | null>('tomorrow');
   const [timeSlot, setTimeSlot] = useState(() => getDefaultFutureTimeSlot(vnDateKey(1)));
   const [duration, setDuration] = useState(3);
+  const [unitQuantity, setUnitQuantity] = useState(1);
   const [dateTimePickerOpen, setDateTimePickerOpen] = useState(false);
   const [bottomSheetInitialTab, setBottomSheetInitialTab] = useState<'date' | 'time'>('date');
   const [customTimeOpen, setCustomTimeOpen] = useState(false);
@@ -445,6 +446,7 @@ export default function BookingScreen() {
     setDateChip('tomorrow');
     setTimeSlot('09:00');
     setDuration(3);
+    setUnitQuantity(1);
     setTitle('');
     setDescription('');
     setPhotos([]);
@@ -473,7 +475,12 @@ export default function BookingScreen() {
     if (svcBase > 0) {
       const unit = (selectedServiceData as any)?.pricing_unit || 'job';
       const dur = Number(duration) > 0 ? Number(duration) : 2;
-      return unit === 'hour' ? Math.round(svcBase * dur) : Math.round(svcBase);
+      if (unit === 'hour') return Math.round(svcBase * dur);
+      if (unit === 'kg') {
+        const qty = selectedServiceData?.slug === 'laundry' ? unitQuantity : 1;
+        return Math.max(50000, Math.round(svcBase * qty));
+      }
+      return Math.round(svcBase);
     }
     if (priceEstimate?.price_max) return priceEstimate.price_max;
     if (targetPrice) {
@@ -481,7 +488,7 @@ export default function BookingScreen() {
       if (p > 0) return p;
     }
     return 0;
-  }, [selectedServiceData, priceEstimate, targetPrice, duration]);
+  }, [selectedServiceData, priceEstimate, targetPrice, duration, unitQuantity]);
 
   // Khi giá ước tính thay đổi sau khi đã áp voucher thì tính lại preview ngay
   useEffect(() => {
@@ -1260,6 +1267,7 @@ export default function BookingScreen() {
         preferred_date: date,
         preferred_time_start: timeSlot,
         preferred_time_end: endTime,
+        unit_quantity: selectedServiceData?.slug === 'laundry' ? unitQuantity : undefined,
         is_flexible_time: false,
         private_offer_helper_id:
           offerToFavorite && params.favorite_helper_id ? params.favorite_helper_id : undefined,
@@ -2292,6 +2300,91 @@ export default function BookingScreen() {
                     setDuration(mins / 60);
                   }}
                 />
+
+                {selectedServiceData?.slug === 'laundry' && (
+                  <View
+                    style={{
+                      backgroundColor: tc.surface,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: tc.border,
+                      padding: 14,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
+                        {lang === 'en' ? 'Laundry weight (kg)' : 'Khối lượng giặt (kg)'}
+                      </Text>
+                      <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
+                        {lang === 'en' ? 'Min 1 kg · Max 50 kg' : 'Từ 1 kg đến 50 kg'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <TouchableOpacity
+                        testID="laundry-kg-minus"
+                        disabled={unitQuantity <= 1}
+                        onPress={() => setUnitQuantity(q => Math.max(1, q - 1))}
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: tc.border,
+                          backgroundColor: unitQuantity <= 1 ? tc.subtle : tc.surface,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          opacity: unitQuantity <= 1 ? 0.5 : 1,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text }}>
+                          −
+                        </Text>
+                      </TouchableOpacity>
+                      <Text
+                        testID="laundry-kg-value"
+                        style={{
+                          minWidth: 52,
+                          textAlign: 'center',
+                          fontSize: fs(15),
+                          fontWeight: '800',
+                          color: tc.text,
+                        }}
+                      >
+                        {unitQuantity} kg
+                      </Text>
+                      <TouchableOpacity
+                        testID="laundry-kg-plus"
+                        disabled={unitQuantity >= 50}
+                        onPress={() => setUnitQuantity(q => Math.min(50, q + 1))}
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: COLORS.primary,
+                          backgroundColor: unitQuantity >= 50 ? tc.subtle : COLORS.primaryLight,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          opacity: unitQuantity >= 50 ? 0.5 : 1,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: fs(18),
+                            fontWeight: '700',
+                            color: COLORS.primaryDark,
+                          }}
+                        >
+                          +
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
 
                 {/* Lịch dự kiến — Tóm tắt */}
                 <ScheduledTimePreview

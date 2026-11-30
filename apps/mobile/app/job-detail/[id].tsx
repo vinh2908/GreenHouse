@@ -2330,8 +2330,8 @@ export default function JobDetailScreen() {
                           >
                             <Text style={{ fontSize: fs(12), color: tc.textSecondary, flex: 1 }}>
                               {lang === 'en'
-                                ? `Base ${formatCurrency(b.base_price, 'en')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}` : ''}`
-                                : `Giá gốc ${formatCurrency(b.base_price, 'vi')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}` : ''}`}
+                                ? `Base ${formatCurrency(b.base_price, 'en')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}${b.pricing_unit === 'kg' ? ' kg' : ''}` : ''}`
+                                : `Giá gốc ${formatCurrency(b.base_price, 'vi')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}${b.pricing_unit === 'kg' ? ' kg' : ''}` : ''}`}
                             </Text>
                             <Text style={{ fontSize: fs(12), fontWeight: '700', color: tc.text }}>
                               {formatCurrency(b.labor_cost, lang)}₫
