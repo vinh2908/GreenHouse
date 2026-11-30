@@ -165,14 +165,14 @@ export function calculatePriceBreakdown(params: {
   );
   const basePrice = isCustomService
     ? Math.max(MIN_TOTAL_PRICE_VND, Math.round(Number(job?.target_price || MIN_TOTAL_PRICE_VND)))
-    : Math.max(MIN_TOTAL_PRICE_VND, Math.round(rawServiceBase));
+    : Math.max(0, Math.round(rawServiceBase));
 
   const hours = pricingUnit === 'hour' ? resolveJobHours(job, service) : null;
   const unitQuantity = Math.max(1, Math.round(Number(job?.unit_quantity || 1)));
   const scaleFactor =
     pricingUnit === 'hour'
       ? (hours ?? 2)
-      : pricingUnit === 'eye' || pricingUnit === 'device'
+      : pricingUnit === 'kg' || pricingUnit === 'eye' || pricingUnit === 'device'
         ? unitQuantity
         : 1;
 

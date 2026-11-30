@@ -387,4 +387,68 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       );
     });
   });
+
+  describe('R26 — Giá theo giờ / kg & bỏ kẹp tối thiểu đơn giá', () => {
+    it('caregiving 3 giờ, Plus, 4.1km -> total_price=521700, hours=3, labor_cost=517500, km_surcharge=4200', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 150000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '09:00',
+          preferred_time_end: '12:00',
+        },
+        tier: 'plus',
+        distanceKm: 4.1,
+      });
+      expect(res.hours).toBe(3);
+      expect(res.labor_cost).toBe(517500);
+      expect(res.km_surcharge).toBe(4200);
+      expect(res.total_price).toBe(521700);
+    });
+
+    it('pet_care 2 giờ, Thường, 0km -> total_price=200000', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 100000, pricing_unit: 'hour' },
+        job: {
+          service_id: 'svc',
+          preferred_time_start: '14:00',
+          preferred_time_end: '16:00',
+        },
+        tier: 'standard',
+        distanceKm: 0,
+      });
+      expect(res.total_price).toBe(200000);
+    });
+
+    it('laundry 5kg, Plus, 0km -> total_price=115000', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 20000, pricing_unit: 'kg' },
+        job: { service_id: 'svc', unit_quantity: 5 },
+        tier: 'plus',
+        distanceKm: 0,
+      });
+      expect(res.total_price).toBe(115000);
+    });
+
+    it('plumber, Premium, 0km -> total_price=390000', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 300000, pricing_unit: 'job' },
+        job: { service_id: 'svc' },
+        tier: 'premium',
+        distanceKm: 0,
+      });
+      expect(res.total_price).toBe(390000);
+    });
+
+    it('laundry với unit_quantity thiếu (mặc định 1), Plus, 0km -> labor_cost=23000, total_price=50000 (kẹp sàn tối thiểu tổng)', () => {
+      const res = calculatePriceBreakdown({
+        service: { base_price: 20000, pricing_unit: 'kg' },
+        job: { service_id: 'svc' },
+        tier: 'plus',
+        distanceKm: 0,
+      });
+      expect(res.labor_cost).toBe(23000);
+      expect(res.total_price).toBe(50000);
+    });
+  });
 });
