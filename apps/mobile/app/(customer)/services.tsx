@@ -355,7 +355,7 @@ export default function AllServicesScreen() {
             </Text>
             <View
               style={{
-                backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+                backgroundColor: '#ECFDF5',
                 paddingHorizontal: 8,
                 paddingVertical: 2,
                 borderRadius: 12,
@@ -365,7 +365,7 @@ export default function AllServicesScreen() {
                 style={{
                   fontSize: 12,
                   fontWeight: '700',
-                  color: tc.isDark ? '#34D399' : '#059669',
+                  color: '#059669',
                 }}
               >
                 {filteredServices.length}
@@ -568,14 +568,10 @@ export default function AllServicesScreen() {
                   style={{
                     width: cardWidth,
                     minHeight: 126,
-                    backgroundColor: isCustom
-                      ? tc.isDark
-                        ? '#064E3B44'
-                        : '#ECFDF5'
-                      : tc.surface,
+                    backgroundColor: isCustom ? '#ECFDF5' : tc.surface,
                     borderRadius: 20,
                     borderWidth: 1.5,
-                    borderColor: isCustom ? (tc.isDark ? '#059669' : '#86EFAC') : tc.border,
+                    borderColor: isCustom ? '#86EFAC' : tc.border,
                     padding: 14,
                     justifyContent: 'space-between',
                     position: 'relative',
@@ -593,19 +589,19 @@ export default function AllServicesScreen() {
                         position: 'absolute',
                         top: 10,
                         right: 10,
-                        backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+                        backgroundColor: '#DCFCE7',
                         paddingHorizontal: 7,
                         paddingVertical: 2,
                         borderRadius: 8,
                         borderWidth: 1,
-                        borderColor: tc.isDark ? '#059669' : '#86EFAC',
+                        borderColor: '#86EFAC',
                       }}
                     >
                       <Text
                         style={{
                           fontSize: 9.5,
                           fontWeight: '800',
-                          color: tc.isDark ? '#34D399' : '#059669',
+                          color: '#059669',
                         }}
                       >
                         {t('badge_new')}
@@ -619,7 +615,7 @@ export default function AllServicesScreen() {
                       width: 44,
                       height: 44,
                       borderRadius: 14,
-                      backgroundColor: tc.isDark ? `${svc.pastelColor}22` : svc.pastelBg,
+                      backgroundColor: svc.pastelBg,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
@@ -648,7 +644,7 @@ export default function AllServicesScreen() {
                       style={{
                         fontSize: 11.5,
                         fontWeight: '600',
-                        color: isCustom ? (tc.isDark ? '#34D399' : '#059669') : tc.textMuted,
+                        color: isCustom ? '#059669' : tc.textMuted,
                         marginTop: 4,
                       }}
                       numberOfLines={1}

@@ -205,21 +205,26 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     await UserModel.deleteMany({});
   });
 
-  it('B7-0 (repro): past start + pending quote -> accept throws the live error', async () => {
+  it('B7-0 (repro): past start + active acceptance -> selectHelperFromTop3 throws the live error', async () => {
     const { customer, helperUser, job } = await seedPastStartJob();
-    const quote = await seedPendingQuote(job, helperUser);
-    expect(quote.status).toBe(QuoteStatus.PENDING);
+    await JobModel.updateOne(
+      { _id: job._id },
+      { $set: { status: JobStatus.RECEIVING_QUOTES, acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }] } },
+    ).exec();
 
     await expect(
-      service.selectQuote(String(customer._id), String(job._id), {
-        quote_id: String(quote._id),
+      service.selectHelperFromTop3(String(customer._id), String(job._id), {
+        helper_id: String(helperUser._id),
       }),
     ).rejects.toThrow('Thời gian bắt đầu công việc đã qua');
   });
 
-  it('B7-1: util patch + updateJob reschedules -> the SAME quote can then be accepted', async () => {
+  it('B7-1: util patch + updateJob reschedules -> the SAME acceptance can then be selected', async () => {
     const { customer, helperUser, job } = await seedPastStartJob();
-    const quote = await seedPendingQuote(job, helperUser);
+    await JobModel.updateOne(
+      { _id: job._id },
+      { $set: { status: JobStatus.RECEIVING_QUOTES, acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }] } },
+    ).exec();
 
     // The modal prefills the CURRENT schedule — even though it is past —
     // and the pickers flag it; the user moves it to tomorrow 10:00.
@@ -248,16 +253,16 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     const stored = await JobModel.findById(job._id).lean();
     expect(new Date(stored.preferred_date).toISOString().slice(0, 10)).toBe(edited.date);
 
-    // The accept that threw in B7-0 now succeeds end to end.
-    const { job: acceptedJob, contract } = await service.selectQuote(
+    // The select that threw in B7-0 now succeeds end to end with formula pricing.
+    const { job: acceptedJob, contract } = await service.selectHelperFromTop3(
       String(customer._id),
       String(job._id),
-      { quote_id: String(quote._id) },
+      { helper_id: String(helperUser._id) },
     );
     expect(acceptedJob.status).toBe(JobStatus.CONFIRMED);
     expect(contract).not.toBeNull();
     expect(String(contract!.job_id)).toBe(String(job._id));
-    expect(contract!.total_price).toBe(70000);
+    expect(contract!.total_price).toBeGreaterThanOrEqual(50000);
   });
 
   it('B7-2 (server guards the client mirrors): past / out-of-hours reschedule is rejected', async () => {

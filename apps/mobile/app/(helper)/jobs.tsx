@@ -39,6 +39,7 @@ import {
   useTeamInvitations,
   useRespondTeamInvitation,
   useAcceptFixedPrice,
+  useAcceptJob,
   useSkippedJobs,
   useUnrejectJob,
 } from '@/hooks/use-api';
@@ -103,6 +104,7 @@ export default function HelperJobsScreen() {
   const respondInvitation = useRespondTeamInvitation();
   // Feature 7/9: nhận việc trực tiếp (giá cam kết / đơn bảo hành)
   const acceptFixed = useAcceptFixedPrice();
+  const acceptJob = useAcceptJob();
   const isAuth = useAuthStore(s => s.isAuthenticated);
   const { data: helperProfile, isLoading: pLoading } = useHelperProfile();
   const kycStatus = helperProfile?.verification_status as string | undefined;
@@ -885,14 +887,65 @@ export default function HelperJobsScreen() {
                               : `Nhận việc ngay • ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`}
                         </Text>
                       </TouchableOpacity>
+                    ) : tabIndex === 0 && (job as any).has_accepted ? (
+                      <View
+                        style={{
+                          backgroundColor: '#ECFDF5',
+                          borderColor: '#A7F3D0',
+                          borderWidth: 1,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
+                          {lang === 'en' ? 'Accepted · Waiting' : 'Đã nhận · Chờ khách chọn'}
+                        </Text>
+                      </View>
+                    ) : tabIndex === 0 ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={acceptJob.isPending}
+                          onPress={() =>
+                            acceptJob.mutate(job._id, {
+                              onSuccess: () => {
+                                Toast.show({
+                                  type: 'success',
+                                  text1:
+                                    lang === 'en'
+                                      ? 'Accepted job — waiting for customer selection'
+                                      : 'Đã nhận đơn — chờ khách chọn',
+                                });
+                              },
+                              onError: (err: any) => {
+                                const msg =
+                                  err?.response?.data?.message ||
+                                  (lang === 'en'
+                                    ? 'Could not accept this job.'
+                                    : 'Không thể nhận đơn lúc này.');
+                                Toast.show({ type: 'error', text1: msg });
+                              },
+                            })
+                          }
+                          style={{
+                            backgroundColor: COLORS.primary,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                            {lang === 'en' ? 'Accept job' : 'Nhận đơn'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     ) : (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                         <Text
                           style={{ fontSize: fs(13), fontWeight: '800', color: COLORS.primary }}
                         >
-                          {tabIndex === 0
-                            ? t('helper_jobs_quote_now')
-                            : t('helper_jobs_view_detail')}
+                          {t('helper_jobs_view_detail')}
                         </Text>
                         <ChevronRight size={14} color={COLORS.primary} />
                       </View>

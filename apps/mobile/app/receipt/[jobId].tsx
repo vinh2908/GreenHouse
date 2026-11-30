@@ -174,11 +174,7 @@ export default function ReceiptScreen() {
             <Text style={[styles.amountLabel, { fontSize: fs(13) }]}>
               {lang === 'en' ? 'Total Amount Paid' : 'Tổng số tiền đã thanh toán'}
             </Text>
-            <PriceText
-              amount={amountPaid}
-              size={28}
-              color={tc.isDark ? '#34D399' : COLORS.primaryDark}
-            />
+            <PriceText amount={amountPaid} size={28} color={COLORS.primaryDark} />
             <Text style={[styles.paymentMethodText, { fontSize: fs(12) }]}>
               {paymentMethodLabel}
             </Text>
@@ -366,7 +362,7 @@ export default function ReceiptScreen() {
         width: 56,
         height: 56,
         borderRadius: 999,
-        backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+        backgroundColor: '#ECFDF5',
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 6,
@@ -384,7 +380,7 @@ export default function ReceiptScreen() {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+        backgroundColor: '#ECFDF5',
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 14,
@@ -392,7 +388,7 @@ export default function ReceiptScreen() {
       },
       paidBadgeText: {
         fontWeight: '800',
-        color: tc.isDark ? '#34D399' : '#059669',
+        color: '#059669',
       },
       amountBox: {
         backgroundColor: tc.subtle,

@@ -48,29 +48,39 @@ describe('QA regression — customer, helper, admin', () => {
       })
       .expect(201);
     const jobId = job.body.data._id;
-    const quote = await api()
-      .post(`/api/v1/jobs/${jobId}/quotes`)
+    await api()
+      .post(`/api/v1/jobs/${jobId}/accept`)
       .set('Authorization', auth('helper'))
-      .send({ labor_cost: 200000, estimated_duration: 2 })
-      .expect(201);
+      .expect(200);
     return {
       jobId,
-      quoteId: quote.body.data._id,
+      helperId: qa.accounts.helper.id,
       scheduled_at: new Date(Date.now() + 86400000).toISOString(),
     };
   }
-  it('rejects expired quotes', async () => {
+  it('legacy quote endpoints return 410 Gone and withdrawn acceptance cannot be selected', async () => {
     const b = await booking();
-    await qa.app
-      .get(getModelToken('Quote'))
-      .updateOne({ _id: b.quoteId }, { expires_at: new Date(0) });
+    await api()
+      .post(`/api/v1/jobs/${b.jobId}/quotes`)
+      .set('Authorization', auth('helper'))
+      .send({})
+      .expect(410);
     await api()
       .post(`/api/v1/jobs/${b.jobId}/select-quote`)
       .set('Authorization', auth('customer'))
-      .send({ quote_id: b.quoteId, scheduled_at: b.scheduled_at })
-      .expect(400);
+      .send({})
+      .expect(410);
+    await api()
+      .post(`/api/v1/jobs/${b.jobId}/accept/withdraw`)
+      .set('Authorization', auth('helper'))
+      .expect(200);
+    await api()
+      .post(`/api/v1/jobs/${b.jobId}/select-helper`)
+      .set('Authorization', auth('customer'))
+      .send({ helper_id: b.helperId, scheduled_at: b.scheduled_at })
+      .expect(404);
   });
-  it('does not reopen a job when quote submission races with cancellation', async () => {
+  it('does not reopen a job when acceptance races with cancellation', async () => {
     const created = await api()
       .post('/api/v1/jobs')
       .set('Authorization', auth('customer'))
@@ -90,38 +100,32 @@ describe('QA regression — customer, helper, admin', () => {
     const id = created.body.data._id;
     const responses = await Promise.all([
       api()
-        .post(`/api/v1/jobs/${id}/quotes`)
-        .set('Authorization', auth('helper'))
-        .send({ labor_cost: 200000, estimated_duration: 2 }),
+        .post(`/api/v1/jobs/${id}/accept`)
+        .set('Authorization', auth('helper')),
       api()
         .patch(`/api/v1/jobs/${id}/cancel`)
         .set('Authorization', auth('customer'))
         .send({ reason: 'QA race' }),
     ]);
     expect(responses[1].status).toBe(200);
-    expect([201, 400]).toContain(responses[0].status);
+    expect([200, 400, 409]).toContain(responses[0].status);
     expect((await qa.app.get(getModelToken('Job')).findById(id)).status).toBe('cancelled');
-    expect(
-      await qa.app
-        .get(getModelToken('Quote'))
-        .countDocuments({ job_id: new Types.ObjectId(id), status: 'pending' }),
-    ).toBe(0);
   });
-  it('rejects quotes on expired jobs', async () => {
+  it('rejects selection on expired jobs', async () => {
     const b = await booking();
     await qa.app.get(getModelToken('Job')).updateOne({ _id: b.jobId }, { expires_at: new Date(0) });
     await api()
-      .post(`/api/v1/jobs/${b.jobId}/select-quote`)
+      .post(`/api/v1/jobs/${b.jobId}/select-helper`)
       .set('Authorization', auth('customer'))
-      .send({ quote_id: b.quoteId, scheduled_at: b.scheduled_at })
+      .send({ helper_id: b.helperId, scheduled_at: b.scheduled_at })
       .expect(400);
   });
   it('cancelling a confirmed job also cancels its contract', async () => {
     const b = await booking();
     await api()
-      .post(`/api/v1/jobs/${b.jobId}/select-quote`)
+      .post(`/api/v1/jobs/${b.jobId}/select-helper`)
       .set('Authorization', auth('customer'))
-      .send({ quote_id: b.quoteId, scheduled_at: b.scheduled_at })
+      .send({ helper_id: b.helperId, scheduled_at: b.scheduled_at })
       .expect(200);
     await api()
       .patch(`/api/v1/jobs/${b.jobId}/cancel`)
@@ -133,15 +137,15 @@ describe('QA regression — customer, helper, admin', () => {
       .findOne({ job_id: new Types.ObjectId(b.jobId) });
     expect(contract.status).toBe('cancelled');
   });
-  it('rolls back the job and quote when contract creation fails', async () => {
+  it('rolls back the job and acceptance when contract creation fails', async () => {
     const b = await booking();
     const contractModel = qa.app.get(getModelToken('Contract'));
     const spy = jest
       .spyOn(contractModel, 'create')
       .mockRejectedValueOnce(new Error('QA injected storage failure'));
     await expect(
-      qa.app.get(JobsService).selectQuote(qa.accounts.customer.id, b.jobId, {
-        quote_id: b.quoteId,
+      qa.app.get(JobsService).selectHelperFromTop3(qa.accounts.customer.id, b.jobId, {
+        helper_id: b.helperId,
         scheduled_at: b.scheduled_at,
       }),
     ).rejects.toThrow();
@@ -149,16 +153,16 @@ describe('QA regression — customer, helper, admin', () => {
     const job = await qa.app.get(getModelToken('Job')).findById(b.jobId);
     expect(job.helper_id).toBeFalsy();
     expect(job.status).toBe('receiving_quotes');
-    expect((await qa.app.get(getModelToken('Quote')).findById(b.quoteId)).status).toBe('pending');
+    expect((job.acceptances ?? []).find((a: any) => String(a.helper_id) === b.helperId)?.status).toBe('active');
   });
   it('concurrent selection creates only one contract', async () => {
     const b = await booking();
     const responses = await Promise.all(
       [1, 2].map(() =>
         api()
-          .post(`/api/v1/jobs/${b.jobId}/select-quote`)
+          .post(`/api/v1/jobs/${b.jobId}/select-helper`)
           .set('Authorization', auth('customer'))
-          .send({ quote_id: b.quoteId, scheduled_at: b.scheduled_at }),
+          .send({ helper_id: b.helperId, scheduled_at: b.scheduled_at }),
       ),
     );
     expect(responses.filter(r => r.status === 200)).toHaveLength(1);

@@ -971,9 +971,9 @@ export default function CustomerHomeScreen() {
           <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
             <Defs>
               <SvgLinearGradient id="headerGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0%" stopColor={tc.isDark ? '#064E3B' : '#E7FBF1'} />
-                <Stop offset="50%" stopColor={tc.isDark ? '#0F172A' : '#F2FBF6'} />
-                <Stop offset="100%" stopColor={tc.isDark ? tc.background : '#F6F8F7'} />
+                <Stop offset="0%" stopColor="#E7FBF1" />
+                <Stop offset="50%" stopColor="#F2FBF6" />
+                <Stop offset="100%" stopColor="#F6F8F7" />
               </SvgLinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill="url(#headerGrad)" />
@@ -1010,7 +1010,7 @@ export default function CustomerHomeScreen() {
                 elevation: 1,
               }}
             >
-              <MapPin size={14} color={tc.isDark ? '#34D399' : '#047857'} />
+              <MapPin size={14} color="#047857" />
               <Text
                 style={{
                   fontSize: fs(12.5),
@@ -1079,18 +1079,18 @@ export default function CustomerHomeScreen() {
                   width: 38,
                   height: 38,
                   borderRadius: 19,
-                  backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+                  backgroundColor: '#ECFDF5',
                   alignItems: 'center',
                   justifyContent: 'center',
                   borderWidth: 1.5,
-                  borderColor: tc.isDark ? '#059669' : '#A7F3D0',
+                  borderColor: '#A7F3D0',
                 }}
               >
                 <Text
                   style={{
                     fontSize: fs(15),
                     fontWeight: '800',
-                    color: tc.isDark ? '#34D399' : '#047857',
+                    color: '#047857',
                   }}
                 >
                   {user?.full_name ? user.full_name.charAt(0).toUpperCase() : 'V'}
@@ -1336,7 +1336,7 @@ export default function CustomerHomeScreen() {
                       </Text>
                       <View
                         style={{
-                          backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+                          backgroundColor: '#ECFDF5',
                           paddingHorizontal: 8,
                           paddingVertical: 2,
                           borderRadius: 8,
@@ -1346,7 +1346,7 @@ export default function CustomerHomeScreen() {
                           style={{
                             fontSize: fs(10.5),
                             fontWeight: '700',
-                            color: tc.isDark ? '#34D399' : '#047857',
+                            color: '#047857',
                           }}
                         >
                           {statusBadgeText}
@@ -1363,7 +1363,7 @@ export default function CustomerHomeScreen() {
                         style={{
                           fontSize: fs(11.5),
                           fontWeight: '700',
-                          color: tc.isDark ? '#34D399' : '#059669',
+                          color: '#059669',
                         }}
                       >
                         {`${lang === 'en' ? 'View all' : 'Xem tất cả'} (${activeJobs.length})`}
@@ -1404,11 +1404,7 @@ export default function CustomerHomeScreen() {
                           style={{
                             fontSize: fs(10),
                             fontWeight: st.active ? '700' : '500',
-                            color: st.active
-                              ? tc.isDark
-                                ? '#34D399'
-                                : '#047857'
-                              : tc.textMuted,
+                            color: st.active ? '#047857' : tc.textMuted,
                             textAlign: 'center',
                           }}
                           numberOfLines={1}
@@ -1447,12 +1443,12 @@ export default function CustomerHomeScreen() {
                 style={{
                   fontSize: fs(12.5),
                   fontWeight: '700',
-                  color: tc.isDark ? '#34D399' : '#059669',
+                  color: '#059669',
                 }}
               >
                 {lang === 'en' ? 'View all 12 services' : 'Xem 12 dịch vụ'}
               </Text>
-              <ChevronRight size={14} color={tc.isDark ? '#34D399' : '#059669'} />
+              <ChevronRight size={14} color="#059669" />
             </TouchableOpacity>
           </View>
 
@@ -1591,7 +1587,7 @@ export default function CustomerHomeScreen() {
                         width: 52,
                         height: 52,
                         borderRadius: 16,
-                        backgroundColor: tc.isDark ? `${item.color}22` : item.bg,
+                        backgroundColor: item.bg,
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginBottom: 6,
@@ -1645,9 +1641,9 @@ export default function CustomerHomeScreen() {
                       position: 'absolute',
                       top: -4,
                       right: -4,
-                      backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+                      backgroundColor: '#ECFDF5',
                       borderWidth: 1,
-                      borderColor: tc.isDark ? '#059669' : '#86EFAC',
+                      borderColor: '#86EFAC',
                       borderRadius: 8,
                       paddingHorizontal: 4,
                       paddingVertical: 1,
@@ -1657,7 +1653,7 @@ export default function CustomerHomeScreen() {
                       style={{
                         fontSize: 9.5,
                         fontWeight: '800',
-                        color: tc.isDark ? '#34D399' : '#059669',
+                        color: '#059669',
                       }}
                     >
                       +5
@@ -1965,12 +1961,12 @@ export default function CustomerHomeScreen() {
                 style={{
                   fontSize: fs(12.5),
                   fontWeight: '700',
-                  color: tc.isDark ? '#34D399' : '#059669',
+                  color: '#059669',
                 }}
               >
                 {lang === 'en' ? 'View Map' : 'Xem bản đồ'}
               </Text>
-              <Maximize2 size={13} color={tc.isDark ? '#34D399' : '#059669'} />
+              <Maximize2 size={13} color="#059669" />
             </TouchableOpacity>
           </View>
 
@@ -2057,7 +2053,7 @@ export default function CustomerHomeScreen() {
                     width: 40,
                     height: 40,
                     borderRadius: 14,
-                    backgroundColor: tc.isDark ? '#451A03' : '#FEF3C7',
+                    backgroundColor: '#FEF3C7',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
@@ -2209,7 +2205,7 @@ export default function CustomerHomeScreen() {
                           width: 40,
                           height: 40,
                           borderRadius: 20,
-                          backgroundColor: tc.isDark ? '#0C4A6E' : '#E0F2FE',
+                          backgroundColor: '#E0F2FE',
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
@@ -2218,7 +2214,7 @@ export default function CustomerHomeScreen() {
                           style={{
                             fontSize: fs(14),
                             fontWeight: '800',
-                            color: tc.isDark ? '#38BDF8' : '#0369A1',
+                            color: '#0369A1',
                           }}
                         >
                           {helper.name.charAt(0)}
@@ -2698,7 +2694,7 @@ export default function CustomerHomeScreen() {
                         width: 44,
                         height: 44,
                         borderRadius: 14,
-                        backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+                        backgroundColor: '#DCFCE7',
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -2773,7 +2769,7 @@ export default function CustomerHomeScreen() {
                 width: 48,
                 height: 48,
                 borderRadius: 24,
-                backgroundColor: tc.isDark ? '#1E293B' : '#0F172A',
+                backgroundColor: '#0F172A',
                 borderWidth: 3,
                 borderColor: tc.surface,
                 alignItems: 'center',
@@ -2889,7 +2885,7 @@ export default function CustomerHomeScreen() {
                   helperStatusText = lang === 'en' ? 'Finding helper' : 'Đang tìm thợ';
                 } else if (j.status === 'receiving_quotes' || j.status === 'bidding') {
                   statusBadgeText = t('status_receiving_quotes');
-                  helperStatusText = lang === 'en' ? 'Receiving quotes' : 'Đang nhận báo giá';
+                  helperStatusText = lang === 'en' ? 'Helpers accepted' : 'Đã có thợ nhận đơn';
                 } else if (j.status === 'quote_selected') {
                   statusBadgeText =
                     lang === 'en' ? 'Waiting Helper Confirmation' : 'Chờ thợ xác nhận';
@@ -2968,7 +2964,7 @@ export default function CustomerHomeScreen() {
                       </Text>
                       <View
                         style={{
-                          backgroundColor: tc.isDark ? '#064E3B' : '#ECFDF5',
+                          backgroundColor: '#ECFDF5',
                           paddingHorizontal: 8,
                           paddingVertical: 2,
                           borderRadius: 8,
@@ -2978,7 +2974,7 @@ export default function CustomerHomeScreen() {
                           style={{
                             fontSize: 10.5,
                             fontWeight: '700',
-                            color: tc.isDark ? '#34D399' : '#047857',
+                            color: '#047857',
                           }}
                         >
                           {statusBadgeText}
@@ -3008,7 +3004,7 @@ export default function CustomerHomeScreen() {
                             width: 28,
                             height: 28,
                             borderRadius: 14,
-                            backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+                            backgroundColor: '#DCFCE7',
                             alignItems: 'center',
                             justifyContent: 'center',
                           }}
@@ -3017,7 +3013,7 @@ export default function CustomerHomeScreen() {
                             style={{
                               fontSize: 12,
                               fontWeight: '800',
-                              color: tc.isDark ? '#34D399' : '#16A34A',
+                              color: '#16A34A',
                             }}
                           >
                             {helperName ? helperName.charAt(0) : 'T'}
@@ -3289,7 +3285,7 @@ export default function CustomerHomeScreen() {
                               width: 38,
                               height: 38,
                               borderRadius: 19,
-                              backgroundColor: tc.isDark ? '#0C4A6E' : '#E0F2FE',
+                              backgroundColor: '#E0F2FE',
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -3298,7 +3294,7 @@ export default function CustomerHomeScreen() {
                               style={{
                                 fontSize: fs(14),
                                 fontWeight: '800',
-                                color: tc.isDark ? '#38BDF8' : '#0369A1',
+                                color: '#0369A1',
                               }}
                             >
                               {helper.name.charAt(0)}

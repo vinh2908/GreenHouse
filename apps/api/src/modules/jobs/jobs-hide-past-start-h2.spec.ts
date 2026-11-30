@@ -256,17 +256,17 @@ describe('Hide past-start unassigned jobs from helpers (R7 item 2, real mongod)'
     expect(skippedIds).toContain(String(futureJob._id));
   });
 
-  it('H2-3: submitQuote rejects a past-start unassigned job, accepts a future one', async () => {
+  it('H2-3: acceptJob rejects a past-start unassigned job, accepts a future one', async () => {
     const { helperUser, pastJob, futureJob } = await seed();
     await expect(
-      service.submitQuote(String(helperUser._id), String(pastJob._id), quoteDto),
+      service.acceptJob(String(helperUser._id), String(pastJob._id)),
     ).rejects.toThrow('Đã quá giờ hẹn');
-    const quote = await service.submitQuote(
+    const res = await service.acceptJob(
       String(helperUser._id),
       String(futureJob._id),
-      quoteDto,
     );
-    expect(quote.status).toBe(QuoteStatus.PENDING);
+    expect(res.accepted).toBe(true);
+    expect(res.job_status).toBe(JobStatus.RECEIVING_QUOTES);
   });
 
   it('H2-4 (exception control): an assigned past-start job stays visible to its helper', async () => {
@@ -276,7 +276,7 @@ describe('Hide past-start unassigned jobs from helpers (R7 item 2, real mongod)'
     expect(isPastStartUnassigned(assignedJob as any)).toBe(false);
   });
 
-  it('H2-5: rescheduling to the future (B7) makes the job visible + quotable again', async () => {
+  it('H2-5: rescheduling to the future (B7) makes the job visible + acceptable again', async () => {
     const { customer, helperUser, pastJob } = await seed();
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const dateKey = new Date(tomorrow.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -287,8 +287,9 @@ describe('Hide past-start unassigned jobs from helpers (R7 item 2, real mongod)'
     } as never);
     const feed = await service.getAvailableJobs(String(helperUser._id));
     expect(feed.jobs.map((j: any) => String(j._id))).toContain(String(pastJob._id));
-    const quote = await service.submitQuote(String(helperUser._id), String(pastJob._id), quoteDto);
-    expect(quote.status).toBe(QuoteStatus.PENDING);
+    const res = await service.acceptJob(String(helperUser._id), String(pastJob._id));
+    expect(res.accepted).toBe(true);
+    expect(res.job_status).toBe(JobStatus.RECEIVING_QUOTES);
   });
 
   it('H2-6: the DB layer (pastStartDateFilter) excludes past dates, keeps today/future/no-date', async () => {

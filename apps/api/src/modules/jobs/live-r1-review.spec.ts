@@ -145,81 +145,26 @@ describe('JobsService live review R1 (quote lifecycle)', () => {
     jest.spyOn(service, 'checkHelperScheduleConflict').mockResolvedValue(undefined as any);
   });
 
-  describe('F1: selectQuote — rollback tạo hợp đồng lỗi không hồi sinh báo giá đã từ chối/hết hạn từ trước', () => {
-    it('chỉ khôi phục đúng các báo giá mà lần chọn này vừa từ chối', async () => {
-      const customerId = new Types.ObjectId();
-      const helperId = new Types.ObjectId();
-      const otherHelperId = new Types.ObjectId();
-      const quoteId = new Types.ObjectId();
-      const otherQuoteId = new Types.ObjectId();
-      const job = mockJob(JobStatus.RECEIVING_QUOTES, { customer_id: customerId });
-
-      const selectedQuote: any = {
-        _id: quoteId,
-        job_id: job._id,
-        helper_id: helperId,
-        status: QuoteStatus.PENDING,
-        labor_cost: 100000,
-        materials_cost: 0,
-        total_price: 100000,
-        platform_fee: 15000,
-        helper_receives: 85000,
-        warranty_days: 0,
-        expires_at: new Date(Date.now() + 60 * 60 * 1000),
-      };
-      quoteModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(selectedQuote) });
-      quoteModel.findOneAndUpdate.mockReturnValue({
-        exec: jest.fn().mockResolvedValue({ ...selectedQuote, status: QuoteStatus.ACCEPTED }),
-      });
-      jobModel.findOneAndUpdate.mockReturnValue({
-        exec: jest.fn().mockResolvedValue({ ...job, status: JobStatus.CONFIRMED }),
-      });
-      // Chỉ 1 báo giá khác đang PENDING (bị lần chọn này từ chối); các báo
-      // giá REJECTED/EXPIRED trước đó KHÔNG có trong danh sách này.
-      quoteFindExec.mockResolvedValue([{ _id: otherQuoteId, helper_id: otherHelperId }]);
-      contractModel.create.mockRejectedValue(new Error('contract boom'));
-
-      await expect(
-        service.selectQuote(String(customerId), String(job._id), {
-          quote_id: quoteId.toHexString(),
-        } as never),
-      ).rejects.toThrow('contract boom');
-
-      const rollbackCalls = quoteModel.updateMany.mock.calls.filter(
-        (c: any[]) => c[1]?.$set?.status === QuoteStatus.PENDING,
-      );
-      expect(rollbackCalls).toHaveLength(1);
-      // FAIL trên code cũ: filter là { _id: { $ne: quote_id } } — hồi sinh mọi
-      // báo giá khác, kể cả REJECTED/EXPIRED/WITHDRAWN từ trước.
-      expect(rollbackCalls[0][0]).toEqual(
-        expect.objectContaining({
-          job_id: expect.anything(),
-          _id: { $in: [otherQuoteId] },
-        }),
-      );
-      expect(rollbackCalls[0][0]._id).not.toHaveProperty('$ne');
+  describe('F1-F5: R24+R25 Deprecated Quote Methods + Unreject + Expiry Sync', () => {
+    it('F1-F3: submitQuote / selectQuote / rejectQuote đều trả về 410 Gone', async () => {
+      await expect(service.submitQuote()).rejects.toMatchObject({ status: 410 });
+      await expect(service.selectQuote()).rejects.toMatchObject({ status: 410 });
+      await expect(service.rejectQuote()).rejects.toMatchObject({ status: 410 });
     });
-  });
 
-  describe('F2: rejectQuote — từ chối báo giá chờ cuối cùng phải đồng bộ đơn về OPEN + count 0', () => {
-    it('gọi syncJobQuotesState: total_quotes_count 0, status OPEN', async () => {
-      const customerId = new Types.ObjectId();
+    it('F2b: withdrawAcceptance đồng bộ đơn về OPEN + total_quotes_count 0', async () => {
       const helperId = new Types.ObjectId();
-      const job = mockJob(JobStatus.RECEIVING_QUOTES, { customer_id: customerId });
-      const quote: any = {
-        _id: new Types.ObjectId(),
-        job_id: job._id,
-        helper_id: helperId,
-        status: QuoteStatus.PENDING,
-        save: jest.fn().mockResolvedValue(undefined),
-      };
-      quoteModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(quote) });
+      const job = mockJob(JobStatus.RECEIVING_QUOTES, { customer_id: new Types.ObjectId() });
+      jobModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ ...job, acceptances: [] }),
+      });
+      jobModel.findById.mockReturnValue({
+        populate: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue({ ...job, acceptances: [] }),
+      });
 
-      await service.rejectQuote(String(customerId), String(job._id), String(quote._id));
-
-      expect(quote.status).toBe(QuoteStatus.REJECTED);
-      // FAIL trên code cũ: findOneAndUpdate không bao giờ được gọi (không sync),
-      // đơn kẹt RECEIVING_QUOTES + total_quotes_count cũ.
+      const res = await service.withdrawAcceptance(String(helperId), String(job._id));
+      expect(res.success).toBe(true);
       expect(jobModel.findOneAndUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           status: expect.objectContaining({
@@ -233,98 +178,44 @@ describe('JobsService live review R1 (quote lifecycle)', () => {
     });
   });
 
-  describe('F3: submitQuote — báo giá EXPIRED được gửi lại như WITHDRAWN/REJECTED', () => {
-    it('thợ gửi lại báo giá sau khi báo giá cũ hết hạn 24h (đơn vẫn mở 72h)', async () => {
-      const helperId = new Types.ObjectId().toString();
-      const jobId = new Types.ObjectId().toString();
-      mockJob(JobStatus.OPEN, {
-        customer_id: new Types.ObjectId(),
-        preferred_date: new Date(Date.now() + 86400000),
-      });
-      const expiredQuote: any = {
-        _id: new Types.ObjectId(),
-        status: QuoteStatus.EXPIRED,
-        labor_cost: 100000,
-        materials_cost: 0,
-        total_price: 100000,
-        save: jest.fn().mockResolvedValue({}),
-      };
-      quoteModel.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(expiredQuote) });
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(1) });
-
-      // FAIL trên code cũ: ném ConflictException 'Bạn đã gửi báo giá cho đơn
-      // hàng này' — thợ mất hẳn quyền báo giá cho đơn còn mở.
-      await service.submitQuote(helperId, jobId, {
-        labor_cost: 150000,
-        estimated_duration: 2,
-      } as any);
-
-      expect(expiredQuote.status).toBe(QuoteStatus.PENDING);
-      expect(expiredQuote.labor_cost).toBe(150000);
-      expect(expiredQuote.save).toHaveBeenCalled();
-      expect(quoteModel.create).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('F4: unrejectJob — chỉ hoàn tác trên đơn đang mở, chỉ hồi sinh báo giá chưa hết hạn', () => {
-    it('đơn đã CONFIRMED → chặn, không chạm quote hay rejected_helper_ids', async () => {
+  describe('F4: unrejectJob — chỉ hoàn tác trên đơn đang mở', () => {
+    it('đơn đã CONFIRMED → chặn, không chạm rejected_helper_ids', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
       mockJob(JobStatus.CONFIRMED);
 
-      // FAIL trên code cũ: không chặn — updateMany hồi sinh báo giá WITHDRAWN
-      // thành PENDING trên đơn đã chốt thợ khác.
       await expect(service.unrejectJob(helperId, jobId)).rejects.toThrow(
         'Chỉ có thể hoàn tác bỏ qua đơn hàng đang mở',
       );
-      expect(quoteModel.updateMany).not.toHaveBeenCalled();
       expect(jobModel.findByIdAndUpdate).not.toHaveBeenCalled();
     });
 
-    it('đơn OPEN → hoàn tác, filter chỉ hồi sinh báo giá chưa hết hạn', async () => {
+    it('đơn OPEN → hoàn tác, gỡ helper khỏi rejected_helper_ids', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
       mockJob(JobStatus.OPEN);
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(1) });
 
       const res = await service.unrejectJob(helperId, jobId);
       expect(res.success).toBe(true);
-      // FAIL trên code cũ (nửa filter hết hạn): filter không có expires_at $gt
-      // nên báo giá WITHDRAWN đã quá hạn cũng bị hồi sinh thành PENDING.
-      expect(quoteModel.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: QuoteStatus.WITHDRAWN,
-          expires_at: { $gt: expect.any(Date) },
-        }),
-        { $set: { status: QuoteStatus.PENDING } },
-      );
+      expect(jobModel.findByIdAndUpdate).toHaveBeenCalled();
     });
   });
 
-  describe('F5: sweepExpiredJobsAndQuotes — báo giá lẻ hết hạn phải đồng bộ đơn', () => {
-    it('hết hạn 1 báo giá lẻ → sync đơn về OPEN + count 0', async () => {
+  describe('F5: sweepExpiredJobsAndQuotes — hết hạn đơn 72h, không còn quét quote 24h', () => {
+    it('hết hạn đơn quá 72h → set status EXPIRED và count 0', async () => {
       const jobId = new Types.ObjectId();
-      mockJob(JobStatus.RECEIVING_QUOTES, { _id: jobId });
-      quoteFindExec.mockResolvedValue([{ job_id: jobId }]);
+      const expiredJob = mockJob(JobStatus.RECEIVING_QUOTES, {
+        _id: jobId,
+        acceptances: [{ helper_id: new Types.ObjectId(), status: 'active' }],
+      });
+      jobModel.find.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue([expiredJob]) });
+      jobModel.find.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue([]) });
+      jobModel.find.mockReturnValueOnce({ exec: jest.fn().mockResolvedValue([]) });
 
       await service.sweepExpiredJobsAndQuotes();
 
-      expect(quoteModel.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ status: QuoteStatus.PENDING }),
-        { $set: { status: QuoteStatus.EXPIRED } },
-      );
-      // FAIL trên code cũ: không sync — đơn kẹt RECEIVING_QUOTES với
-      // total_quotes_count cũ dù không còn báo giá chờ nào.
-      expect(jobModel.findOneAndUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: expect.objectContaining({
-            $in: expect.arrayContaining([JobStatus.OPEN, JobStatus.RECEIVING_QUOTES]),
-          }),
-        }),
-        expect.objectContaining({
-          $set: expect.objectContaining({ total_quotes_count: 0, status: JobStatus.OPEN }),
-        }),
-      );
+      expect(expiredJob.status).toBe(JobStatus.EXPIRED);
+      expect(expiredJob.total_quotes_count).toBe(0);
     });
   });
 });

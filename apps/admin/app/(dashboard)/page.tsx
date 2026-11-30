@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   LineChart,
@@ -15,7 +16,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Users, UserCheck, Briefcase, TrendingUp } from 'lucide-react';
+import { Users, UserCheck, Briefcase, TrendingUp, Download } from 'lucide-react';
+import { apiClient } from '@/lib/api-client';
 import {
   useDashboardStats,
   useAnalyticsSummary,
@@ -75,6 +77,36 @@ export default function DashboardPage() {
   const { data: jobsByStatus, isError: jobsByStatusError } = useJobsByStatus();
   const { data: revenuePerMonth, isError: revenueError } = useRevenuePerMonth(6);
   const { data: topHelpers, isError: topHelpersError } = useTopHelpers();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const response = await apiClient.get('/admin/export/excel', {
+        responseType: 'blob',
+        timeout: 60000,
+      });
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `greenhouse-report-${stamp}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setExportError(err?.response?.data?.message || 'Không thể xuất file Excel. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   if (statsLoading) return <Loading />;
 
@@ -97,9 +129,23 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" />
+            {exporting ? 'Đang xuất Excel...' : 'Xuất Excel'}
+          </button>
+          {exportError && <p className="text-xs text-destructive">{exportError}</p>}
+        </div>
       </div>
 
       {/* A77, C08, C12: Đếm số việc chờ xử lý kèm link và responsive flex-wrap */}

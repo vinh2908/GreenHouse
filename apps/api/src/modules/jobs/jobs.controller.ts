@@ -3,12 +3,14 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   UseGuards,
   Query,
   HttpCode,
   HttpStatus,
+  GoneException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JobsService } from './jobs.service';
@@ -16,8 +18,7 @@ import {
   CreateJobDto,
   CreateSosJobDto,
   RebookJobDto,
-  CreateQuoteDto,
-  SelectQuoteDto,
+  SelectHelperDto,
   CompleteJobDto,
   ReviewJobDto,
   CancelJobDto,
@@ -262,10 +263,10 @@ export class JobsController {
     return this.jobsService.rebroadcastJob(user.sub, jobId);
   }
 
-  // ─── Get quotes for job ───────────────────────────────────────────────────
+  // ─── Get quotes for job (legacy read-only, hides old PENDING quotes) ────
 
   @Get(':jobId/quotes')
-  @ApiOperation({ summary: 'Xem danh sách báo giá của job' })
+  @ApiOperation({ summary: 'Xem danh sách báo giá cũ của job (chỉ giữ lịch sử đơn đã chốt)' })
   async getQuotes(
     @Param('jobId') jobId: string,
     @CurrentUser() user: { sub: string; active_role: string },
@@ -273,37 +274,91 @@ export class JobsController {
     return this.jobsService.getJobQuotes(jobId, user.sub, user.active_role);
   }
 
-  @Post(':jobId/quotes/:quoteId/reject')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Customer] Từ chối một báo giá cụ thể của thợ' })
-  async rejectQuote(
-    @CurrentUser() user: { sub: string },
-    @Param('jobId') jobId: string,
-    @Param('quoteId') quoteId: string,
-    @Body() dto?: { reason?: string },
-  ) {
-    return this.jobsService.rejectQuote(user.sub, jobId, quoteId, dto?.reason);
-  }
+  // ─── Deprecated Quote Endpoints (410 Gone — R24+R25) ─────────────────────
 
-  // ─── Helper: Submit quote ─────────────────────────────────────────────────
+  @Post(':jobId/quotes/:quoteId/reject')
+  @HttpCode(HttpStatus.GONE)
+  @ApiOperation({ summary: '[Deprecated 410] Từ chối báo giá đã được gỡ bỏ' })
+  async rejectQuote() {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ và thay thế bằng cơ chế nhận đơn trực tiếp và tính giá tự động theo hạng thợ.',
+    );
+  }
 
   @Post(':jobId/quotes')
-  @ApiOperation({ summary: '[Helper] Gửi báo giá cho job' })
-  async submitQuote(
-    @CurrentUser() user: { sub: string },
-    @Param('jobId') jobId: string,
-    @Body() dto: CreateQuoteDto,
-  ) {
-    return this.jobsService.submitQuote(user.sub, jobId, dto);
+  @HttpCode(HttpStatus.GONE)
+  @ApiOperation({ summary: '[Deprecated 410] Gửi báo giá đã được gỡ bỏ' })
+  async submitQuote() {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ và thay thế bằng cơ chế nhận đơn trực tiếp (Nhận đơn) và tính giá tự động theo hạng thợ.',
+    );
   }
 
-  // ─── Helper: Rút báo giá (P3-7) ──────────────────────────────────────────
-
   @Post(':jobId/quotes/withdraw')
+  @HttpCode(HttpStatus.GONE)
+  @ApiOperation({ summary: '[Deprecated 410] Rút báo giá đã được gỡ bỏ' })
+  async withdrawQuote() {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ. Vui lòng dùng endpoint rút nhận đơn (POST /jobs/:jobId/accept/withdraw).',
+    );
+  }
+
+  @Post(':jobId/select-quote')
+  @HttpCode(HttpStatus.GONE)
+  @ApiOperation({ summary: '[Deprecated 410] Chọn báo giá đã được gỡ bỏ' })
+  async selectQuote() {
+    throw new GoneException(
+      'Tính năng chọn báo giá đã được gỡ bỏ. Vui lòng dùng endpoint chọn thợ trong Top 3 (POST /jobs/:jobId/select-helper).',
+    );
+  }
+
+  // ─── Direct Helper Acceptance & Top 3 Ranking (R24+R25) ──────────────────
+
+  @Post(':jobId/accept')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Helper] Rút báo giá đã gửi' })
-  async withdrawQuote(@CurrentUser() user: { sub: string }, @Param('jobId') jobId: string) {
-    return this.jobsService.withdrawQuote(user.sub, jobId);
+  @ApiOperation({ summary: '[Helper] Bấm Nhận đơn trực tiếp (không cần nhập báo giá)' })
+  async acceptJob(@CurrentUser() user: { sub: string }, @Param('jobId') jobId: string) {
+    return this.jobsService.acceptJob(user.sub, jobId);
+  }
+
+  @Post(':jobId/accept/withdraw')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Helper] Rút lại lượt nhận đơn khi khách chưa chọn' })
+  async withdrawAcceptancePost(
+    @CurrentUser() user: { sub: string },
+    @Param('jobId') jobId: string,
+  ) {
+    return this.jobsService.withdrawAcceptance(user.sub, jobId);
+  }
+
+  @Delete(':jobId/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Helper] Rút lại lượt nhận đơn (DELETE)' })
+  async withdrawAcceptanceDelete(
+    @CurrentUser() user: { sub: string },
+    @Param('jobId') jobId: string,
+  ) {
+    return this.jobsService.withdrawAcceptance(user.sub, jobId);
+  }
+
+  @Get(':jobId/top-helpers')
+  @ApiOperation({ summary: '[Customer/Helper] Lấy Top 3 thợ theo hạng (Premium/Plus/Thường) kèm giá tính sẵn' })
+  async getTopHelpers(
+    @Param('jobId') jobId: string,
+    @CurrentUser() user: { sub: string; active_role: string },
+  ) {
+    return this.jobsService.getTopHelpersForJob(jobId, user.sub, user.active_role);
+  }
+
+  @Post(':jobId/select-helper')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Customer] Chọn thợ từ Top 3 → tính giá công thức & tạo hợp đồng' })
+  async selectHelper(
+    @CurrentUser() user: { sub: string },
+    @Param('jobId') jobId: string,
+    @Body() dto: SelectHelperDto,
+  ) {
+    return this.jobsService.selectHelperFromTop3(user.sub, jobId, dto);
   }
 
   // ─── Customer: Tạo đơn bảo hành 1 chạm (Feature 9) ────────────────────────
@@ -326,19 +381,6 @@ export class JobsController {
   @ApiOperation({ summary: '[Helper] Nhận việc ngay với giá cam kết (không cần báo giá)' })
   async acceptFixedPrice(@CurrentUser() user: { sub: string }, @Param('jobId') jobId: string) {
     return this.jobsService.acceptFixedPrice(user.sub, jobId);
-  }
-
-  // ─── Customer: Select quote (creates contract) ────────────────────────────
-
-  @Post(':jobId/select-quote')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Customer] Chọn báo giá → tạo hợp đồng số' })
-  async selectQuote(
-    @CurrentUser() user: { sub: string },
-    @Param('jobId') jobId: string,
-    @Body() dto: SelectQuoteDto,
-  ) {
-    return this.jobsService.selectQuote(user.sub, jobId, dto);
   }
 
   // ─── Get contract & Contract Amendments ───────────────────────────────────

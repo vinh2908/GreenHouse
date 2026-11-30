@@ -332,13 +332,9 @@ export function InitialPermissionsModal() {
                     alignItems: 'center',
                     padding: 12,
                     borderRadius: 14,
-                    backgroundColor: isGranted
-                      ? tc.isDark
-                        ? '#064E3B44'
-                        : '#F0FDF4'
-                      : tc.subtle,
+                    backgroundColor: isGranted ? '#F0FDF4' : tc.subtle,
                     borderWidth: 1,
-                    borderColor: isGranted ? (tc.isDark ? '#059669' : '#BBF7D0') : tc.border,
+                    borderColor: isGranted ? '#BBF7D0' : tc.border,
                     gap: 12,
                   }}
                 >
@@ -347,7 +343,7 @@ export function InitialPermissionsModal() {
                       width: 40,
                       height: 40,
                       borderRadius: 8,
-                      backgroundColor: isGranted ? (tc.isDark ? '#064E3B' : '#DCFCE7') : tc.surface,
+                      backgroundColor: isGranted ? '#DCFCE7' : tc.surface,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
@@ -522,7 +518,7 @@ export function AppPermissionsSection() {
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 4,
-                        backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+                        backgroundColor: '#DCFCE7',
                         paddingHorizontal: 8,
                         paddingVertical: 3,
                         borderRadius: 8,
@@ -567,9 +563,9 @@ export function AppPermissionsSection() {
               paddingVertical: 10,
               marginTop: 4,
               borderRadius: 8,
-              backgroundColor: tc.isDark ? '#064E3B44' : '#F0FDF4',
+              backgroundColor: '#F0FDF4',
               borderWidth: 1,
-              borderColor: tc.isDark ? '#059669' : '#BBF7D0',
+              borderColor: '#BBF7D0',
             }}
         >
           <ExternalLink size={15} color="#16A34A" />

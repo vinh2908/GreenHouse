@@ -62,6 +62,12 @@ export class Service {
   price_range_max: number;
 
   @Prop({ default: 0 })
+  base_price: number;
+
+  @Prop({ default: 'job' })
+  pricing_unit: string;
+
+  @Prop({ default: 0 })
   base_price_min: number;
 
   @Prop({ default: 0 })

@@ -19,7 +19,7 @@ import { OFFICIAL_CONTACT_PHONE, OFFICIAL_CONTACT_PHONE_DISPLAY } from '@homemat
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
 import { JOB_STATUS_CONFIG, jobStatusBadgeLabel } from '@/utils/job-status-badge';
-import { useSettingsStore, type AppTheme } from '@/stores/settings.store';
+import { type AppTheme } from '@/stores/settings.store';
 import { lightImpact } from '@/services/haptics';
 
 // ─── Green House Color Palette (Banana Green / Lime Fresh) ───────────────────
@@ -61,7 +61,6 @@ export const COLORS = {
 // Bảng màu theo theme cho nền + chữ + card. Màu brand (primary) giữ nguyên.
 // text/textSecondary/textMuted thay cho gray[900]/[800], gray[700]/[600], gray[500].
 export interface ThemeColors {
-  isDark: boolean;
   background: string;
   surface: string;
   subtle: string;
@@ -73,7 +72,6 @@ export interface ThemeColors {
 
 const THEME_COLORS: Record<AppTheme, ThemeColors> = {
   light: {
-    isDark: false,
     background: '#F8F9FA',
     surface: '#FFFFFF',
     subtle: '#F3F4F6',
@@ -82,21 +80,10 @@ const THEME_COLORS: Record<AppTheme, ThemeColors> = {
     textSecondary: '#4B5563',
     textMuted: '#6B7280',
   },
-  dark: {
-    isDark: true,
-    background: '#0B1120',
-    surface: '#1E293B',
-    subtle: '#334155',
-    border: '#475569',
-    text: '#F8FAFC',
-    textSecondary: '#CBD5E1',
-    textMuted: '#94A3B8',
-  },
 };
 
 export function useThemeColors(): ThemeColors {
-  const theme = useSettingsStore(s => s.theme);
-  return THEME_COLORS[theme] ?? THEME_COLORS.light;
+  return THEME_COLORS.light;
 }
 
 // ─── Button ────────────────────────────────────────────────────────────────────

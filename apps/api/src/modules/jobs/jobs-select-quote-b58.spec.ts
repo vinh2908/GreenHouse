@@ -97,70 +97,73 @@ describe('JobsService.selectQuote (B58)', () => {
       expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
       events: [],
     };
-    jobModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(job) });
+    jobModel.findById.mockReturnValue({
+      populate: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue(job),
+    });
     return { customerId, jobId };
   }
 
-  it('chọn báo giá cho đơn đặt hôm qua → 400', async () => {
+  it('chọn thợ cho đơn đặt hôm qua → 400', async () => {
     const { customerId, jobId } = mockJob('09:00', -1);
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
     ).rejects.toThrow('Thời gian bắt đầu công việc đã qua');
   });
 
-  it('chọn báo giá cho đơn đặt lúc 23:00 → 400', async () => {
+  it('chọn thợ cho đơn đặt lúc 23:00 → 400', async () => {
     const { customerId, jobId } = mockJob('23:00');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
     ).rejects.toThrow('Giờ làm việc phải trong khung 07:00–22:00');
   });
 
-  it('chọn báo giá cho đơn đặt lúc 06:30 → 400', async () => {
+  it('chọn thợ cho đơn đặt lúc 06:30 → 400', async () => {
     const { customerId, jobId } = mockJob('06:30');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
     ).rejects.toThrow('Giờ làm việc phải trong khung 07:00–22:00');
   });
 
-  it('chọn báo giá cho đơn đặt ngày mai 09:00 → qua được bước kiểm tra giờ', async () => {
+  it('chọn thợ cho đơn đặt ngày mai 09:00 → qua được bước kiểm tra giờ', async () => {
     const { customerId, jobId } = mockJob('09:00');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
-    ).rejects.toThrow('Quote không tồn tại');
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
+    ).rejects.toThrow('Thợ này chưa nhận đơn');
   });
 
-  it('H4 (G3): chọn báo giá cho đơn đặt lúc 22:00 → qua được bước kiểm tra giờ', async () => {
+  it('H4 (G3): chọn thợ cho đơn đặt lúc 22:00 → qua được bước kiểm tra giờ', async () => {
     const { customerId, jobId } = mockJob('22:00');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
-    ).rejects.toThrow('Quote không tồn tại');
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
+    ).rejects.toThrow('Thợ này chưa nhận đơn');
   });
 
-  it('H4 (G3): chọn báo giá cho đơn đặt lúc 22:01 → 400', async () => {
+  it('H4 (G3): chọn thợ cho đơn đặt lúc 22:01 → 400', async () => {
     const { customerId, jobId } = mockJob('22:01');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
     ).rejects.toThrow('Giờ làm việc phải trong khung 07:00–22:00');
   });
 
-  it('H4 (G3): chọn báo giá cho đơn đặt lúc 06:59 → 400', async () => {
+  it('H4 (G3): chọn thợ cho đơn đặt lúc 06:59 → 400', async () => {
     const { customerId, jobId } = mockJob('06:59');
     await expect(
-      service.selectQuote(String(customerId), String(jobId), {
-        quote_id: new Types.ObjectId().toHexString(),
-      } as never),
+      service.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: new Types.ObjectId().toHexString(),
+      }),
     ).rejects.toThrow('Giờ làm việc phải trong khung 07:00–22:00');
   });
 });

@@ -58,7 +58,7 @@ function Segmented<T extends string>({
 }
 
 export function DisplaySettingsSection() {
-  const { t, fs, language, setLanguage, textSize, setTextSize, theme, setTheme } = useTranslation();
+  const { t, fs, language, setLanguage, textSize, setTextSize } = useTranslation();
   const tc = useThemeColors();
   return (
     <View>
@@ -98,20 +98,6 @@ export function DisplaySettingsSection() {
             options={[
               { value: 'normal', label: t('settings_text_normal') },
               { value: 'large', label: t('settings_text_large') },
-            ]}
-          />
-        </View>
-        {/* B32: Giao diện tối */}
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
-            {t('settings_theme')}
-          </Text>
-          <Segmented
-            value={theme}
-            onChange={setTheme}
-            options={[
-              { value: 'light', label: t('settings_theme_light') },
-              { value: 'dark', label: t('settings_theme_dark') },
             ]}
           />
         </View>

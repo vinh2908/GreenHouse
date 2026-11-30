@@ -62,6 +62,12 @@ export class Service {
   @Prop({ type: String, enum: ServiceStatus, default: ServiceStatus.ACTIVE, index: true })
   status: ServiceStatus;
 
+  @Prop({ default: 0 })
+  base_price: number;
+
+  @Prop({ default: 'job' })
+  pricing_unit: string;
+
   // ── Gợi ý khoảng giá thị trường (không bắt buộc, chỉ tham khảo) ───────────
   @Prop({ default: 0 })
   price_range_min: number; // VND — giá thị trường tối thiểu

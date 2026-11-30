@@ -750,8 +750,20 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
         },
       };
 
+      const serviceModel: any = {
+        findById: jest.fn().mockReturnValue({ lean: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(null) }) }),
+      };
+
+      const jobDoc: any = {
+        ...mockJob,
+        status: 'receiving_quotes',
+        acceptances: [{ helper_id: helperId, status: 'active', accepted_at: new Date() }],
+      };
       const jobModel: any = {
-        findById: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(mockJob) }),
+        findById: jest.fn().mockReturnValue({
+          populate: jest.fn().mockReturnThis(),
+          exec: jest.fn().mockResolvedValue(jobDoc),
+        }),
       };
 
       const quoteModel: any = {
@@ -760,19 +772,17 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
             exec: jest.fn().mockResolvedValue([mockQuote]),
           }),
         }),
-        updateOne: jest.fn().mockReturnValue({
-          exec: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
-        }),
       };
 
       const helperModel: any = {
         find: jest.fn().mockReturnValue({
-          select: jest.fn().mockReturnValue({
+          populate: jest.fn().mockReturnValue({
             lean: jest.fn().mockReturnValue({
               exec: jest.fn().mockResolvedValue([
                 {
-                  user_id: helperId,
+                  user_id: { _id: helperId, full_name: 'Unverified Helper', status: 'active', is_verified: true },
                   verification_status: VerificationStatus.REJECTED,
+                  status: 'online',
                   rating: 4.5,
                   completed_jobs: 5,
                 },
@@ -792,7 +802,7 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
         jobModel,
         quoteModel,
         dummy,
-        dummy,
+        serviceModel,
         helperModel,
         dummy,
         dummy,
@@ -807,36 +817,13 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
         dummy,
       );
 
+      // R24+R25: old PENDING quotes on OPEN/RECEIVING_QUOTES jobs are hidden completely
       const quotes = await jobsService.getJobQuotes(jobId, customerId, 'customer');
-      expect(quotes).toHaveLength(1);
-      expect((quotes[0] as any).helper_unverified).toBe(true);
-      expect((quotes[0] as any).helper_unverified_reason).toBe('Thợ này đã bị thu hồi xác minh');
+      expect(quotes).toEqual([]);
 
-      // Đợi promise microtask chạy xong
-      await new Promise(resolve => setTimeout(resolve, 50));
-
-      expect(quoteModel.updateOne).toHaveBeenCalledWith(
-        { _id: quoteId, unverified_hidden_notified: { $ne: true } },
-        { $set: { unverified_hidden_notified: true } },
-      );
-      expect(notificationsService.create).toHaveBeenCalledTimes(1);
-      expect(notificationsService.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: helperId,
-          title: 'Báo giá đã bị ẩn',
-          body: expect.stringContaining('chưa xác minh danh tính'),
-        }),
-      );
-
-      // Khi đã gắn cờ unverified_hidden_notified = true thì lần lấy tiếp theo không gửi lại
-      notificationsService.create.mockClear();
-      quoteModel.updateOne.mockClear();
-      mockQuote.unverified_hidden_notified = true;
-
-      const quotes2 = await jobsService.getJobQuotes(jobId, customerId, 'customer');
-      expect((quotes2[0] as any).helper_unverified).toBe(true);
-      await new Promise(resolve => setTimeout(resolve, 50));
-      expect(notificationsService.create).not.toHaveBeenCalled();
+      // Unverified helpers (verification_status !== APPROVED) are excluded from Top 3
+      const top = await jobsService.getTopHelpersForJob(jobId, customerId, 'customer');
+      expect(top.helpers).toEqual([]);
     });
   });
 
