@@ -82,16 +82,17 @@ export function useSocketConnection() {
         qc.invalidateQueries({ queryKey: ['helper', 'dashboard'] });
         if (data?.job_id) {
           qc.invalidateQueries({ queryKey: ['job', data.job_id] });
+          qc.invalidateQueries({ queryKey: ['job', data.job_id, 'top-helpers'] });
         }
         const lang = useSettingsStore.getState().language || 'vi';
         Toast.show({
           type: 'info',
-          text1: lang === 'en' ? 'Quote not selected' : 'Báo giá không được chọn',
+          text1: lang === 'en' ? 'Another helper selected' : 'Khách đã chọn thợ khác',
           text2:
             data?.reason ||
             (lang === 'en'
-              ? 'The customer has selected another quote for this job.'
-              : 'Khách hàng đã chọn báo giá khác cho công việc này.'),
+              ? 'The customer has selected another helper for this job.'
+              : 'Khách hàng đã chọn thợ khác cho công việc này.'),
           visibilityTime: 5000,
         });
       });
@@ -143,22 +144,43 @@ export function useSocketConnection() {
           });
         },
       );
-      const unsubQuoteAccepted = socketService.on<{ job_id?: string; quote_id?: string }>(
-        SOCKET_EVENTS.QUOTE_ACCEPTED,
+      const unsubQuoteAccepted = socketService.on<{ job_id?: string; contract_id?: string }>(
+        SOCKET_EVENTS.JOB_HELPER_SELECTED,
         data => {
           qc.invalidateQueries({ queryKey: ['jobs'] });
           qc.invalidateQueries({ queryKey: ['helper-jobs'] });
           qc.invalidateQueries({ queryKey: ['helper', 'dashboard'] });
           if (data?.job_id) {
             qc.invalidateQueries({ queryKey: ['job', data.job_id] });
-            qc.invalidateQueries({ queryKey: ['job', data.job_id, 'quotes'] });
+            qc.invalidateQueries({ queryKey: ['job', data.job_id, 'top-helpers'] });
+            qc.invalidateQueries({ queryKey: ['job', data.job_id, 'contract'] });
           }
           Toast.show({
             type: 'success',
             text1:
-              lang() === 'en' ? 'Your quote was accepted!' : 'Báo giá của bạn đã được chấp nhận!',
+              lang() === 'en' ? 'Customer selected you!' : 'Khách hàng đã chọn bạn cho đơn này!',
             visibilityTime: 5000,
           });
+        },
+      );
+      const unsubHelperAccepted = socketService.on<{ job_id?: string }>(
+        SOCKET_EVENTS.JOB_HELPER_ACCEPTED,
+        data => {
+          qc.invalidateQueries({ queryKey: ['jobs'] });
+          if (data?.job_id) {
+            qc.invalidateQueries({ queryKey: ['job', data.job_id] });
+            qc.invalidateQueries({ queryKey: ['job', data.job_id, 'top-helpers'] });
+          }
+        },
+      );
+      const unsubHelperWithdrawn = socketService.on<{ job_id?: string }>(
+        SOCKET_EVENTS.JOB_HELPER_WITHDRAWN,
+        data => {
+          qc.invalidateQueries({ queryKey: ['jobs'] });
+          if (data?.job_id) {
+            qc.invalidateQueries({ queryKey: ['job', data.job_id] });
+            qc.invalidateQueries({ queryKey: ['job', data.job_id, 'top-helpers'] });
+          }
         },
       );
       const unsubTeamUpdated = socketService.on<{ job_id?: string }>(
@@ -194,6 +216,8 @@ export function useSocketConnection() {
         unsubPrivateOffer();
         unsubTeamInvitation();
         unsubQuoteAccepted();
+        unsubHelperAccepted();
+        unsubHelperWithdrawn();
         unsubTeamUpdated();
         unsubDisputeUpdated();
       };
@@ -236,16 +260,21 @@ export function useJobSocketUpdates(jobId?: string) {
       },
     );
 
-    const unsub2 = socketService.on<{ job_id?: string; quote_id: string }>(
-      SOCKET_EVENTS.QUOTE_RECEIVED,
+    const unsub2 = socketService.on<{ job_id?: string }>(
+      SOCKET_EVENTS.JOB_HELPER_ACCEPTED,
       data => {
         if (data?.job_id && data.job_id !== jobId) return;
-        qc.invalidateQueries({ queryKey: ['job', jobId, 'quotes'] });
-        const lang = useSettingsStore.getState().language;
-        Toast.show({
-          type: 'success',
-          text1: lang === 'en' ? 'New quote received!' : 'Có báo giá mới!',
-        });
+        qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
+        qc.invalidateQueries({ queryKey: ['job', jobId] });
+      },
+    );
+
+    const unsubWithdrawn = socketService.on<{ job_id?: string }>(
+      SOCKET_EVENTS.JOB_HELPER_WITHDRAWN,
+      data => {
+        if (data?.job_id && data.job_id !== jobId) return;
+        qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
+        qc.invalidateQueries({ queryKey: ['job', jobId] });
       },
     );
 
@@ -313,7 +342,18 @@ export function useJobSocketUpdates(jobId?: string) {
       data => {
         if (data?.job_id && data.job_id !== jobId) return;
         qc.invalidateQueries({ queryKey: ['job', jobId] });
-        qc.invalidateQueries({ queryKey: ['job', jobId, 'quotes'] });
+        qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
+        qc.invalidateQueries({ queryKey: ['jobs'] });
+      },
+    );
+
+    const unsubSelected = socketService.on<{ job_id?: string }>(
+      SOCKET_EVENTS.JOB_HELPER_SELECTED,
+      data => {
+        if (data?.job_id && data.job_id !== jobId) return;
+        qc.invalidateQueries({ queryKey: ['job', jobId] });
+        qc.invalidateQueries({ queryKey: ['job', jobId, 'contract'] });
+        qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
         qc.invalidateQueries({ queryKey: ['jobs'] });
       },
     );
@@ -321,9 +361,11 @@ export function useJobSocketUpdates(jobId?: string) {
     return () => {
       unsub1();
       unsub2();
+      unsubWithdrawn();
       unsub3();
       unsub4();
       unsub5();
+      unsubSelected();
       unsubTeam();
       unsubMatching();
       socketService.leaveJob(jobId);

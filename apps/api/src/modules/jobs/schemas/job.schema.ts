@@ -49,10 +49,24 @@ const TeamMemberSchema = {
   split_percent: { type: Number, default: 0 },
   /** R23 Mục 4: báo giá riêng của thành viên (khách chọn trực tiếp từ danh sách báo giá) */
   quote_id: { type: Types.ObjectId, ref: 'Quote' },
-  /** R23 Mục 4: tiền công thực nhận chính xác theo báo giá đã chọn của thành viên */
+  /** Tiền công thực nhận chính xác của thành viên */
   fixed_payout: { type: Number },
+  labor_cost: { type: Number },
+  km_surcharge: { type: Number },
+  platform_fee: { type: Number },
+  total_price: { type: Number },
   invited_at: { type: Date },
   responded_at: { type: Date },
+};
+
+const JobAcceptanceSchema = {
+  helper_id: { type: Types.ObjectId, ref: 'User', required: true },
+  accepted_at: { type: Date, default: Date.now },
+  status: {
+    type: String,
+    enum: ['active', 'withdrawn', 'selected', 'expired'],
+    default: 'active',
+  },
 };
 
 @Schema({ timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }, versionKey: '__v' })
@@ -71,6 +85,9 @@ export class Job {
 
   @Prop()
   estimated_duration?: number;
+
+  @Prop({ default: 1 })
+  unit_quantity?: number;
 
   @Prop({ type: String, enum: JobStatus, default: JobStatus.DRAFT })
   status: JobStatus;
@@ -247,9 +264,49 @@ export class Job {
     split_percent: number;
     quote_id?: Types.ObjectId;
     fixed_payout?: number;
+    labor_cost?: number;
+    km_surcharge?: number;
+    platform_fee?: number;
+    total_price?: number;
     invited_at?: Date;
     responded_at?: Date;
   }[];
+
+  /** R24+R25: Danh sách thợ đã bấm "Nhận đơn" (thay thế vòng báo giá tự do) */
+  @Prop({ type: [JobAcceptanceSchema], default: [] })
+  acceptances?: {
+    helper_id: Types.ObjectId;
+    accepted_at: Date;
+    status: 'active' | 'withdrawn' | 'selected' | 'expired';
+  }[];
+
+  /** R24+R25: Snapshot giá tính theo công thức (lưu ngay khi chọn thợ / gán thợ) */
+  @Prop()
+  labor_cost?: number;
+
+  @Prop()
+  km_surcharge?: number;
+
+  @Prop()
+  distance_km?: number;
+
+  @Prop()
+  distance_estimated?: boolean;
+
+  @Prop()
+  total_price?: number;
+
+  @Prop()
+  platform_fee?: number;
+
+  @Prop()
+  helper_receives?: number;
+
+  @Prop()
+  pricing_tier?: string;
+
+  @Prop()
+  tier_multiplier?: number;
 
   @Prop({ type: String, enum: PaymentStatus, default: PaymentStatus.UNPAID })
   payment_status: PaymentStatus;

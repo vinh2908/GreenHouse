@@ -200,80 +200,107 @@ describe('Jobs E2E (Phase 5)', () => {
     });
   });
 
-  // ── 4. Helper submits quote ────────────────────────────────────────────────
+  // ── 4. Deprecated quotes return 410 Gone + Helper direct accept ────────────
 
-  describe('POST /jobs/:jobId/quotes', () => {
-    it('should submit quote and update job status to receiving_quotes', async () => {
-      const res = await request(app.getHttpServer())
+  describe('POST /jobs/:jobId/accept & 410 Gone legacy quote routes', () => {
+    it('legacy quote endpoints return 410 Gone cleanly', async () => {
+      await request(app.getHttpServer())
         .post(`/api/v1/jobs/${jobId}/quotes`)
         .set('Authorization', `Bearer ${helperToken}`)
-        .send({
-          labor_cost: 250000,
-          materials_cost: 50000,
-          estimated_duration: 4,
-          warranty_days: 0,
-          notes: 'Tôi có đầy đủ dụng cụ vệ sinh chuyên nghiệp.',
-        })
-        .expect(201);
+        .send({})
+        .expect(410);
+      await request(app.getHttpServer())
+        .post(`/api/v1/jobs/${jobId}/select-quote`)
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({})
+        .expect(410);
+      await request(app.getHttpServer())
+        .post(`/api/v1/jobs/${jobId}/quotes/withdraw`)
+        .set('Authorization', `Bearer ${helperToken}`)
+        .expect(410);
+    });
 
-      expect(res.body.data.total_price).toBe(300000);
-      expect(res.body.data.status).toBe('pending');
-      expect(res.body.data.helper_receives).toBeGreaterThan(0);
-      quoteId = res.body.data._id;
+    it('should accept job directly and update job status to receiving_quotes', async () => {
+      const res = await request(app.getHttpServer())
+        .post(`/api/v1/jobs/${jobId}/accept`)
+        .set('Authorization', `Bearer ${helperToken}`)
+        .expect(200);
+
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.accepted).toBe(true);
+      expect(res.body.data.active_acceptances_count).toBe(1);
 
       // Check job status updated
       const jobRes = await request(app.getHttpServer())
         .get(`/api/v1/jobs/${jobId}`)
         .set('Authorization', `Bearer ${customerToken}`);
       expect(jobRes.body.data.status).toBe('receiving_quotes');
-      expect(jobRes.body.data.total_quotes_count).toBe(1);
+      expect(jobRes.body.data.active_acceptances_count).toBe(1);
     });
 
-    it('should reject duplicate quote from same helper', async () => {
+    it('should reject duplicate acceptance from same helper', async () => {
       await request(app.getHttpServer())
-        .post(`/api/v1/jobs/${jobId}/quotes`)
+        .post(`/api/v1/jobs/${jobId}/accept`)
         .set('Authorization', `Bearer ${helperToken}`)
-        .send({ labor_cost: 200000, estimated_duration: 3 })
         .expect(409);
     });
   });
 
-  // ── 5. Customer views quotes ───────────────────────────────────────────────
+  // ── 5. Customer views Top 3 helpers & formula pricing ─────────────────────
 
-  describe('GET /jobs/:jobId/quotes', () => {
-    it('customer should see all pending quotes', async () => {
-      const res = await request(app.getHttpServer())
+  describe('GET /jobs/:jobId/top-helpers', () => {
+    it('customer should see Top 3 ranked helpers with calculated formula price; old quotes hidden', async () => {
+      const legacyQuotes = await request(app.getHttpServer())
         .get(`/api/v1/jobs/${jobId}/quotes`)
         .set('Authorization', `Bearer ${customerToken}`)
         .expect(200);
-      expect(res.body.data.length).toBe(1);
-      expect(res.body.data[0]._id).toBe(quoteId);
+      expect(legacyQuotes.body.data).toEqual([]);
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/jobs/${jobId}/top-helpers`)
+        .set('Authorization', `Bearer ${customerToken}`)
+        .expect(200);
+      expect(res.body.data.helpers.length).toBe(1);
+      expect(res.body.data.helpers[0].helper_id).toBe(helperId);
+      expect(res.body.data.helpers[0].total_price).toBeGreaterThanOrEqual(50000);
+      quoteId = res.body.data.helpers[0].helper_id;
     });
   });
 
-  // ── 6. Customer selects quote → Contract created ───────────────────────────
+  // ── 6. Customer selects helper from Top 3 → Contract created ──────────────
 
-  describe('POST /jobs/:jobId/select-quote', () => {
-    it('should select quote and create contract', async () => {
+  describe('POST /jobs/:jobId/select-helper', () => {
+    let confirmedContractPrice = 0;
+
+    it('should select helper and create contract with formula price', async () => {
       const tomorrow = new Date(Date.now() + 86400000).toISOString();
       const res = await request(app.getHttpServer())
-        .post(`/api/v1/jobs/${jobId}/select-quote`)
+        .post(`/api/v1/jobs/${jobId}/select-helper`)
         .set('Authorization', `Bearer ${customerToken}`)
-        .send({ quote_id: quoteId, scheduled_at: tomorrow })
+        .send({ helper_id: helperId, scheduled_at: tomorrow })
         .expect(200);
 
       expect(res.body.data.job.status).toBe('confirmed');
-      expect(res.body.data.contract.total_price).toBe(300000);
+      expect(res.body.data.contract.total_price).toBeGreaterThanOrEqual(50000);
       expect(res.body.data.contract.signed_by_customer_at).toBeDefined();
+      confirmedContractPrice = res.body.data.contract.total_price;
     });
 
-    it('should reject selecting again (job no longer receiving quotes)', async () => {
+    it('should reject selecting again (job no longer receiving acceptances)', async () => {
       const tomorrow = new Date(Date.now() + 86400000).toISOString();
       await request(app.getHttpServer())
-        .post(`/api/v1/jobs/${jobId}/select-quote`)
+        .post(`/api/v1/jobs/${jobId}/select-helper`)
         .set('Authorization', `Bearer ${customerToken}`)
-        .send({ quote_id: quoteId, scheduled_at: tomorrow })
+        .send({ helper_id: helperId, scheduled_at: tomorrow })
         .expect(400);
+    });
+
+    it('contract matches confirmed total_price', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/jobs/${jobId}/contract`)
+        .set('Authorization', `Bearer ${customerToken}`)
+        .expect(200);
+      expect(res.body.data.total_price).toBe(confirmedContractPrice);
     });
   });
 
@@ -285,7 +312,7 @@ describe('Jobs E2E (Phase 5)', () => {
         .get(`/api/v1/jobs/${jobId}/contract`)
         .set('Authorization', `Bearer ${customerToken}`)
         .expect(200);
-      expect(res.body.data.total_price).toBe(300000);
+      expect(res.body.data.total_price).toBeGreaterThanOrEqual(50000);
     });
   });
 
@@ -417,24 +444,16 @@ describe('Jobs E2E (Phase 5)', () => {
         .expect(201);
       const confirmedJobId = createRes.body.data._id;
 
-      const quoteRes = await request(app.getHttpServer())
-        .post(`/api/v1/jobs/${confirmedJobId}/quotes`)
+      await request(app.getHttpServer())
+        .post(`/api/v1/jobs/${confirmedJobId}/accept`)
         .set('Authorization', `Bearer ${helperToken}`)
-        .send({
-          labor_cost: 250000,
-          materials_cost: 0,
-          estimated_duration: 2,
-          warranty_days: 0,
-          notes: 'Nhận làm đúng giờ',
-        })
-        .expect(201);
-      const qId = quoteRes.body.data._id;
+        .expect(200);
 
       const scheduledAt = new Date(Date.now() + 86400000 * 4).toISOString();
       await request(app.getHttpServer())
-        .post(`/api/v1/jobs/${confirmedJobId}/select-quote`)
+        .post(`/api/v1/jobs/${confirmedJobId}/select-helper`)
         .set('Authorization', `Bearer ${customerToken}`)
-        .send({ quote_id: qId, scheduled_at: scheduledAt })
+        .send({ helper_id: helperId, scheduled_at: scheduledAt })
         .expect(200);
 
       // Thợ cố tình gọi cancel trực tiếp ở CONFIRMED -> phải bị 400

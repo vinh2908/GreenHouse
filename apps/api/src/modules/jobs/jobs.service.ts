@@ -23,8 +23,7 @@ import {
 import {
   CreateJobDto,
   CreateSosJobDto,
-  CreateQuoteDto,
-  SelectQuoteDto,
+  SelectHelperDto,
   CompleteJobDto,
   ReviewJobDto,
   CancelJobDto,
@@ -85,6 +84,18 @@ import {
   HelperAvailability,
 } from '../helpers/schemas/helper-profile.schema';
 import { GoongRouteError, RoutingService } from './routing.service';
+import {
+  computeHelperScore,
+  countCancellationsInWindow,
+  helperScoreConfigFromEnv,
+} from '../helpers/utils/helper-score';
+import {
+  calculatePriceBreakdown,
+  pickTop3ByTier,
+  resolveHelperTier,
+  HelperTierKey,
+  PriceBreakdownResult,
+} from './utils/formula-pricing';
 
 /** B2: tuỳ chọn tính lại tuyến cho chi tiết đơn — GPS thật + buộc tính lại (bỏ cache). */
 export interface JobRouteOptions {
@@ -362,20 +373,24 @@ export class JobsService implements OnModuleInit {
    */
   private async expireJobAndQuotes(job: JobDocument): Promise<void> {
     job.status = JobStatus.EXPIRED;
-    // Mọi báo giá PENDING của đơn đều bị chuyển EXPIRED ở dưới — reset số
-    // lượng để màn hình danh sách không còn hiện số báo giá cũ.
+    // Mọi báo giá / lượt nhận đơn PENDING đều bị chuyển EXPIRED — reset số lượng
     job.total_quotes_count = 0;
-    job.cancellation_reason = 'Đơn đã hết hạn nhận báo giá (quá 72 giờ)';
+    if (Array.isArray(job.acceptances)) {
+      for (const acc of job.acceptances) {
+        if (acc.status === 'active') acc.status = 'expired';
+      }
+    }
+    job.cancellation_reason = 'Đơn đã hết hạn nhận thợ (quá 72 giờ)';
     this.addEvent(
       job,
       JobStatus.EXPIRED,
       'system',
       'system',
-      'Đơn đã hết hạn nhận báo giá (quá 72 giờ)',
+      'Đơn đã hết hạn nhận thợ (quá 72 giờ)',
     );
     await job.save();
 
-    // Cập nhật các báo giá của job sang EXPIRED
+    // Cập nhật các báo giá cũ của job sang EXPIRED (nếu có)
     await this.quoteModel
       .updateMany(
         { job_id: job._id, status: QuoteStatus.PENDING },
@@ -388,7 +403,7 @@ export class JobsService implements OnModuleInit {
       userId: String(job.customer_id),
       type: NOTIFICATION_TYPES.JOB_EXPIRED,
       title: 'Đơn yêu cầu dịch vụ đã hết hạn',
-      body: `Đơn "${job.title}" đã hết hạn nhận báo giá sau 72 giờ. Bạn có thể bấm để đăng lại yêu cầu bất kỳ lúc nào.`,
+      body: `Đơn "${job.title}" đã hết hạn nhận thợ sau 72 giờ. Bạn có thể bấm để đăng lại yêu cầu bất kỳ lúc nào.`,
       payload: { job_id: String(job._id), action: 'repost' },
     });
 
@@ -442,35 +457,7 @@ export class JobsService implements OnModuleInit {
       await job.save();
     }
 
-    // 3. Quét các báo giá riêng lẻ quá hạn — sau khi hết hạn phải đồng bộ
-    // lại số lượng/trạng thái đơn (syncJobQuotesState), nếu không đơn kẹt ở
-    // RECEIVING_QUOTES với total_quotes_count cũ dù không còn báo giá chờ nào.
-    // B3: lấy danh sách đơn bị ảnh hưởng TRƯỚC khi cập nhật, để sau đó đồng
-    // bộ lại trạng thái đơn.
-    const expiringQuotes = await this.quoteModel
-      .find({ status: QuoteStatus.PENDING, expires_at: { $lte: now } })
-      .select('job_id')
-      .lean()
-      .exec();
-    await this.quoteModel
-      .updateMany(
-        { status: QuoteStatus.PENDING, expires_at: { $lte: now } },
-        { $set: { status: QuoteStatus.EXPIRED } },
-      )
-      .exec();
-    const affectedJobIds = [
-      ...new Set((expiringQuotes ?? []).map(q => String((q as any).job_id)).filter(Boolean)),
-    ];
-    for (const affectedJobId of affectedJobIds) {
-      try {
-        await this.syncJobQuotesState(affectedJobId);
-      } catch (err) {
-        // B3: một đơn lỗi không được làm chết cả sweep — ghi log và đi tiếp.
-        this.logger.warn(
-          `syncJobQuotesState failed for job ${affectedJobId} after quote expiry: ${(err as Error).message}`,
-        );
-      }
-    }
+    // (R24+R25: Đã bỏ vòng hết hạn báo giá 24h vì cơ chế báo giá tự do đã được gỡ bỏ)
 
     // 4. B101: ưu đãi riêng (private offer) hết hạn → báo cho thợ được mời, 1 lần
     const expiredOffers = await this.jobModel
@@ -711,12 +698,18 @@ export class JobsService implements OnModuleInit {
     // B46: gỡ liên kết voucher trước khi lưu (lượt dùng được trả lại trong
     // restoreJobBenefitsOnCancel, như cancelJob).
     if (job.voucher_code) job.voucher_code = undefined;
+    const activeAcceptedHelperIds = (job.acceptances ?? [])
+      .filter(a => a.status === 'active')
+      .map(a => String(a.helper_id));
+    if (Array.isArray(job.acceptances)) {
+      for (const acc of job.acceptances) {
+        if (acc.status === 'active') acc.status = 'expired';
+      }
+    }
+    job.total_quotes_count = 0;
     await job.save();
 
-    // Từ chối mọi báo giá PENDING + báo thợ (như B60 trong cancelJob).
-    // R12-28: ghi rõ lý do từ chối để báo giá không "biến mất lặng lẽ" trên
-    // phía thợ — getJobQuotes trả cả REJECTED cho thợ nên thợ thấy nhãn
-    // "Đã từ chối" + lý do này thay vì màn báo giá trống.
+    // Từ chối mọi báo giá PENDING cũ + báo thợ (nếu còn sót).
     const pendingQuotes = await this.quoteModel
       .find({ job_id: job._id, status: QuoteStatus.PENDING })
       .select('helper_id')
@@ -733,13 +726,19 @@ export class JobsService implements OnModuleInit {
         },
       )
       .exec();
-    for (const q of pendingQuotes) {
+    const notifyHelperIds = [
+      ...new Set([
+        ...activeAcceptedHelperIds,
+        ...(pendingQuotes ?? []).map(q => String((q as any).helper_id)),
+      ]),
+    ];
+    for (const hId of notifyHelperIds) {
       await this.notificationsService
         .create({
-          userId: String((q as any).helper_id),
+          userId: hId,
           type: NOTIFICATION_TYPES.SYSTEM,
           title: 'Đơn hàng đã bị hủy',
-          body: `Công việc "${job.title}" đã bị hủy. Báo giá của bạn cho đơn này không còn hiệu lực.`,
+          body: `Công việc "${job.title}" đã tự động hủy vì quá giờ hẹn mà chưa có thợ được chọn.`,
           payload: { job_id: jobId },
         })
         .catch(() => undefined);
@@ -1496,6 +1495,8 @@ export class JobsService implements OnModuleInit {
       preferred_time_start: dto.preferred_time_start,
       preferred_time_end: dto.preferred_time_end,
       estimated_duration: dto.estimated_duration,
+      unit_quantity: dto.unit_quantity ?? 1,
+      helpers_needed: dto.helpers_needed ?? 1,
       is_flexible_time: dto.is_flexible_time ?? false,
       private_offer_helper_id: offer?.helper_id,
       private_offer_expires_at: offer?.expires_at,
@@ -2512,7 +2513,7 @@ export class JobsService implements OnModuleInit {
       const [items, total] = await Promise.all([
         this.jobModel
           .find(query)
-          .populate('service_id', 'name slug icon')
+          .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
           .populate('helper_id', 'full_name phone avatar')
           .sort({ created_at: -1 })
           .skip((p - 1) * l)
@@ -2531,7 +2532,7 @@ export class JobsService implements OnModuleInit {
 
     return this.jobModel
       .find(query)
-      .populate('service_id', 'name slug icon')
+      .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
       .populate('helper_id', 'full_name phone avatar')
       .sort({ created_at: -1 })
       .exec();
@@ -2542,12 +2543,33 @@ export class JobsService implements OnModuleInit {
   async getJobById(jobId: string): Promise<JobDocument> {
     const job = await this.jobModel
       .findById(jobId)
-      .populate('service_id', 'name slug icon platform_fee_percent')
+      .populate(
+        'service_id',
+        'name slug icon platform_fee_percent base_price base_price_min price_range_min pricing_unit estimated_duration_min',
+      )
       .populate('customer_id', 'full_name phone avatar')
       .populate('helper_id', 'full_name phone avatar')
       .exec();
     if (!job) throw new NotFoundException('Job không tồn tại');
     return job;
+  }
+
+  private attachAcceptanceFlags(jobObj: any, userId: string) {
+    const acceptances = Array.isArray(jobObj?.acceptances) ? jobObj.acceptances : [];
+    const activeCount = acceptances.filter((a: any) => a.status === 'active').length;
+    const myAcc = acceptances.find(
+      (a: any) => String((a.helper_id as any)?._id ?? a.helper_id) === userId,
+    );
+    jobObj.active_acceptances_count = activeCount;
+    jobObj.has_accepted = Boolean(myAcc && myAcc.status === 'active');
+    jobObj.my_acceptance = myAcc
+      ? {
+          helper_id: String((myAcc.helper_id as any)?._id ?? myAcc.helper_id),
+          accepted_at: myAcc.accepted_at,
+          status: myAcc.status,
+        }
+      : null;
+    return jobObj;
   }
 
   async getJobForUser(jobId: string, userId: string, roles: string[], routeOpts?: JobRouteOptions) {
@@ -2572,6 +2594,7 @@ export class JobsService implements OnModuleInit {
       } else {
         result = await this.withTeamDisplay(job.toObject());
       }
+      this.attachAcceptanceFlags(result, userId);
       // Feature 9: khách chủ đơn đã hoàn thành → gắn thông tin bảo hành 1 chạm
       if (ownerId === userId && job.status === JobStatus.COMPLETED) {
         const info = await this.getWarrantyInfo(job);
@@ -2584,19 +2607,16 @@ export class JobsService implements OnModuleInit {
       return result;
     }
 
-    // R13-N5: đơn ĐÃ HỦY + thợ từng báo giá → trả bản rút gọn (200) thay vì
-    // 410 trơ. Lý do hủy (đặc biệt lý do tự động hủy) không phải dữ liệu
-    // nhạy cảm với thợ đã tham gia báo giá; thợ lạ (chưa từng báo giá)
-    // vẫn nhận 410 như cũ. Chỉ trả đúng các trường cần để hiển thị lý do
-    // + huy hiệu REJECTED — KHÔNG địa chỉ, khách, điện thoại, giá.
-    // R13-N5b (review 2): chỉ lộ lý do khi là lý do HỆ THỐNG (tự động hủy)
-    // — lý do hủy do người viết tay (free text) có thể chứa SĐT/địa chỉ nên
-    // KHÔNG lộ cho thợ chỉ từng báo giá.
     if (job.status === JobStatus.CANCELLED && roles.includes('helper')) {
-      const quoted = await this.quoteModel.exists({
-        job_id: job._id,
-        helper_id: new Types.ObjectId(userId),
-      });
+      const participatedInAcceptances = (job.acceptances ?? []).some(
+        a => String(a.helper_id) === userId,
+      );
+      const quoted = participatedInAcceptances
+        ? true
+        : await this.quoteModel.exists({
+            job_id: job._id,
+            helper_id: new Types.ObjectId(userId),
+          });
       if (quoted) {
         const isSystemReason = (job as any).cancelled_by_role === 'system';
         return {
@@ -2647,6 +2667,7 @@ export class JobsService implements OnModuleInit {
         avatar: preview.customer_id.avatar,
       };
     }
+    this.attachAcceptanceFlags(preview, userId);
     return this.enrichJobWithDistance(preview, userId, routeOpts);
   }
 
@@ -2659,7 +2680,9 @@ export class JobsService implements OnModuleInit {
   private async enrichJobWithDistance(jobObj: any, helperId: string, opts?: JobRouteOptions) {
     const helperProfile = await this.helperModel
       .findOne({ user_id: new Types.ObjectId(helperId) })
-      .select('location location_source last_location_update')
+      .select(
+        'location location_source last_location_update service_ids rating verification_status cancellation_timestamps',
+      )
       .lean()
       .exec();
     const jobCoords = jobObj.address?.location?.coordinates;
@@ -2667,6 +2690,7 @@ export class JobsService implements OnModuleInit {
     // chỉ dùng vị trí đã lưu — vị trí đã lưu có thể là điểm cũ từ lần bật online
     // trước, đem đi tính tuyến là sai ngay từ điểm xuất phát.
     const origin = this.resolveRouteOrigin(helperProfile, opts);
+    let fallbackDistKm: number | null = null;
     if (origin && jobCoords) {
       try {
         const route = await this.routingService.getRoute(
@@ -2683,10 +2707,53 @@ export class JobsService implements OnModuleInit {
         if (route.estimated) jobObj.estimated = true;
       } catch (err) {
         // B2: không nuốt lỗi lặng nữa — gắn lý do để client/log biết Goong lỗi vì
-        // key, quota, timeout hay không có tuyến (lý do chi tiết đã log ở RoutingService).
+        // key, quota, timeout hay không có tuyến; giữ distance_km = undefined theo B2,
+        // chỉ dùng Haversine nội bộ cho formula_price_preview (kèm distance_estimated=true).
+        fallbackDistKm = this.haversineKm(origin.lat, origin.lng, jobCoords[1], jobCoords[0]);
         jobObj.routing_error = true;
         jobObj.routing_error_reason = err instanceof GoongRouteError ? err.kind : 'http';
       }
+    }
+
+    // R24+R25: gắn giá ước tính theo công thức cho chính thợ đang xem đơn mở
+    if (
+      helperProfile &&
+      (jobObj.status === JobStatus.OPEN || jobObj.status === JobStatus.RECEIVING_QUOTES)
+    ) {
+      const distKm =
+        typeof jobObj.distance_km === 'number' && Number.isFinite(jobObj.distance_km)
+          ? jobObj.distance_km
+          : fallbackDistKm ?? -1;
+      const serviceDoc =
+        jobObj.service_id && typeof jobObj.service_id === 'object' ? jobObj.service_id : null;
+      const serviceIdStr = serviceDoc?._id ? String(serviceDoc._id) : jobObj.service_id ? String(jobObj.service_id) : null;
+      const hasService =
+        !serviceIdStr ||
+        (helperProfile.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
+      const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+      const cancellationsInWindow = countCancellationsInWindow(
+        helperProfile.cancellation_timestamps ?? [],
+        new Date(),
+        scoreCfg.windowDays,
+      );
+      const scoreRes = computeHelperScore(
+        {
+          distanceKm: distKm,
+          hasService,
+          rating: helperProfile.rating ?? null,
+          isVerified: helperProfile.verification_status === VerificationStatus.APPROVED,
+          cancellationsInWindow,
+        },
+        scoreCfg,
+      );
+      const tierInfo = resolveHelperTier(scoreRes.total);
+      jobObj.formula_price_preview = calculatePriceBreakdown({
+        service: serviceDoc,
+        job: jobObj,
+        tier: tierInfo.tier,
+        distanceKm: distKm >= 0 ? distKm : null,
+        distanceEstimated: Boolean(jobObj.estimated || jobObj.routing_error || distKm < 0),
+      });
     }
     return jobObj;
   }
@@ -2735,29 +2802,24 @@ export class JobsService implements OnModuleInit {
     return { lat, lng };
   }
 
-  /** Q0: Đồng bộ số lượng báo giá và trạng thái đơn hàng (OPEN <-> RECEIVING_QUOTES) */
+  /** Đồng bộ số lượng thợ đã bấm nhận đơn và trạng thái (OPEN <-> RECEIVING_QUOTES) */
   async syncJobQuotesState(jobId: string | Types.ObjectId): Promise<void> {
     const jobOid = typeof jobId === 'string' ? new Types.ObjectId(jobId) : jobId;
-    const activeCount = await this.quoteModel
-      .countDocuments({
-        job_id: jobOid,
-        status: QuoteStatus.PENDING,
-      })
-      .exec();
-
     const job = await this.jobModel.findById(jobOid).exec();
     if (!job) return;
 
+    const activeCount = (job.acceptances ?? []).filter(a => a.status === 'active').length;
     const update: Record<string, unknown> = {
       total_quotes_count: activeCount,
     };
 
-    if (job.status === JobStatus.OPEN || job.status === JobStatus.RECEIVING_QUOTES) {
+    if (
+      (job.status === JobStatus.OPEN || job.status === JobStatus.RECEIVING_QUOTES) &&
+      !job.helper_id
+    ) {
       update.status = activeCount > 0 ? JobStatus.RECEIVING_QUOTES : JobStatus.OPEN;
     }
 
-    // Q2: update có điều kiện — chỉ ghi khi đơn vẫn OPEN/RECEIVING_QUOTES, tránh stale-write
-    // ghi đè đơn đã CANCELLED về lại RECEIVING_QUOTES sau cancelJob.save()
     await this.jobModel
       .findOneAndUpdate(
         { _id: jobOid, status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] } },
@@ -2766,517 +2828,593 @@ export class JobsService implements OnModuleInit {
       .exec();
   }
 
-  // ─── Helper: Submit quote ─────────────────────────────────────────────────
+  // ─── Deprecated Quote Endpoints (410 Gone) ────────────────────────────────
 
-  async submitQuote(helperId: string, jobId: string, dto: CreateQuoteDto): Promise<QuoteDocument> {
+  async submitQuote(): Promise<never> {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ và thay thế bằng cơ chế nhận đơn trực tiếp và tính giá tự động theo hạng thợ.',
+    );
+  }
+
+  async rejectQuote(): Promise<never> {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ và thay thế bằng cơ chế nhận đơn trực tiếp và tính giá tự động theo hạng thợ.',
+    );
+  }
+
+  async selectQuote(): Promise<never> {
+    throw new GoneException(
+      'Tính năng chọn báo giá đã được gỡ bỏ. Vui lòng sử dụng chọn thợ trong Top 3.',
+    );
+  }
+
+  // ─── Get legacy quotes (hides old PENDING quotes on OPEN/RECEIVING_QUOTES) ─
+
+  async getJobQuotes(jobId: string, requesterId: string, requesterRole: string) {
+    const job = await this.jobModel.findById(jobId).exec();
+    if (!job) throw new NotFoundException('Job không tồn tại');
+
+    const isOwner = job.customer_id.toString() === requesterId;
+    const effectiveRole = isOwner ? 'customer' : requesterRole;
+
+    if (effectiveRole === 'customer' && !isOwner) {
+      throw new ForbiddenException();
+    }
+
+    // R24+R25: Đơn đang mở KHÔNG hiển thị bất kỳ báo giá PENDING cũ nào; thợ phải bấm "Nhận đơn".
+    if (job.status === JobStatus.OPEN || job.status === JobStatus.RECEIVING_QUOTES) {
+      return [];
+    }
+
+    // Chỉ giữ lịch sử ACCEPTED/REJECTED cho đơn cũ đã chốt hoặc đã đóng.
+    const query: Record<string, unknown> = {
+      job_id: new Types.ObjectId(jobId),
+      status: { $in: [QuoteStatus.ACCEPTED, QuoteStatus.REJECTED] },
+    };
+    if (effectiveRole === 'helper') {
+      query['helper_id'] = new Types.ObjectId(requesterId);
+    }
+
+    return this.quoteModel.find(query).populate('helper_id', 'full_name avatar').exec();
+  }
+
+  // ─── Shared Formula Pricing & Top 3 Ranking Helpers (R24+R25) ─────────────
+
+  private async unwrapQuery<T = any>(query: any): Promise<T | null> {
+    if (!query) return null;
+    if (typeof query.lean === 'function') {
+      const leaned = query.lean();
+      return typeof leaned?.exec === 'function' ? await leaned.exec() : await leaned;
+    }
+    if (typeof query.exec === 'function') {
+      return await query.exec();
+    }
+    return await query;
+  }
+
+  /**
+   * Tính giá theo công thức (R24+R25) cho 1 thợ cụ thể với đơn hàng cho trước.
+   * Dùng khi thợ nhận đơn, hiển thị Top 3, chốt thợ và admin gán thợ.
+   */
+  async calculateFormulaPriceForHelper(
+    job: Pick<
+      JobDocument,
+      | '_id'
+      | 'service_id'
+      | 'custom_service_name'
+      | 'target_price'
+      | 'preferred_time_start'
+      | 'preferred_time_end'
+      | 'estimated_duration'
+      | 'unit_quantity'
+      | 'is_warranty'
+      | 'address'
+    >,
+    helperId: string,
+    overrideDistanceKm?: number | null,
+    overrideDistanceEstimated?: boolean,
+  ): Promise<{
+    score: number;
+    tierInfo: ReturnType<typeof resolveHelperTier>;
+    distance_km: number | null;
+    distance_estimated: boolean;
+    breakdown: PriceBreakdownResult;
+  }> {
+    let serviceDoc: any = null;
+    if (job.service_id) {
+      if (typeof job.service_id === 'object' && 'base_price' in (job.service_id as any)) {
+        serviceDoc = job.service_id as any;
+      } else {
+        serviceDoc = await this.unwrapQuery(this.serviceModel?.findById?.(job.service_id));
+      }
+    }
+
+    const helperRawQuery = this.helperModel?.findOne?.({ user_id: new Types.ObjectId(helperId) });
+    const helperSelectQuery =
+      helperRawQuery && typeof helperRawQuery.select === 'function'
+        ? helperRawQuery.select(
+            'location rating completed_jobs years_experience service_ids verification_status cancellation_timestamps',
+          )
+        : helperRawQuery;
+    const helperProfile = await this.unwrapQuery(helperSelectQuery);
+
+    const jobCoords = job.address?.location?.coordinates;
+    const helperCoords = helperProfile?.location?.coordinates;
+    let distanceKm: number | null =
+      typeof overrideDistanceKm === 'number' && Number.isFinite(overrideDistanceKm)
+        ? overrideDistanceKm
+        : null;
+    let distanceEstimated = Boolean(overrideDistanceEstimated);
+
+    if (
+      distanceKm === null &&
+      Array.isArray(jobCoords) &&
+      jobCoords.length >= 2 &&
+      Array.isArray(helperCoords) &&
+      helperCoords.length >= 2
+    ) {
+      try {
+        const route = await this.routingService.getRoute(
+          helperCoords[1],
+          helperCoords[0],
+          jobCoords[1],
+          jobCoords[0],
+        );
+        distanceKm = route.distance_km;
+        distanceEstimated = Boolean(route.estimated || route.routing_error);
+      } catch {
+        distanceKm = this.haversineKm(helperCoords[1], helperCoords[0], jobCoords[1], jobCoords[0]);
+        distanceEstimated = true;
+      }
+    } else {
+      distanceEstimated = true;
+    }
+
+    const serviceIdStr = serviceDoc?._id
+      ? String(serviceDoc._id)
+      : job.service_id
+        ? String(job.service_id)
+        : null;
+    const hasService =
+      !serviceIdStr ||
+      (helperProfile?.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
+    const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+    const cancellationsInWindow = countCancellationsInWindow(
+      helperProfile?.cancellation_timestamps ?? [],
+      new Date(),
+      scoreCfg.windowDays,
+    );
+    const scoreRes = computeHelperScore(
+      {
+        distanceKm: distanceKm !== null ? distanceKm : -1,
+        hasService,
+        rating: helperProfile?.rating ?? null,
+        isVerified: helperProfile?.verification_status === VerificationStatus.APPROVED,
+        cancellationsInWindow,
+      },
+      scoreCfg,
+    );
+    const tierInfo = resolveHelperTier(scoreRes.total);
+    const breakdown = calculatePriceBreakdown({
+      service: serviceDoc,
+      job,
+      tier: tierInfo.tier,
+      distanceKm,
+      distanceEstimated,
+    });
+
+    return {
+      score: scoreRes.total,
+      tierInfo,
+      distance_km: breakdown.distance_km,
+      distance_estimated: breakdown.distance_estimated,
+      breakdown,
+    };
+  }
+
+  /** Helper: Bấm "Nhận đơn" trực tiếp (không cần gửi báo giá) */
+  async acceptJob(
+    helperId: string,
+    jobId: string,
+  ): Promise<{
+    accepted: boolean;
+    accepted_at: Date;
+    job_status: JobStatus;
+    active_acceptances_count: number;
+  }> {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Job không tồn tại');
 
     const helperProfile = await this.helperModel
       .findOne({ user_id: new Types.ObjectId(helperId) })
-      .populate('user_id', 'full_name status is_verified')
+      .populate('user_id', 'full_name avatar status is_verified')
       .exec();
     if (!helperProfile || helperProfile.verification_status !== VerificationStatus.APPROVED) {
       throw new ForbiddenException(
-        'Tài khoản của bạn chưa hoàn tất xác thực danh tính (e-KYC). Vui lòng xác thực KYC để nhận việc và gửi báo giá.',
+        'Tài khoản của bạn chưa hoàn tất xác thực danh tính (e-KYC). Vui lòng xác thực KYC để nhận đơn.',
       );
     }
 
     const helperUser = helperProfile.user_id as any;
     if (helperUser?.is_verified === false) {
       throw new BadRequestException(
-        'Tài khoản thợ chưa được xác minh qua email. Vui lòng xác minh email trước khi gửi báo giá.',
+        'Tài khoản thợ chưa được xác minh qua email. Vui lòng xác minh email trước khi nhận đơn.',
       );
     }
-
-    // A46: Kiểm tra thợ bận / tạm khoá / ngoại tuyến
     if (helperUser?.status === UserStatus.SUSPENDED || helperUser?.status === UserStatus.INACTIVE) {
       throw new ForbiddenException('Tài khoản của bạn đang bị tạm khoá hoặc ngừng hoạt động');
     }
     if (helperProfile.status === HelperStatus.BUSY) {
-      throw new BadRequestException(
-        'Bạn đang bận làm việc cho đơn khác, không thể gửi báo giá lúc này',
-      );
+      throw new BadRequestException('Bạn đang bận làm việc cho đơn khác, không thể nhận đơn lúc này');
     }
     if (helperProfile.status === HelperStatus.OFFLINE) {
-      throw new BadRequestException(
-        'Bạn đang ở trạng thái Ngoại tuyến, vui lòng bật Nhận việc để gửi báo giá',
-      );
+      throw new BadRequestException('Bạn đang ở trạng thái Ngoại tuyến, vui lòng bật Nhận việc để nhận đơn');
     }
 
     if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
-      throw new BadRequestException('Job không còn nhận báo giá');
+      throw new BadRequestException('Đơn hàng không còn ở trạng thái nhận thợ');
     }
-
-    // A45: Kiểm tra thời hạn hết hạn nhận báo giá của đơn (72h)
     if (job.expires_at && new Date() > new Date(job.expires_at)) {
-      throw new BadRequestException('Đơn hàng đã hết hạn nhận báo giá');
+      throw new BadRequestException('Đơn hàng đã hết hạn nhận thợ');
     }
-
-    // R7 item 2: quá giờ hẹn + chưa có thợ → không nhận báo giá mới (server
-    // guard; feed đã ẩn nhưng gọi trực tiếp qua URL cũng phải chặn).
     if (isPastStartUnassigned(job)) {
       throw new BadRequestException(
-        'Đã quá giờ hẹn, đơn này không còn nhận báo giá. Khách hàng cần cập nhật lại thời gian trước.',
+        'Đã quá giờ hẹn, đơn này không còn nhận thợ. Khách hàng cần cập nhật lại thời gian trước.',
       );
     }
-
-    // Đơn giá cam kết (Feature 7): không qua vòng báo giá — thợ nhận việc trực tiếp
-    if (job.is_fixed_price) {
-      throw new BadRequestException(
-        'Đơn giá cam kết không nhận báo giá — thợ nhận việc trực tiếp với giá đã cam kết',
-      );
+    if (job.customer_id.toString() === helperId) {
+      throw new BadRequestException('Bạn không thể tự nhận đơn của chính mình');
     }
-
-    // Đơn gửi riêng: chỉ thợ được ưu tiên mới gửi báo giá trong thời gian chờ
     if (this.isPrivateOfferActive(job) && String(job.private_offer_helper_id) !== helperId) {
       throw new BadRequestException(
         'Đơn này đang được ưu tiên cho một thợ khác. Vui lòng quay lại sau khi đơn mở công khai.',
       );
     }
 
-    if (job.customer_id.toString() === helperId) {
-      throw new BadRequestException('Bạn không thể tự gửi báo giá cho đơn của chính mình');
+    if (
+      (job.helper_id && String(job.helper_id) === helperId) ||
+      (job.team ?? []).some(m => String(m.helper_id) === helperId && m.status === 'accepted')
+    ) {
+      throw new ConflictException('Bạn đã được chọn cho đơn hàng này');
     }
 
-    if (dto.labor_cost < 50000) {
-      throw new BadRequestException('Tiền công báo giá tối thiểu là 50.000₫');
-    }
-
-    // Kiểm tra trùng lịch hẹn của thợ (A51: có tính duration)
     await this.checkHelperScheduleConflict(
       helperId,
       job.preferred_date,
       job.preferred_time_start,
       jobId,
       job.preferred_time_end,
-      dto.estimated_duration || job.estimated_duration,
+      job.estimated_duration,
     );
 
-    // Q0 & A53: Kiểm tra báo giá đã có (loại trừ withdrawn và rejected)
-    const existing = await this.quoteModel
-      .findOne({
-        job_id: new Types.ObjectId(jobId),
-        helper_id: new Types.ObjectId(helperId),
-      })
-      .exec();
-
-    // Báo giá EXPIRED cũng được gửi lại như WITHDRAWN/REJECTED: báo giá hết
-    // hạn 24h không còn hiệu lực, trong khi đơn vẫn mở nhận báo giá tới 72h —
-    // chặn gửi lại thì thợ mất hẳn quyền báo giá cho đơn đó.
-    if (
-      existing &&
-      existing.status !== QuoteStatus.WITHDRAWN &&
-      existing.status !== QuoteStatus.REJECTED &&
-      existing.status !== QuoteStatus.EXPIRED
-    ) {
-      throw new ConflictException('Bạn đã gửi báo giá cho đơn hàng này');
+    const existingAcc = (job.acceptances ?? []).find(a => String(a.helper_id) === helperId);
+    if (existingAcc && existingAcc.status === 'active') {
+      throw new ConflictException('Bạn đã nhận đơn hàng này rồi');
     }
 
-    const materialsTotal = dto.materials_cost ?? 0;
-    const totalPrice = dto.labor_cost + materialsTotal;
-    const service = await this.serviceModel
-      .findById(job.service_id)
-      .select('platform_fee_percent')
-      .lean()
-      .exec();
-    const platformFeeRate =
-      typeof service?.platform_fee_percent === 'number'
-        ? service.platform_fee_percent / 100
-        : PLATFORM_FEE_BY_SERVICE.default;
-    const platformFee = Math.round(totalPrice * platformFeeRate);
-    const helperReceives = totalPrice - platformFee;
+    const acceptedAt = new Date();
+    const helperOid = new Types.ObjectId(helperId);
 
-    const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + JOB_QUOTE_EXPIRY_HOURS);
-    // B3: báo giá không được sống lâu hơn cửa sổ nhận báo giá của chính đơn
-    // đó. Đơn SOS chỉ mở 2 giờ (createSosJob), đơn thường 72 giờ — nếu giữ
-    // nguyên +24h thì API hứa 24h nhưng sweep hết hạn của đơn có thể giết
-    // báo giá chỉ vài phút sau khi gửi (đơn hết hạn → báo giá EXPIRED) mà
-    // khách/thợ không hay biết. Capped ở job.expires_at để hạn lưu trong DB
-    // luôn đúng với thực tế.
-    if (job.expires_at && new Date(job.expires_at).getTime() < expiresAt.getTime()) {
-      expiresAt.setTime(new Date(job.expires_at).getTime());
-    }
-
-    // Kiểm tra lại trạng thái đơn trước khi ghi nhận báo giá chống race condition với việc huỷ đơn
-    const freshJobQuery = this.jobModel.findById(jobId) as any;
-    const freshJob =
-      typeof freshJobQuery?.select === 'function'
-        ? await freshJobQuery.select('status').lean().exec()
-        : typeof freshJobQuery?.exec === 'function'
-          ? await freshJobQuery.exec()
-          : await freshJobQuery;
-    if (
-      !freshJob ||
-      (freshJob.status !== JobStatus.OPEN && freshJob.status !== JobStatus.RECEIVING_QUOTES)
-    ) {
-      throw new BadRequestException('Job không còn nhận báo giá');
-    }
-
-    let quote: QuoteDocument;
-    if (existing) {
-      existing.status = QuoteStatus.PENDING;
-      existing.labor_cost = dto.labor_cost;
-      existing.materials_cost = materialsTotal;
-      existing.total_price = totalPrice;
-      existing.platform_fee = platformFee;
-      existing.helper_receives = helperReceives;
-      existing.estimated_duration = dto.estimated_duration;
-      existing.warranty_days = dto.warranty_days ?? 0;
-      existing.notes = dto.notes;
-      existing.materials_breakdown = dto.materials_breakdown ?? [];
-      existing.available_date = dto.available_date ? new Date(dto.available_date) : undefined;
-      existing.available_time_start = dto.available_time_start;
-      existing.available_time_end = dto.available_time_end;
-      existing.expires_at = expiresAt;
-      existing.rejection_reason = undefined;
-      quote = await existing.save();
-    } else {
-      try {
-        quote = await this.quoteModel.create({
-          job_id: new Types.ObjectId(jobId),
-          helper_id: new Types.ObjectId(helperId),
-          labor_cost: dto.labor_cost,
-          materials_cost: materialsTotal,
-          total_price: totalPrice,
-          platform_fee: platformFee,
-          helper_receives: helperReceives,
-          estimated_duration: dto.estimated_duration,
-          warranty_days: dto.warranty_days ?? 0,
-          notes: dto.notes,
-          materials_breakdown: dto.materials_breakdown ?? [],
-          available_date: dto.available_date ? new Date(dto.available_date) : undefined,
-          available_time_start: dto.available_time_start,
-          available_time_end: dto.available_time_end,
-          expires_at: expiresAt,
-        });
-      } catch (err: any) {
-        if (err?.code === 11000) {
-          throw new ConflictException('Bạn đã gửi báo giá cho công việc này');
-        }
-        throw err;
-      }
-    }
-
-    // P8(b): Atomic guard chống race condition giữa submitQuote và cancelJob:
-    // Nếu đơn hàng đã bị chuyển sang CANCELLED trong lúc đang tạo quote,
-    // lập tức chuyển trạng thái quote vừa tạo sang REJECTED để không tồn tại quote pending trên đơn đã huỷ.
-    const latestJobQuery = this.jobModel.findById(jobId) as any;
-    const latestJobStatus =
-      typeof latestJobQuery?.select === 'function'
-        ? await latestJobQuery.select('status').lean().exec()
-        : typeof latestJobQuery?.exec === 'function'
-          ? await latestJobQuery.exec()
-          : await latestJobQuery;
-    if (latestJobStatus?.status === JobStatus.CANCELLED) {
-      if (typeof this.quoteModel?.updateOne === 'function') {
-        await this.quoteModel.updateOne(
-          { _id: quote._id, status: QuoteStatus.PENDING },
-          { $set: { status: QuoteStatus.REJECTED } },
-        );
-      }
-    }
-
-    // R2-B3: báo giá đã ghi xong ở trên (commit point) — mọi tác vụ sau đây
-    // chỉ là đồng bộ/fan-out. Lỗi ở chúng KHÔNG được biến một báo giá đã lưu
-    // thành lỗi 500: app hiện toast lỗi + form ở lại, thợ gửi lại thì gặp
-    // Conflict trong khi báo giá đã PENDING trong DB (đã chứng minh bằng
-    // test document thật: notify/gateway ném sau save vẫn để lại PENDING).
-    // Chỉ ghi log và trả thành công như báo giá đã lưu.
-    try {
-      await this.syncJobQuotesState(jobId);
-    } catch (err) {
-      this.logger.error(
-        `R2-B3: syncJobQuotesState failed after quote ${String(quote._id)} saved (job ${jobId}): ${(err as Error).message}`,
-      );
-    }
-
-    try {
-      await this.helperModel
-        .updateOne({ user_id: new Types.ObjectId(helperId) }, { $inc: { total_quotes_sent: 1 } })
+    let updatedJob: JobDocument | null = null;
+    if (existingAcc) {
+      updatedJob = await this.jobModel
+        .findOneAndUpdate(
+          {
+            _id: job._id,
+            status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+            'acceptances.helper_id': helperOid,
+          },
+          {
+            $set: {
+              'acceptances.$.status': 'active',
+              'acceptances.$.accepted_at': acceptedAt,
+            },
+          },
+          { new: true },
+        )
         .exec();
-
-      const quotePayload = {
-        job_id: jobId,
-        quote_id: String(quote._id),
-        helper_id: helperId,
-        total_price: totalPrice,
-      };
-      this.gateway.emitToUser(String(job.customer_id), SOCKET_EVENTS.QUOTE_RECEIVED, quotePayload);
-
-      await this.notificationsService.notifyNewQuote(
-        String(job.customer_id),
-        (helperProfile.user_id as unknown as { full_name?: string })?.full_name ?? 'Thợ',
-        job.title,
-        jobId,
-      );
-    } catch (err) {
-      this.logger.warn(
-        `R2-B3: post-save fan-out failed for quote ${String(quote._id)} (job ${jobId}): ${(err as Error).message} — quote already persisted, returning success`,
-      );
+    } else {
+      updatedJob = await this.jobModel
+        .findOneAndUpdate(
+          {
+            _id: job._id,
+            status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+            'acceptances.helper_id': { $ne: helperOid },
+          },
+          {
+            $push: {
+              acceptances: {
+                helper_id: helperOid,
+                accepted_at: acceptedAt,
+                status: 'active',
+              },
+            },
+          },
+          { new: true },
+        )
+        .exec();
     }
 
-    // A77: Báo cho Admin khi có báo giá mới
-    void this.notificationsService
-      .notifyAdmins({
-        type: NOTIFICATION_TYPES.NEW_QUOTE_RECEIVED,
-        title: 'Có báo giá mới',
-        body: `Thợ đã gửi báo giá ${totalPrice.toLocaleString('vi-VN')}₫ cho công việc "${job.title}".`,
-        payload: { job_id: jobId, quote_id: String(quote._id) },
-      })
-      .catch(() => undefined);
-
-    // B67: Có thợ mới báo giá → gợi ý thợ cũ đã lỗi thời
-    await this.invalidateMatchingCache(jobId);
-
-    return quote;
-  }
-
-  // ─── Get quotes for a job ─────────────────────────────────────────────────
-
-  async getJobQuotes(jobId: string, requesterId: string, requesterRole: string) {
-    const job = await this.jobModel.findById(jobId).exec();
-    if (!job) throw new NotFoundException('Job không tồn tại');
-
-    // R7-B6 (live 2026-11-14 ~09:28): the viewer OWNS this job → force the
-    // customer view whatever active_role the JWT carries. A dual-role
-    // session that landed in helper mode (stale persisted active_role, or a
-    // device whose stored role flipped) used to fall into the helper branch,
-    // which adds helper_id = requesterId — a customer id matches no quote,
-    // so the endpoint silently returned [] (HTTP 200) and the customer list
-    // showed (0) + "Đang quét..." forever. Ownership is the entitlement
-    // here: the owner may always see every quote on their own job.
-    const isOwner = job.customer_id.toString() === requesterId;
-    const effectiveRole = isOwner ? 'customer' : requesterRole;
-
-    if (effectiveRole === 'customer') {
-      if (job.customer_id.toString() !== requesterId) throw new ForbiddenException();
+    if (!updatedJob) {
+      throw new ConflictException('Không thể nhận đơn lúc này (đơn vừa đổi trạng thái hoặc đã nhận)');
     }
 
-    const query: Record<string, unknown> = {
-      job_id: new Types.ObjectId(jobId),
-      status:
-        effectiveRole === 'customer'
-          ? { $in: [QuoteStatus.PENDING, QuoteStatus.REJECTED, QuoteStatus.ACCEPTED] }
-          : // B4: thợ phải thấy cả báo giá ĐÃ ĐƯỢC CHỌN của chính mình — đó là
-            // bằng chứng khách đã giao đơn khi payload job trong cache cũ còn
-            // helper_id null (thẻ tiến độ lúc hiện lúc ẩn, đơn B 2026-11-12).
-            // Vẫn giới hạn helper_id = người gọi nên không lộ báo giá thợ khác.
-            // R12-28: thợ cũng thấy cả báo giá BỊ TỪ CHỐI của chính mình (kèm
-            // rejection_reason) — trước đây REJECTED bị lọc khỏi phía thợ nên
-            // báo giá pending bị auto-cancel từ chối thì "biến mất lặng lẽ",
-            // không có nhãn Đã từ chối. UI đã render nhãn rejected + lý do.
-            { $in: [QuoteStatus.PENDING, QuoteStatus.ACCEPTED, QuoteStatus.REJECTED] },
-    };
-    if (effectiveRole === 'helper') {
-      query['helper_id'] = new Types.ObjectId(requesterId);
-    }
-
-    const quotes = await this.quoteModel
-      .find(query)
-      .populate('helper_id', 'full_name avatar')
-      .exec();
-    if (effectiveRole === 'helper') return quotes;
-
-    const helperIds = quotes.map(
-      q => (q.helper_id as unknown as { _id: Types.ObjectId })?._id ?? q.helper_id,
-    );
-    const helperProfiles = await this.helperModel
-      .find({ user_id: { $in: helperIds } })
-      .select(
-        'user_id verification_status location rating total_reviews completed_jobs years_experience completion_rate cancellation_rate risk_score',
-      )
-      .lean()
-      .exec();
-    const profileMap = new Map(helperProfiles.map(h => [String(h.user_id), h]));
-
-    const validQuotes = quotes.filter(q =>
-      profileMap.has(
-        String((q.helper_id as unknown as { _id: Types.ObjectId })?._id ?? q.helper_id),
-      ),
-    );
-
-    const jobCoords = job.address?.location?.coordinates; // [lng, lat]
-    const maxPrice = Math.max(...validQuotes.map(q => q.total_price || 0), 1);
-
-    const scored = validQuotes.map(q => {
-      const hId = String((q.helper_id as unknown as { _id: Types.ObjectId })?._id ?? q.helper_id);
-      const profile = profileMap.get(hId);
-      let score = 0;
-      let dist: number | null = null;
-
-      if (profile) {
-        if (jobCoords && profile.location?.coordinates) {
-          dist = this.haversineKm(
-            jobCoords[1],
-            jobCoords[0],
-            profile.location.coordinates[1],
-            profile.location.coordinates[0],
-          );
-          score += Math.max(0, 100 - (dist / QUOTE_SERVICE_RADIUS_KM) * 100) * 0.4;
-        }
-
-        const ratingScore = ((profile.rating || 0) / 5) * 100;
-        score += ratingScore * 0.25;
-        score += (profile.completion_rate ?? 100) * 0.15;
-
-        const expScore = Math.min(
-          100,
-          ((profile.completed_jobs || 0) / 50) * 60 + ((profile.years_experience || 0) / 10) * 40,
-        );
-        score += expScore * 0.1;
-
-        // Trừ điểm ưu tiên nếu thợ có risk_score cao
-        score -= (profile.risk_score ?? 0) * 0.15;
-      }
-
-      const priceScore = (1 - (q.total_price || 0) / maxPrice) * 100;
-      score += priceScore * 0.1;
-
-      const tier = dist === null ? 2 : dist <= QUOTE_SERVICE_RADIUS_KM ? 0 : 1;
-      return { quote: q, score, dist, tier };
-    });
-
-    scored.sort((a, b) => {
-      if (a.tier !== b.tier) return a.tier - b.tier;
-      if (a.tier === 1) return (a.dist as number) - (b.dist as number);
-      return b.score - a.score || (a.dist ?? 0) - (b.dist ?? 0);
-    });
-
-    const helperDestinations = scored
-      .map(s => {
-        const hId = String(
-          (s.quote.helper_id as unknown as { _id: Types.ObjectId })?._id ?? s.quote.helper_id,
-        );
-        const profile = profileMap.get(hId);
-        if (jobCoords && profile?.location?.coordinates) {
-          return {
-            id: hId,
-            lat: profile.location.coordinates[1],
-            lng: profile.location.coordinates[0],
-          };
-        }
-        return null;
-      })
-      .filter((d): d is { id: string; lat: number; lng: number } => d !== null);
-
-    const routeMap =
-      jobCoords && helperDestinations.length
-        ? await this.routingService.getRoutesBatch(jobCoords[1], jobCoords[0], helperDestinations)
-        : new Map();
-
-    return scored.map(s => {
-      const hId = String(
-        (s.quote.helper_id as unknown as { _id: Types.ObjectId })?._id ?? s.quote.helper_id,
-      );
-      const profile = profileMap.get(hId);
-      const obj = s.quote.toObject();
-      const isUnverified = profile?.verification_status !== VerificationStatus.APPROVED;
-      if (isUnverified) {
-        (obj as any).helper_unverified = true;
-        (obj as any).helper_unverified_reason = 'Thợ này đã bị thu hồi xác minh';
-        if (!s.quote.unverified_hidden_notified) {
-          s.quote.unverified_hidden_notified = true;
-          const quoteIdStr = String(s.quote._id);
-          const updatePromise = this.quoteModel?.updateOne
-            ? this.quoteModel.updateOne(
-                { _id: s.quote._id, unverified_hidden_notified: { $ne: true } },
-                { $set: { unverified_hidden_notified: true } },
-              )
-            : null;
-          const execPromise =
-            updatePromise && typeof (updatePromise as any).exec === 'function'
-              ? (updatePromise as any).exec()
-              : updatePromise;
-          Promise.resolve(execPromise)
-            .then(res => {
-              if (
-                !res ||
-                (res as any).modifiedCount === undefined ||
-                (res as any).modifiedCount > 0
-              ) {
-                this.notificationsService
-                  ?.create({
-                    userId: hId,
-                    type: NOTIFICATION_TYPES.QUOTE_HIDDEN,
-                    title: 'Báo giá đã bị ẩn',
-                    body: `Báo giá của bạn cho đơn "${job.title}" đã bị ẩn do tài khoản chưa xác minh danh tính.`,
-                    payload: { job_id: jobId, quote_id: quoteIdStr },
-                  })
-                  .catch(() => undefined);
-              }
-            })
-            .catch(() => undefined);
-        }
-      }
-      const route = routeMap.get(hId);
-      if (route) {
-        (obj as any).distance_km = route.distance_km;
-        (obj as any).estimated_minutes = route.estimated_minutes;
-      }
-      (obj as any).helper_rating = profile?.rating ?? 0;
-      (obj as any).helper_completed_jobs = profile?.completed_jobs ?? 0;
-      return obj;
-    });
-  }
-
-  // A89: Khách từ chối từng báo giá riêng biệt
-  async rejectQuote(
-    customerId: string,
-    jobId: string,
-    quoteId: string,
-    reason?: string,
-  ): Promise<QuoteDocument> {
-    const job = await this.jobModel.findById(jobId).exec();
-    if (!job) throw new NotFoundException('Job không tồn tại');
-    if (job.customer_id.toString() !== customerId) throw new ForbiddenException();
-
-    const quote = await this.quoteModel.findById(quoteId).exec();
-    if (!quote || quote.job_id.toString() !== jobId) {
-      throw new NotFoundException('Quote không tồn tại');
-    }
-    if (quote.status === QuoteStatus.ACCEPTED) {
-      throw new BadRequestException('Không thể từ chối báo giá đã được chọn');
-    }
-    if (quote.status === QuoteStatus.REJECTED) {
-      throw new BadRequestException('Báo giá này đã được từ chối trước đó');
-    }
-
-    quote.status = QuoteStatus.REJECTED;
-    if (reason) {
-      (quote as any).rejection_reason = reason;
-    }
-    await quote.save();
-
-    // Đồng bộ lại số lượng/trạng thái đơn (như withdrawQuote/rejectJob):
-    // từ chối báo giá chờ cuối cùng phải đưa đơn về OPEN + count về 0, nếu
-    // không khách vẫn thấy "có báo giá" dù không còn báo giá chờ nào (B3:
-    // cùng lỗi stale-label như sweep hết hạn ở trên).
     await this.syncJobQuotesState(jobId);
+    const refreshed = await this.jobModel.findById(jobId).exec();
+    const activeCount = (refreshed?.acceptances ?? []).filter(a => a.status === 'active').length;
 
-    const helperId = String(quote.helper_id);
-    this.gateway.emitToUser(helperId, SOCKET_EVENTS.QUOTE_REJECTED, {
+    const eventPayload = {
       job_id: jobId,
-      quote_id: quoteId,
-      reason: reason || 'Khách hàng đã từ chối báo giá',
-    });
+      helper_id: helperId,
+      accepted_at: acceptedAt.toISOString(),
+      active_acceptances_count: activeCount,
+    };
+    this.gateway.emitToJob(jobId, SOCKET_EVENTS.JOB_HELPER_ACCEPTED, eventPayload);
+    this.gateway.emitToUser(String(job.customer_id), SOCKET_EVENTS.JOB_HELPER_ACCEPTED, eventPayload);
+    if (refreshed) this.emitJobStatusChange(refreshed);
+
+    const helperName = helperUser?.full_name || 'Thợ';
     await this.notificationsService
       .create({
-        userId: helperId,
-        type: NOTIFICATION_TYPES.QUOTE_REJECTED,
-        title: 'Báo giá đã bị từ chối',
-        body: reason
-          ? `Báo giá của bạn cho đơn "${job.title}" đã bị từ chối: ${reason}`
-          : `Báo giá của bạn cho đơn "${job.title}" đã bị từ chối.`,
-        payload: { job_id: jobId, quote_id: quoteId },
+        userId: String(job.customer_id),
+        type: NOTIFICATION_TYPES.JOB_STATUS_CHANGED,
+        title: 'Có thợ mới nhận đơn của bạn',
+        body: `${helperName} vừa bấm nhận đơn "${job.title}". Kiểm tra Top 3 đề xuất để chọn thợ phù hợp.`,
+        payload: { job_id: jobId, helper_id: helperId },
       })
       .catch(() => undefined);
 
-    return quote;
+    await this.invalidateMatchingCache(jobId);
+
+    return {
+      accepted: true,
+      accepted_at: acceptedAt,
+      job_status: refreshed?.status ?? updatedJob.status,
+      active_acceptances_count: activeCount,
+    };
   }
 
-  // ─── Customer: Select quote → create Contract ─────────────────────────────
+  /** Helper: Rút lượt nhận đơn khi khách chưa chọn */
+  async withdrawAcceptance(
+    helperId: string,
+    jobId: string,
+  ): Promise<{ success: boolean; message: string }> {
+    const job = await this.jobModel.findById(jobId).exec();
+    if (!job) throw new NotFoundException('Đơn hàng không tồn tại');
+    if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
+      throw new BadRequestException('Đơn không còn ở trạng thái mở để rút nhận đơn');
+    }
+    if (
+      (job.helper_id && String(job.helper_id) === helperId) ||
+      (job.team ?? []).some(m => String(m.helper_id) === helperId && m.status === 'accepted')
+    ) {
+      throw new BadRequestException('Bạn đã được khách chọn cho đơn này, không thể rút nhận đơn');
+    }
+
+    const helperOid = new Types.ObjectId(helperId);
+    const updated = await this.jobModel
+      .findOneAndUpdate(
+        {
+          _id: job._id,
+          acceptances: { $elemMatch: { helper_id: helperOid, status: 'active' } },
+        },
+        {
+          $set: { 'acceptances.$.status': 'withdrawn' },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new NotFoundException('Không tìm thấy lượt nhận đơn đang chờ của bạn');
+    }
+
+    await this.syncJobQuotesState(jobId);
+    const activeCount = (updated.acceptances ?? []).filter(a => a.status === 'active').length;
+    const payload = {
+      job_id: jobId,
+      helper_id: helperId,
+      active_acceptances_count: activeCount,
+    };
+    this.gateway.emitToJob(jobId, SOCKET_EVENTS.JOB_HELPER_WITHDRAWN, payload);
+    this.gateway.emitToUser(String(job.customer_id), SOCKET_EVENTS.JOB_HELPER_WITHDRAWN, payload);
+    const synced = await this.jobModel.findById(jobId).exec();
+    if (synced) this.emitJobStatusChange(synced);
+
+    return { success: true, message: 'Đã rút lại lượt nhận đơn thành công' };
+  }
+
+  /** Lấy danh sách Top 3 thợ (Premium / Plus / Thường) từ danh sách đã bấm "Nhận đơn" */
+  private async computeTop3Candidates(job: JobDocument) {
+    const selectedSet = new Set<string>();
+    if (job.helper_id) selectedSet.add(String((job.helper_id as any)?._id ?? job.helper_id));
+    for (const m of job.team ?? []) {
+      if (m.status === 'accepted') {
+        selectedSet.add(String((m.helper_id as any)?._id ?? m.helper_id));
+      }
+    }
+
+    const activeAcceptances = (job.acceptances ?? []).filter(
+      a => a.status === 'active' && !selectedSet.has(String(a.helper_id)),
+    );
+    if (activeAcceptances.length === 0) {
+      return { top3: [], activeCount: 0 };
+    }
+
+    const helperOids = activeAcceptances.map(a => new Types.ObjectId(String(a.helper_id)));
+    const accAtMap = new Map(activeAcceptances.map(a => [String(a.helper_id), a.accepted_at]));
+
+    const [profiles, serviceDoc] = await Promise.all([
+      this.helperModel
+        .find({ user_id: { $in: helperOids } })
+        .populate('user_id', 'full_name avatar status is_verified')
+        .lean()
+        .exec(),
+      job.service_id
+        ? typeof job.service_id === 'object' && 'base_price' in (job.service_id as any)
+          ? Promise.resolve(job.service_id as any)
+          : this.serviceModel.findById(job.service_id).lean().exec()
+        : Promise.resolve(null),
+    ]);
+
+    const eligibleProfiles = (profiles ?? []).filter((p: any) => {
+      const u = p.user_id as any;
+      if (!u) return false;
+      if (p.verification_status !== VerificationStatus.APPROVED) return false;
+      if (u.is_verified === false) return false;
+      if (u.status === UserStatus.SUSPENDED || u.status === UserStatus.INACTIVE) return false;
+      if (p.status === HelperStatus.BUSY || p.status === HelperStatus.OFFLINE) return false;
+      return true;
+    });
+
+    const jobCoords = job.address?.location?.coordinates;
+    const destinations = eligibleProfiles
+      .filter(
+        (p: any) =>
+          Array.isArray(jobCoords) &&
+          jobCoords.length >= 2 &&
+          Array.isArray(p.location?.coordinates) &&
+          p.location.coordinates.length >= 2,
+      )
+      .map((p: any) => {
+        const hId = String(p.user_id?._id ?? p.user_id);
+        return {
+          id: hId,
+          lat: p.location.coordinates[1],
+          lng: p.location.coordinates[0],
+        };
+      });
+
+    let routeMap = new Map<string, any>();
+    if (Array.isArray(jobCoords) && jobCoords.length >= 2 && destinations.length > 0) {
+      try {
+        routeMap = await this.routingService.getRoutesBatch(
+          jobCoords[1],
+          jobCoords[0],
+          destinations,
+        );
+      } catch {
+        routeMap = new Map();
+      }
+    }
+
+    const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+    const now = new Date();
+    const serviceIdStr = serviceDoc?._id
+      ? String(serviceDoc._id)
+      : job.service_id
+        ? String(job.service_id)
+        : null;
+
+    const scoredCandidates = eligibleProfiles.map((p: any) => {
+      const userObj = p.user_id as any;
+      const hId = String(userObj?._id ?? p.user_id);
+      const route = routeMap.get(hId);
+      const hasHelperCoords =
+        Array.isArray(jobCoords) &&
+        jobCoords.length >= 2 &&
+        Array.isArray(p.location?.coordinates) &&
+        p.location.coordinates.length >= 2;
+
+      let distanceKm: number | null = null;
+      let distanceEstimated = false;
+      if (route && typeof route.distance_km === 'number' && Number.isFinite(route.distance_km)) {
+        distanceKm = route.distance_km;
+        distanceEstimated = Boolean(route.estimated || route.routing_error);
+      } else if (hasHelperCoords) {
+        distanceKm = this.haversineKm(
+          p.location.coordinates[1],
+          p.location.coordinates[0],
+          jobCoords[1],
+          jobCoords[0],
+        );
+        distanceEstimated = true;
+      } else {
+        distanceEstimated = true;
+      }
+
+      const hasService =
+        !serviceIdStr || (p.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
+      const cancellationsInWindow = countCancellationsInWindow(
+        p.cancellation_timestamps ?? [],
+        now,
+        scoreCfg.windowDays,
+      );
+      const scoreResult = computeHelperScore(
+        {
+          distanceKm: distanceKm !== null ? distanceKm : -1,
+          hasService,
+          rating: p.rating ?? null,
+          isVerified: p.verification_status === VerificationStatus.APPROVED,
+          cancellationsInWindow,
+        },
+        scoreCfg,
+      );
+      const tierInfo = resolveHelperTier(scoreResult.total);
+      const pricing = calculatePriceBreakdown({
+        service: serviceDoc,
+        job,
+        tier: tierInfo.tier,
+        distanceKm,
+        distanceEstimated,
+      });
+
+      return {
+        helper_id: hId,
+        full_name: userObj?.full_name || 'Thợ',
+        avatar: userObj?.avatar || null,
+        rating: Number(p.rating ?? 0),
+        total_reviews: Number(p.total_reviews ?? 0),
+        completed_jobs: Number(p.completed_jobs ?? 0),
+        years_experience: Number(p.years_experience ?? 0),
+        score: scoreResult.total,
+        tier: tierInfo.tier,
+        tier_label: tierInfo.label,
+        tier_multiplier: tierInfo.multiplier,
+        distance_km: pricing.distance_km,
+        distance_estimated: pricing.distance_estimated,
+        estimated_minutes: route?.estimated_minutes ?? null,
+        accepted_at: accAtMap.get(hId) ?? null,
+        price_breakdown: pricing,
+        total_price: pricing.total_price,
+      };
+    });
+
+    return {
+      top3: pickTop3ByTier(scoredCandidates),
+      activeCount: eligibleProfiles.length,
+    };
+  }
+
+  async getTopHelpersForJob(jobId: string, requesterId: string, requesterRole: string) {
+    const job = await this.getJobById(jobId);
+    const ownerId = String((job.customer_id as any)?._id ?? job.customer_id);
+    const isOwner = ownerId === requesterId;
+    const isAdmin = requesterRole === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      if (requesterRole !== 'helper') throw new ForbiddenException();
+      const myAcc = (job.acceptances ?? []).find(a => String(a.helper_id) === requesterId);
+      return {
+        helpers: [],
+        total_active_acceptances: (job.acceptances ?? []).filter(a => a.status === 'active').length,
+        has_accepted: Boolean(myAcc && myAcc.status === 'active'),
+        my_acceptance: myAcc ?? null,
+      };
+    }
+
+    const { top3, activeCount } = await this.computeTop3Candidates(job);
+    const helpersNeeded = Math.max(1, job.helpers_needed ?? 1);
+    const selectedCount =
+      (job.helper_id ? 1 : 0) + (job.team ?? []).filter(m => m.status === 'accepted').length;
+
+    return {
+      helpers: top3,
+      total_active_acceptances: activeCount,
+      helpers_needed: helpersNeeded,
+      selected_helpers_count: selectedCount,
+    };
+  }
 
   private resolveContractScheduledAt(job: JobDocument, rawDtoScheduledAt?: string): Date {
     const jobDateStr = toVnDateString(job.preferred_date);
@@ -3311,90 +3449,321 @@ export class JobsService implements OnModuleInit {
       : (dtoScheduledAt ?? jobScheduledAt ?? new Date());
   }
 
-  private async rejectOtherPendingQuotesAndNotify(
-    job: JobDocument,
-    excludedQuoteId: Types.ObjectId,
-  ) {
-    const jobId = String(job._id);
-    const otherQuotes = await this.quoteModel
-      .find({
-        job_id: new Types.ObjectId(jobId),
-        _id: { $ne: excludedQuoteId },
-        status: QuoteStatus.PENDING,
-      })
-      .select('helper_id')
-      .lean()
-      .exec();
+  /** Customer: Chọn thợ từ Top 3 → tính giá công thức & tạo hợp đồng */
+  async selectHelperFromTop3(
+    customerId: string,
+    jobId: string,
+    dto: SelectHelperDto,
+  ): Promise<{ job: JobDocument; contract: ContractDocument | null }> {
+    const job = await this.getJobById(jobId);
+    const jobOwnerId = String((job.customer_id as any)?._id ?? job.customer_id);
+    if (jobOwnerId !== customerId) throw new ForbiddenException();
 
-    await this.quoteModel
-      .updateMany(
-        {
-          job_id: new Types.ObjectId(jobId),
-          _id: { $ne: excludedQuoteId },
-          status: QuoteStatus.PENDING,
-        },
-        { status: QuoteStatus.REJECTED },
-      )
-      .exec();
+    const customerUser = await this.userModel.findById(customerId).select('is_verified').lean();
+    if (customerUser && customerUser.is_verified === false) {
+      throw new BadRequestException(
+        'Tài khoản chưa được xác minh qua email. Vui lòng xác minh email trước khi chọn thợ.',
+      );
+    }
+    if (job.status !== JobStatus.RECEIVING_QUOTES && job.status !== JobStatus.OPEN) {
+      throw new BadRequestException('Đơn hàng không còn ở trạng thái chờ chọn thợ');
+    }
+    if (job.expires_at && new Date() > new Date(job.expires_at)) {
+      throw new BadRequestException('Đơn hàng đã hết hạn nhận thợ');
+    }
 
-    for (const oq of otherQuotes) {
-      if (oq.helper_id) {
-        const oqHelperId = String(oq.helper_id);
-        this.gateway.emitToUser(oqHelperId, SOCKET_EVENTS.QUOTE_REJECTED, {
-          job_id: jobId,
-          quote_id: String(oq._id),
-          reason: 'Khách hàng đã chọn báo giá khác',
-        });
-        await this.notificationsService.notifyQuoteRejected(
-          oqHelperId,
-          job.title,
-          jobId,
-          String(oq._id),
+    if (
+      job.preferred_date &&
+      job.preferred_time_start &&
+      /^\d{1,2}:\d{2}$/.test(job.preferred_time_start.trim())
+    ) {
+      const dateStr = toVnDateString(job.preferred_date);
+      const [h, m] = job.preferred_time_start.trim().split(':').map(Number);
+      const startUtc = new Date(
+        `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+07:00`,
+      );
+      const nowUtcWithBuffer = new Date(Date.now() - 2 * 60 * 1000);
+      if (startUtc < nowUtcWithBuffer) {
+        throw new BadRequestException(
+          'Thời gian bắt đầu công việc đã qua. Vui lòng cập nhật lại thời gian trước khi chọn thợ.',
         );
       }
     }
-    return otherQuotes;
-  }
 
-  private async restorePendingQuotes(jobId: string, quoteIds: Types.ObjectId[]): Promise<void> {
-    if (quoteIds.length === 0) return;
-    await this.quoteModel
-      .updateMany(
-        { job_id: new Types.ObjectId(jobId), _id: { $in: quoteIds } },
-        { $set: { status: QuoteStatus.PENDING } },
+    if (job.preferred_time_start && /^\d{1,2}:\d{2}$/.test(job.preferred_time_start.trim())) {
+      const [sh, sm] = job.preferred_time_start.trim().split(':').map(Number);
+      const startMin = sh * 60 + sm;
+      if (startMin < 7 * 60 || startMin > 22 * 60) {
+        throw new BadRequestException(
+          'Giờ làm việc phải trong khung 07:00–22:00. Vui lòng cập nhật lại thời gian trước khi chọn thợ.',
+        );
+      }
+    }
+
+    const helperId = dto.helper_id;
+    const helperOid = new Types.ObjectId(helperId);
+
+    const activeAcceptance = (job.acceptances ?? []).find(
+      a => String(a.helper_id) === helperId && a.status === 'active',
+    );
+    if (!activeAcceptance) {
+      throw new NotFoundException('Thợ này chưa nhận đơn hoặc đã rút lượt nhận đơn');
+    }
+
+    const helperProfile = await this.helperModel
+      .findOne({ user_id: helperOid })
+      .populate('user_id', 'full_name status is_verified')
+      .exec();
+    if (!helperProfile) throw new NotFoundException('Không tìm thấy thông tin thợ');
+    const helperUser = helperProfile.user_id as any;
+    if (helperUser?.status === UserStatus.SUSPENDED || helperUser?.status === UserStatus.INACTIVE) {
+      throw new BadRequestException('Tài khoản thợ đang bị tạm khoá hoặc ngừng hoạt động');
+    }
+    if (helperProfile.status === HelperStatus.BUSY) {
+      throw new BadRequestException('Thợ đang bận thực hiện đơn công việc khác');
+    }
+    if (helperProfile.status === HelperStatus.OFFLINE) {
+      throw new BadRequestException('Thợ hiện đang ngoại tuyến');
+    }
+    if (helperProfile.verification_status !== VerificationStatus.APPROVED) {
+      throw new BadRequestException('Thợ này chưa được xác minh e-KYC, không thể chọn');
+    }
+
+    await this.checkHelperScheduleConflict(
+      helperId,
+      job.preferred_date,
+      job.preferred_time_start,
+      jobId,
+      job.preferred_time_end,
+      job.estimated_duration,
+    );
+
+    if (
+      (job.helper_id && String((job.helper_id as any)?._id ?? job.helper_id) === helperId) ||
+      (job.team ?? []).some(m => String(m.helper_id) === helperId && m.status === 'accepted')
+    ) {
+      throw new ConflictException('Thợ này đã được chọn cho đơn hàng này');
+    }
+
+    const { top3 } = await this.computeTop3Candidates(job);
+    const chosenCandidate = top3.find(c => c.helper_id === helperId);
+    if (!chosenCandidate) {
+      throw new ConflictException(
+        'Danh sách Top 3 thợ vừa được cập nhật, vui lòng tải lại danh sách để chọn thợ phù hợp',
+      );
+    }
+
+    const calc = chosenCandidate.price_breakdown;
+
+    const acceptanceClaimed = await this.jobModel
+      .findOneAndUpdate(
+        {
+          _id: job._id,
+          status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+          acceptances: { $elemMatch: { helper_id: helperOid, status: 'active' } },
+        },
+        {
+          $set: { 'acceptances.$.status': 'selected' },
+        },
+        { new: true },
       )
-      .exec()
-      .catch(() => undefined);
+      .exec();
+    if (!acceptanceClaimed) {
+      throw new ConflictException('Lượt nhận đơn này không còn khả dụng hoặc đã được chọn');
+    }
+
+    const helpersNeeded = Math.max(1, job.helpers_needed ?? 1);
+    if (helpersNeeded > 1) {
+      return this.selectGroupHelper(job, helperOid, calc, customerId, dto, helpersNeeded);
+    }
+
+    const claimed = await this.jobModel
+      .findOneAndUpdate(
+        { _id: job._id, status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] }, helper_id: null },
+        {
+          $set: {
+            helper_id: helperOid,
+            status: JobStatus.CONFIRMED,
+            labor_cost: calc.labor_cost,
+            km_surcharge: calc.km_surcharge,
+            distance_km: calc.distance_km ?? undefined,
+            distance_estimated: calc.distance_estimated,
+            total_price: calc.total_price,
+            platform_fee: calc.platform_fee,
+            helper_receives: calc.helper_receives,
+            pricing_tier: calc.tier,
+            tier_multiplier: calc.tier_multiplier,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!claimed) {
+      await this.jobModel
+        .updateOne(
+          { _id: job._id, 'acceptances.helper_id': helperOid },
+          { $set: { 'acceptances.$.status': 'active' } },
+        )
+        .exec()
+        .catch(() => undefined);
+      throw new ConflictException('Đơn hàng đã có thợ khác được chọn');
+    }
+
+    const resolvedScheduledAt = this.resolveContractScheduledAt(job, dto.scheduled_at);
+    let contract: ContractDocument;
+    try {
+      contract = await this.contractModel.create({
+        job_id: new Types.ObjectId(jobId),
+        customer_id: new Types.ObjectId(customerId),
+        helper_id: helperOid,
+        labor_cost: calc.labor_cost,
+        materials_cost: 0,
+        total_price: calc.total_price,
+        platform_fee: calc.platform_fee,
+        helper_receives: calc.helper_receives,
+        warranty_days: 30,
+        scheduled_at: resolvedScheduledAt,
+        signed_by_customer_at: new Date(),
+      });
+    } catch (contractErr) {
+      await this.jobModel
+        .updateOne(
+          { _id: job._id },
+          {
+            $set: {
+              helper_id: null,
+              status: job.status,
+              total_price: null,
+              labor_cost: null,
+              km_surcharge: null,
+              platform_fee: null,
+              helper_receives: null,
+            },
+          },
+        )
+        .exec()
+        .catch(() => undefined);
+      await this.jobModel
+        .updateOne(
+          { _id: job._id, 'acceptances.helper_id': helperOid },
+          { $set: { 'acceptances.$.status': 'active' } },
+        )
+        .exec()
+        .catch(() => undefined);
+      throw contractErr;
+    }
+
+    const unchosenHelperIds = await this.expireOtherActiveAcceptancesAndNotify(job._id, job.title, jobId);
+
+    this.addEvent(
+      claimed,
+      JobStatus.CONFIRMED,
+      customerId,
+      'customer',
+      `Đã chọn thợ ${chosenCandidate.tier_label} (${calc.total_price.toLocaleString('vi-VN')}₫)`,
+    );
+    await claimed.save();
+
+    await this.helperModel
+      .updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } })
+      .exec();
+    await this.chatService.getOrCreateConversation(jobId, [customerId, helperId]);
+
+    this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
+      job_id: jobId,
+      contract_id: String(contract._id),
+      total_price: calc.total_price,
+    });
+    this.emitJobStatusChange(claimed);
+    await this.notificationsService.notifyQuoteAccepted(helperId, claimed.title, jobId);
+    for (const hId of unchosenHelperIds) {
+      this.gateway.emitToUser(hId, SOCKET_EVENTS.QUOTE_REJECTED, {
+        job_id: jobId,
+        reason: 'Khách hàng đã chọn thợ khác',
+      });
+    }
+    await this.invalidateMatchingCache(jobId);
+
+    return { job: claimed, contract };
   }
 
-  private async selectGroupJobQuote(
+  private async expireOtherActiveAcceptancesAndNotify(
+    jobOid: Types.ObjectId,
+    jobTitle: string,
+    jobId: string,
+  ): Promise<string[]> {
+    const fresh = await this.jobModel.findById(jobOid).exec();
+    if (!fresh || !Array.isArray(fresh.acceptances)) return [];
+    const activeIds: string[] = [];
+    for (const acc of fresh.acceptances) {
+      if (acc.status === 'active') {
+        activeIds.push(String(acc.helper_id));
+        acc.status = 'expired';
+      }
+    }
+    if (activeIds.length > 0) {
+      fresh.total_quotes_count = 0;
+      await fresh.save();
+      for (const hId of activeIds) {
+        await this.notificationsService
+          .create({
+            userId: hId,
+            type: NOTIFICATION_TYPES.SYSTEM,
+            title: 'Khách hàng đã chọn thợ khác',
+            body: `Đơn "${jobTitle}" đã chọn xong thợ phù hợp. Cảm ơn bạn đã nhận đơn!`,
+            payload: { job_id: jobId },
+          })
+          .catch(() => undefined);
+      }
+    }
+    return activeIds;
+  }
+
+  private async selectGroupHelper(
     job: JobDocument,
-    updatedQuote: QuoteDocument,
+    helperOid: Types.ObjectId,
+    calc: PriceBreakdownResult,
     customerId: string,
-    dto: SelectQuoteDto,
+    dto: SelectHelperDto,
     helpersNeeded: number,
   ): Promise<{ job: JobDocument; contract: ContractDocument | null }> {
     const jobId = String(job._id);
-    const quoteHelperId = String(updatedQuote.helper_id);
+    const helperId = String(helperOid);
     const isFirstPick = !job.helper_id;
 
     if (isFirstPick) {
       const claimed = await this.jobModel
         .findOneAndUpdate(
-          { _id: job._id, status: job.status, helper_id: null },
+          { _id: job._id, status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] }, helper_id: null },
           {
             $set: {
-              helper_id: updatedQuote.helper_id,
-              selected_quote_id: updatedQuote._id,
+              helper_id: helperOid,
               status: JobStatus.RECEIVING_QUOTES,
+              labor_cost: calc.labor_cost,
+              km_surcharge: calc.km_surcharge,
+              distance_km: calc.distance_km ?? undefined,
+              distance_estimated: calc.distance_estimated,
+              total_price: calc.total_price,
+              platform_fee: calc.platform_fee,
+              helper_receives: calc.helper_receives,
+              pricing_tier: calc.tier,
+              tier_multiplier: calc.tier_multiplier,
             },
           },
           { new: true },
         )
         .exec();
+
       if (!claimed) {
-        await this.restorePendingQuotes(jobId, [updatedQuote._id as Types.ObjectId]);
-        throw new ConflictException('Job đã chọn báo giá bởi thao tác khác');
+        await this.jobModel
+          .updateOne(
+            { _id: job._id, 'acceptances.helper_id': helperOid },
+            { $set: { 'acceptances.$.status': 'active' } },
+          )
+          .exec()
+          .catch(() => undefined);
+        throw new ConflictException('Đơn đã chọn thợ bởi thao tác khác');
       }
 
       this.addEvent(
@@ -3402,37 +3771,44 @@ export class JobsService implements OnModuleInit {
         JobStatus.RECEIVING_QUOTES,
         customerId,
         'customer',
-        `Đã chọn thợ 1/${helpersNeeded} cho đơn nhóm`,
+        `Đã chọn thợ 1/${helpersNeeded} cho đơn nhóm (${calc.total_price.toLocaleString('vi-VN')}₫)`,
       );
       await claimed.save();
-      await this.helperModel
-        .updateOne({ user_id: updatedQuote.helper_id }, { $inc: { accepted_quotes: 1 } })
-        .exec();
-      await this.chatService.getOrCreateConversation(jobId, [customerId, quoteHelperId]);
-      this.gateway.emitToUser(quoteHelperId, SOCKET_EVENTS.QUOTE_ACCEPTED, {
+      await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+      await this.chatService.getOrCreateConversation(jobId, [customerId, helperId]);
+      this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
         job_id: jobId,
-        quote_id: String(updatedQuote._id),
+        total_price: calc.total_price,
       });
       this.emitJobStatusChange(claimed);
-      await this.notificationsService.notifyQuoteAccepted(quoteHelperId, claimed.title, jobId);
+      await this.notificationsService.notifyQuoteAccepted(helperId, claimed.title, jobId);
       return { job: claimed, contract: null };
     }
 
     const acceptedMembersBefore = (job.team ?? []).filter(m => m.status === 'accepted').length;
     const newTotalCount = 1 + acceptedMembersBefore + 1;
     if (1 + acceptedMembersBefore >= helpersNeeded) {
-      await this.restorePendingQuotes(jobId, [updatedQuote._id as Types.ObjectId]);
+      await this.jobModel
+        .updateOne(
+          { _id: job._id, 'acceptances.helper_id': helperOid },
+          { $set: { 'acceptances.$.status': 'active' } },
+        )
+        .exec()
+        .catch(() => undefined);
       throw new ConflictException(`Đơn đã chọn đủ ${helpersNeeded} thợ`);
     }
 
     const isFinalSelection = newTotalCount >= helpersNeeded;
     const memberEntry = {
-      helper_id: updatedQuote.helper_id,
+      helper_id: helperOid,
       role: 'member' as const,
       status: 'accepted' as const,
       split_percent: 0,
-      quote_id: updatedQuote._id as Types.ObjectId,
-      fixed_payout: updatedQuote.helper_receives,
+      fixed_payout: calc.helper_receives,
+      labor_cost: calc.labor_cost,
+      km_surcharge: calc.km_surcharge,
+      platform_fee: calc.platform_fee,
+      total_price: calc.total_price,
       invited_at: new Date(),
       responded_at: new Date(),
     };
@@ -3443,7 +3819,7 @@ export class JobsService implements OnModuleInit {
           _id: job._id,
           status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
           helper_id: { $ne: null },
-          'team.helper_id': { $ne: updatedQuote.helper_id },
+          'team.helper_id': { $ne: helperOid },
           $expr: {
             $lt: [
               {
@@ -3472,7 +3848,13 @@ export class JobsService implements OnModuleInit {
       .exec();
 
     if (!claimed) {
-      await this.restorePendingQuotes(jobId, [updatedQuote._id as Types.ObjectId]);
+      await this.jobModel
+        .updateOne(
+          { _id: job._id, 'acceptances.helper_id': helperOid },
+          { $set: { 'acceptances.$.status': 'active' } },
+        )
+        .exec()
+        .catch(() => undefined);
       throw new ConflictException('Đơn đã chọn đủ số thợ hoặc thợ này đã có trong nhóm');
     }
 
@@ -3485,40 +3867,36 @@ export class JobsService implements OnModuleInit {
         `Đã chọn thợ ${newTotalCount}/${helpersNeeded} cho đơn nhóm`,
       );
       await claimed.save();
-      await this.helperModel
-        .updateOne({ user_id: updatedQuote.helper_id }, { $inc: { accepted_quotes: 1 } })
-        .exec();
-      await this.chatService.addParticipantByJob(jobId, quoteHelperId).catch(() => undefined);
-      this.gateway.emitToUser(quoteHelperId, SOCKET_EVENTS.QUOTE_ACCEPTED, {
+      await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+      await this.chatService.addParticipantByJob(jobId, helperId).catch(() => undefined);
+      this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
         job_id: jobId,
-        quote_id: String(updatedQuote._id),
+        total_price: calc.total_price,
       });
       this.emitTeamUpdate(claimed);
       this.emitJobStatusChange(claimed);
-      await this.notificationsService.notifyQuoteAccepted(quoteHelperId, claimed.title, jobId);
+      await this.notificationsService.notifyQuoteAccepted(helperId, claimed.title, jobId);
       return { job: claimed, contract: null };
     }
 
-    const otherQuotes = await this.rejectOtherPendingQuotesAndNotify(
-      job,
-      updatedQuote._id as Types.ObjectId,
-    );
+    const leadLabor = job.labor_cost ?? 0;
+    const leadKm = job.km_surcharge ?? 0;
+    const leadTotal = job.total_price ?? 0;
+    const leadFee = job.platform_fee ?? 0;
+    const leadReceives = job.helper_receives ?? 0;
 
-    const acceptedQuotes = await this.quoteModel
-      .find({ job_id: job._id, status: QuoteStatus.ACCEPTED })
-      .exec();
-    const quoteList = acceptedQuotes.some(q => String(q._id) === String(updatedQuote._id))
-      ? acceptedQuotes
-      : [...acceptedQuotes, updatedQuote];
+    const acceptedTeam = (claimed.team ?? []).filter(m => m.status === 'accepted');
+    const sumLabor =
+      leadLabor + acceptedTeam.reduce((s, m) => s + ((m as any).labor_cost ?? 0), 0);
+    const sumKm =
+      leadKm + acceptedTeam.reduce((s, m) => s + ((m as any).km_surcharge ?? 0), 0);
+    const sumTotal =
+      leadTotal + acceptedTeam.reduce((s, m) => s + ((m as any).total_price ?? 0), 0);
+    const sumFee =
+      leadFee + acceptedTeam.reduce((s, m) => s + ((m as any).platform_fee ?? 0), 0);
+    const sumReceives =
+      leadReceives + acceptedTeam.reduce((s, m) => s + ((m as any).fixed_payout ?? 0), 0);
 
-    const sumLabor = quoteList.reduce((s, q) => s + (q.labor_cost || 0), 0);
-    const sumMaterials = quoteList.reduce((s, q) => s + (q.materials_cost || 0), 0);
-    const sumTotal = quoteList.reduce((s, q) => s + (q.total_price || 0), 0);
-    const sumFee = quoteList.reduce((s, q) => s + (q.platform_fee || 0), 0);
-    const sumReceives = quoteList.reduce((s, q) => s + (q.helper_receives || 0), 0);
-    const maxWarranty = quoteList.reduce((m, q) => Math.max(m, q.warranty_days || 0), 0);
-
-    // Cập nhật split_percent hiển thị cân đối theo báo giá (vẫn giữ fixed_payout để trả đúng 100%)
     if (sumReceives > 0 && Array.isArray(claimed.team)) {
       for (const m of claimed.team) {
         if (m.status === 'accepted' && typeof m.fixed_payout === 'number' && m.fixed_payout > 0) {
@@ -3527,293 +3905,71 @@ export class JobsService implements OnModuleInit {
       }
     }
 
+    claimed.labor_cost = sumLabor;
+    claimed.km_surcharge = sumKm;
+    claimed.total_price = sumTotal;
+    claimed.platform_fee = sumFee;
+    claimed.helper_receives = sumReceives;
+
     const resolvedScheduledAt = this.resolveContractScheduledAt(job, dto.scheduled_at);
     let contract: ContractDocument;
     try {
       contract = await this.contractModel.create({
         job_id: new Types.ObjectId(jobId),
-        quote_id: claimed.selected_quote_id ?? (updatedQuote._id as Types.ObjectId),
         customer_id: new Types.ObjectId(customerId),
-        helper_id: claimed.helper_id!,
+        helper_id: (claimed.helper_id as any)?._id ?? claimed.helper_id!,
         labor_cost: sumLabor,
-        materials_cost: sumMaterials,
+        materials_cost: 0,
         total_price: sumTotal,
         platform_fee: sumFee,
         helper_receives: sumReceives,
-        warranty_days: maxWarranty,
+        warranty_days: 30,
         scheduled_at: resolvedScheduledAt,
         signed_by_customer_at: new Date(),
       });
     } catch (contractErr) {
-      await this.restorePendingQuotes(jobId, [
-        updatedQuote._id as Types.ObjectId,
-        ...otherQuotes.map(oq => (oq as any)._id),
-      ]);
       await this.jobModel
         .updateOne(
           { _id: job._id },
           {
-            $pull: { team: { helper_id: updatedQuote.helper_id } },
+            $pull: { team: { helper_id: helperOid } },
             $set: { status: job.status },
           },
         )
         .exec()
         .catch(() => undefined);
+      await this.jobModel
+        .updateOne(
+          { _id: job._id, 'acceptances.helper_id': helperOid },
+          { $set: { 'acceptances.$.status': 'active' } },
+        )
+        .exec()
+        .catch(() => undefined);
       throw contractErr;
     }
 
+    await this.expireOtherActiveAcceptancesAndNotify(job._id, claimed.title, jobId);
     this.addEvent(
       claimed,
       JobStatus.CONFIRMED,
       customerId,
       'customer',
-      `Đã chọn đủ ${helpersNeeded}/${helpersNeeded} báo giá cho đơn nhóm`,
+      `Đã chọn đủ ${helpersNeeded}/${helpersNeeded} thợ cho đơn nhóm (${sumTotal.toLocaleString('vi-VN')}₫)`,
     );
     await claimed.save();
-    await this.helperModel
-      .updateOne({ user_id: updatedQuote.helper_id }, { $inc: { accepted_quotes: 1 } })
-      .exec();
-    await this.chatService.addParticipantByJob(jobId, quoteHelperId).catch(() => undefined);
-    this.gateway.emitToUser(quoteHelperId, SOCKET_EVENTS.QUOTE_ACCEPTED, {
+    await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+    await this.chatService.addParticipantByJob(jobId, helperId).catch(() => undefined);
+    this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
       job_id: jobId,
-      quote_id: String(updatedQuote._id),
       contract_id: String(contract._id),
+      total_price: sumTotal,
     });
     this.emitTeamUpdate(claimed);
     this.emitJobStatusChange(claimed);
-    await this.notificationsService.notifyQuoteAccepted(quoteHelperId, claimed.title, jobId);
+    await this.notificationsService.notifyQuoteAccepted(helperId, claimed.title, jobId);
     await this.invalidateMatchingCache(jobId);
 
     return { job: claimed, contract };
-  }
-
-  async selectQuote(
-    customerId: string,
-    jobId: string,
-    dto: SelectQuoteDto,
-  ): Promise<{ job: JobDocument; contract: ContractDocument | null }> {
-    const job = await this.jobModel.findById(jobId).exec();
-    if (!job) throw new NotFoundException('Job không tồn tại');
-    if (job.customer_id.toString() !== customerId) throw new ForbiddenException();
-    // F16: chặn chọn báo giá khi tài khoản chưa xác minh email (như chặn đặt đơn A103).
-    const customerUser = await this.userModel.findById(customerId).select('is_verified').lean();
-    if (customerUser && customerUser.is_verified === false) {
-      throw new BadRequestException(
-        'Tài khoản chưa được xác minh qua email. Vui lòng xác minh email trước khi chọn báo giá.',
-      );
-    }
-    if (job.status !== JobStatus.RECEIVING_QUOTES && job.status !== JobStatus.OPEN) {
-      throw new BadRequestException('Job không ở trạng thái nhận báo giá');
-    }
-
-    // A45: Kiểm tra đơn hết hạn
-    if (job.expires_at && new Date() > new Date(job.expires_at)) {
-      throw new BadRequestException('Đơn hàng đã hết hạn nhận báo giá');
-    }
-
-    // A1: Chặn chọn báo giá khi thời điểm bắt đầu công việc đã qua
-    if (
-      job.preferred_date &&
-      job.preferred_time_start &&
-      /^\d{1,2}:\d{2}$/.test(job.preferred_time_start.trim())
-    ) {
-      const dateStr = toVnDateString(job.preferred_date);
-      const [h, m] = job.preferred_time_start.trim().split(':').map(Number);
-      const startUtc = new Date(
-        `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+07:00`,
-      );
-      const nowUtcWithBuffer = new Date(Date.now() - 2 * 60 * 1000);
-      if (startUtc < nowUtcWithBuffer) {
-        throw new BadRequestException(
-          'Thời gian bắt đầu công việc đã qua. Vui lòng cập nhật lại thời gian trước khi chọn thợ.',
-        );
-      }
-    }
-
-    // B58: Giờ bắt đầu phải trong giờ làm việc 07:00–22:00 (chỉ kiểm tra giờ
-    // bắt đầu — thời lượng đã được chặn 15 phút–12 giờ lúc tạo đơn).
-    if (job.preferred_time_start && /^\d{1,2}:\d{2}$/.test(job.preferred_time_start.trim())) {
-      const [sh, sm] = job.preferred_time_start.trim().split(':').map(Number);
-      const startMin = sh * 60 + sm;
-      if (startMin < 7 * 60 || startMin > 22 * 60) {
-        throw new BadRequestException(
-          'Giờ làm việc phải trong khung 07:00–22:00. Vui lòng cập nhật lại thời gian trước khi chọn thợ.',
-        );
-      }
-    }
-
-    const quote = await this.quoteModel.findById(dto.quote_id).exec();
-    if (!quote || quote.job_id.toString() !== jobId)
-      throw new NotFoundException('Quote không tồn tại');
-    if (quote.status !== QuoteStatus.PENDING)
-      throw new BadRequestException('Quote không còn hiệu lực');
-
-    // A45: Kiểm tra báo giá hết hạn
-    if (quote.expires_at && new Date() > new Date(quote.expires_at)) {
-      throw new BadRequestException('Báo giá đã hết hạn, không thể chọn');
-    }
-
-    // A46: Kiểm tra thợ bận / tạm khoá / ngoại tuyến
-    const helperProfile = await this.helperModel
-      .findOne({ user_id: quote.helper_id })
-      .populate('user_id', 'full_name status')
-      .exec();
-    if (!helperProfile) {
-      throw new NotFoundException('Không tìm thấy thông tin thợ');
-    }
-    const helperUser = helperProfile.user_id as any;
-    if (helperUser?.status === UserStatus.SUSPENDED || helperUser?.status === UserStatus.INACTIVE) {
-      throw new BadRequestException('Tài khoản thợ đang bị tạm khoá hoặc ngừng hoạt động');
-    }
-    if (helperProfile.status === HelperStatus.BUSY) {
-      throw new BadRequestException('Thợ đang bận thực hiện đơn công việc khác');
-    }
-    if (helperProfile.status === HelperStatus.OFFLINE) {
-      throw new BadRequestException('Thợ hiện đang ngoại tuyến');
-    }
-
-    if (!(await this.isVerifiedHelper(quote.helper_id))) {
-      throw new BadRequestException('Thợ này chưa được xác minh e-KYC, không thể chọn báo giá');
-    }
-
-    // Kiểm tra trùng lịch trước khi chốt hợp đồng (A51: có tính duration)
-    await this.checkHelperScheduleConflict(
-      quote.helper_id,
-      job.preferred_date,
-      job.preferred_time_start,
-      jobId,
-      job.preferred_time_end,
-      quote.estimated_duration || job.estimated_duration,
-    );
-
-    const quoteHelperStr = String(quote.helper_id);
-    if (
-      (job.helper_id && String(job.helper_id) === quoteHelperStr) ||
-      (job.team ?? []).some(
-        m => String(m.helper_id) === quoteHelperStr && m.status === 'accepted',
-      )
-    ) {
-      throw new ConflictException('Thợ này đã được chọn cho đơn hàng này');
-    }
-
-    // A47: Đổi trạng thái báo giá sang ACCEPTED nguyên tử
-    const updatedQuote = await this.quoteModel
-      .findOneAndUpdate(
-        {
-          _id: new Types.ObjectId(dto.quote_id),
-          job_id: new Types.ObjectId(jobId),
-          status: QuoteStatus.PENDING,
-        },
-        { $set: { status: QuoteStatus.ACCEPTED } },
-        { new: true },
-      )
-      .exec();
-    if (!updatedQuote) {
-      throw new ConflictException('Báo giá này không còn khả dụng hoặc đã được chọn');
-    }
-
-    const helpersNeeded = Math.max(1, job.helpers_needed ?? 1);
-    if (helpersNeeded > 1) {
-      return this.selectGroupJobQuote(job, updatedQuote, customerId, dto, helpersNeeded);
-    }
-
-    const claimed = await this.jobModel
-      .findOneAndUpdate(
-        { _id: job._id, status: job.status, helper_id: null },
-        {
-          $set: {
-            helper_id: updatedQuote.helper_id,
-            status: JobStatus.CONFIRMED,
-            selected_quote_id: updatedQuote._id,
-          },
-        },
-        { new: true },
-      )
-      .exec();
-    if (!claimed) {
-      await this.quoteModel
-        .updateOne(
-          { _id: updatedQuote._id, status: QuoteStatus.ACCEPTED },
-          { $set: { status: QuoteStatus.PENDING } },
-        )
-        .exec()
-        .catch(() => undefined);
-      throw new ConflictException('Job đã chọn báo giá bởi thao tác khác');
-    }
-
-    // A12 & P2-3: Chỉ từ chối và thông báo cho các báo giá đang PENDING
-    const otherQuotes = await this.rejectOtherPendingQuotesAndNotify(
-      job,
-      new Types.ObjectId(dto.quote_id),
-    );
-
-    const resolvedScheduledAt = this.resolveContractScheduledAt(job, dto.scheduled_at);
-
-    let contract: ContractDocument;
-    try {
-      contract = await this.contractModel.create({
-        job_id: new Types.ObjectId(jobId),
-        quote_id: new Types.ObjectId(dto.quote_id),
-        customer_id: new Types.ObjectId(customerId),
-        helper_id: quote.helper_id,
-        labor_cost: quote.labor_cost,
-        materials_cost: quote.materials_cost,
-        total_price: quote.total_price,
-        platform_fee: quote.platform_fee,
-        helper_receives: quote.helper_receives,
-        warranty_days: quote.warranty_days,
-        scheduled_at: resolvedScheduledAt,
-        signed_by_customer_at: new Date(),
-      });
-    } catch (contractErr) {
-      // P1-22: Rollback quote và job về trạng thái trước khi claim nếu tạo hợp đồng thất bại.
-      await this.quoteModel
-        .updateOne({ _id: updatedQuote._id }, { $set: { status: QuoteStatus.PENDING } })
-        .exec()
-        .catch(() => undefined);
-      if (otherQuotes.length > 0) {
-        await this.restorePendingQuotes(
-          jobId,
-          otherQuotes.map(oq => (oq as any)._id),
-        );
-      }
-      await this.jobModel
-        .updateOne(
-          { _id: job._id },
-          { $set: { helper_id: null, status: job.status, selected_quote_id: null } },
-        )
-        .exec()
-        .catch(() => undefined);
-      throw contractErr;
-    }
-
-    this.addEvent(job, JobStatus.CONFIRMED, customerId, 'customer', 'Đã chọn báo giá');
-    job.selected_quote_id = quote._id as Types.ObjectId;
-    job.helper_id = quote.helper_id;
-    await job.save();
-
-    const helperId = String(quote.helper_id);
-
-    await this.helperModel
-      .updateOne({ user_id: quote.helper_id }, { $inc: { accepted_quotes: 1 } })
-      .exec();
-
-    await this.chatService.getOrCreateConversation(jobId, [customerId, helperId]);
-
-    this.gateway.emitToUser(helperId, SOCKET_EVENTS.QUOTE_ACCEPTED, {
-      job_id: jobId,
-      quote_id: String(quote._id),
-      contract_id: String(contract._id),
-    });
-
-    this.emitJobStatusChange(job);
-
-    await this.notificationsService.notifyQuoteAccepted(helperId, job.title, jobId);
-
-    // B67: Đã chọn thợ → gợi ý thợ cũ đã lỗi thời
-    await this.invalidateMatchingCache(jobId);
-
-    return { job, contract };
   }
 
   // ─── Helper: Nhận việc trực tiếp với giá cam kết (Feature 7) ──────────────
@@ -5419,11 +5575,15 @@ export class JobsService implements OnModuleInit {
       timestamp: new Date(),
       note: `Hủy: ${dto.reason}`,
     };
+    const preSelectionStatuses = [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES];
+    const cancelStatusFilter = preSelectionStatuses.includes(previousStatus as JobStatus)
+      ? { $in: preSelectionStatuses }
+      : previousStatus;
     const claimedCancelJob = await this.jobModel
       .findOneAndUpdate(
         {
           _id: job._id,
-          status: previousStatus,
+          status: cancelStatusFilter,
         },
         {
           $set: {
@@ -5454,13 +5614,28 @@ export class JobsService implements OnModuleInit {
     }
     job.status = JobStatus.CANCELLED;
 
-    // P8(b): Quét dọn nguyên tử lần 2 mọi báo giá PENDING vừa được tạo trong lúc huỷ đơn
+    // P8(b): Quét dọn nguyên tử lần 2 mọi báo giá PENDING / lượt nhận đơn vừa được tạo trong lúc huỷ đơn
     await this.quoteModel
       .updateMany(
         { job_id: new Types.ObjectId(jobId), status: QuoteStatus.PENDING },
         { $set: { status: QuoteStatus.REJECTED } },
       )
       .exec();
+    if (typeof this.jobModel.updateOne === 'function') {
+      await this.jobModel
+        .updateOne(
+          { _id: job._id },
+          {
+            $set: {
+              total_quotes_count: 0,
+              'acceptances.$[acc].status': 'expired',
+            },
+          },
+          { arrayFilters: [{ 'acc.status': 'active' }] },
+        )
+        .exec()
+        .catch(() => undefined);
+    }
 
     // A25 & F7 & P1-2 & N4: Tự động hoàn tiền vào ví khách khi huỷ đơn nếu đơn đã thanh toán điện tử
     if (netPaid > 0) {
@@ -5670,9 +5845,14 @@ export class JobsService implements OnModuleInit {
     const helperOid = new Types.ObjectId(helperId);
     await Promise.all([
       this.jobModel
-        .findByIdAndUpdate(jobId, {
-          $addToSet: { rejected_helper_ids: helperOid },
-        })
+        .findByIdAndUpdate(
+          jobId,
+          {
+            $addToSet: { rejected_helper_ids: helperOid },
+            $set: { 'acceptances.$[acc].status': 'withdrawn' },
+          },
+          { arrayFilters: [{ 'acc.helper_id': helperOid, 'acc.status': 'active' }] },
+        )
         .exec(),
       this.quoteModel
         .updateMany(
@@ -5691,57 +5871,24 @@ export class JobsService implements OnModuleInit {
   ): Promise<{ success: boolean; message: string }> {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Đơn hàng không tồn tại');
-    // Chỉ hoàn tác trên đơn đang mở (như rejectJob): đơn đã CONFIRMED/
-    // CANCELLED mà hồi sinh báo giá WITHDRAWN thành PENDING sẽ để lại báo
-    // giá chờ trên đơn đã chốt/hủy. Báo giá đã hết hạn cũng không hồi sinh.
     if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
       throw new BadRequestException('Chỉ có thể hoàn tác bỏ qua đơn hàng đang mở');
     }
     const helperOid = new Types.ObjectId(helperId);
-    const now = new Date();
-    await Promise.all([
-      this.jobModel
-        .findByIdAndUpdate(jobId, {
-          $pull: { rejected_helper_ids: helperOid },
-        })
-        .exec(),
-      this.quoteModel
-        .updateMany(
-          {
-            job_id: new Types.ObjectId(jobId),
-            helper_id: helperOid,
-            status: QuoteStatus.WITHDRAWN,
-            expires_at: { $gt: now },
-          },
-          { $set: { status: QuoteStatus.PENDING } },
-        )
-        .exec(),
-    ]);
+    await this.jobModel
+      .findByIdAndUpdate(jobId, {
+        $pull: { rejected_helper_ids: helperOid },
+      })
+      .exec();
     await this.syncJobQuotesState(jobId);
     return { success: true, message: 'Đã hoàn tác và hiện lại đơn hàng thành công' };
   }
 
-  /** P3-7: Thợ tự rút báo giá đã gửi */
-  async withdrawQuote(
-    helperId: string,
-    jobId: string,
-  ): Promise<{ success: boolean; message: string }> {
-    const job = await this.jobModel.findById(jobId).exec();
-    if (!job) throw new NotFoundException('Đơn hàng không tồn tại');
-    const quote = await this.quoteModel
-      .findOne({
-        job_id: new Types.ObjectId(jobId),
-        helper_id: new Types.ObjectId(helperId),
-        status: QuoteStatus.PENDING,
-      })
-      .exec();
-    if (!quote) {
-      throw new NotFoundException('Không tìm thấy báo giá đang chờ của bạn cho đơn hàng này');
-    }
-    quote.status = QuoteStatus.WITHDRAWN;
-    await quote.save();
-    await this.syncJobQuotesState(jobId);
-    return { success: true, message: 'Đã rút lại báo giá thành công' };
+  /** @deprecated Báo giá đã gỡ bỏ (410 Gone) — giữ stub để tương thích caller cũ */
+  async withdrawQuote(): Promise<never> {
+    throw new GoneException(
+      'Tính năng báo giá đã được gỡ bỏ. Vui lòng sử dụng rút lượt nhận đơn (withdrawAcceptance).',
+    );
   }
 
   async getSkippedJobs(helperId: string, page = 1, limit = 20, lat?: number, lng?: number) {
@@ -5759,7 +5906,7 @@ export class JobsService implements OnModuleInit {
     const [jobs, total, helperProfile] = await Promise.all([
       this.jobModel
         .find(query)
-        .populate('service_id', 'name slug icon')
+        .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
         .sort({ created_at: -1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
@@ -5880,7 +6027,7 @@ export class JobsService implements OnModuleInit {
     ) {
       pagedJobs = await this.jobModel
         .find(query)
-        .populate('service_id', 'name slug icon')
+        .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
         .sort({ created_at: -1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
@@ -5937,7 +6084,7 @@ export class JobsService implements OnModuleInit {
                   localField: 'service_id',
                   foreignField: '_id',
                   as: 'service_id',
-                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1 } }],
+                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1, base_price: 1, base_price_min: 1, price_range_min: 1, pricing_unit: 1 } }],
                 },
               },
               {
@@ -5971,7 +6118,7 @@ export class JobsService implements OnModuleInit {
                   localField: 'service_id',
                   foreignField: '_id',
                   as: 'service_id',
-                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1 } }],
+                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1, base_price: 1, base_price_min: 1, price_range_min: 1, pricing_unit: 1 } }],
                 },
               },
               {
@@ -5986,7 +6133,7 @@ export class JobsService implements OnModuleInit {
 
             const nonGeoPart = await this.jobModel
               .find(nonGeoQuery)
-              .populate('service_id', 'name slug icon')
+              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
               .sort({ created_at: -1 })
               .skip(0)
               .limit(neededNonGeo)
@@ -5998,7 +6145,7 @@ export class JobsService implements OnModuleInit {
             const nonGeoSkip = pageSkip - geoCount;
             const nonGeoPart = await this.jobModel
               .find(nonGeoQuery)
-              .populate('service_id', 'name slug icon')
+              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
               .sort({ created_at: -1 })
               .skip(nonGeoSkip)
               .limit(pageSize)
@@ -6067,7 +6214,7 @@ export class JobsService implements OnModuleInit {
           if (pageIds.length > 0) {
             const queryRes = this.jobModel
               .find({ _id: { $in: pageIds } })
-              .populate('service_id', 'name slug icon');
+              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit');
             const fullJobs =
               typeof (queryRes as any)?.exec === 'function'
                 ? await (queryRes as any).exec()
@@ -6093,7 +6240,7 @@ export class JobsService implements OnModuleInit {
             total = rawTotalCount;
             pagedJobs = await this.jobModel
               .find(query)
-              .populate('service_id', 'name slug icon')
+              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
               .sort({ created_at: -1 })
               .skip(skip)
               .limit(safeLimit)
@@ -6101,7 +6248,7 @@ export class JobsService implements OnModuleInit {
           } else {
             const candidateJobs = await this.jobModel
               .find(query)
-              .populate('service_id', 'name slug icon')
+              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
               .sort({ created_at: -1 })
               .limit(MAX_FEED_SORT_CANDIDATES)
               .exec();
@@ -6160,6 +6307,7 @@ export class JobsService implements OnModuleInit {
       obj.is_fixed_price = Boolean(job.is_fixed_price);
       obj.fixed_price = job.fixed_price ?? 0;
       obj.is_warranty = Boolean(job.is_warranty);
+      this.attachAcceptanceFlags(obj, helperId);
       return obj;
     });
 
@@ -6359,7 +6507,7 @@ export class JobsService implements OnModuleInit {
       const [items, total] = await Promise.all([
         this.jobModel
           .find(query)
-          .populate('service_id', 'name slug icon')
+          .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
           .populate('customer_id', 'full_name phone avatar')
           .sort({ created_at: -1 })
           .skip((p - 1) * l)
@@ -6378,7 +6526,7 @@ export class JobsService implements OnModuleInit {
 
     return this.jobModel
       .find(query)
-      .populate('service_id', 'name slug icon')
+      .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
       .populate('customer_id', 'full_name phone avatar')
       .sort({ created_at: -1 })
       .exec();

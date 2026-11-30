@@ -13,7 +13,7 @@ interface WalletBalanceDisplayProps {
   errorStyle?: StyleProp<TextStyle>;
   containerStyle?: StyleProp<ViewStyle>;
   showRetryButton?: boolean;
-  theme?: 'dark' | 'light';
+  tone?: 'onDarkBg' | 'light';
 }
 
 export function WalletBalanceDisplay({
@@ -25,7 +25,7 @@ export function WalletBalanceDisplay({
   errorStyle,
   containerStyle,
   showRetryButton = true,
-  theme = 'dark',
+  tone = 'onDarkBg',
 }: WalletBalanceDisplayProps) {
   const { lang } = useTranslation();
 
@@ -37,7 +37,7 @@ export function WalletBalanceDisplay({
     );
   }
 
-  const isLight = theme === 'light';
+  const isLight = tone === 'light';
 
   if (isError && (balance === undefined || balance === null)) {
     return (

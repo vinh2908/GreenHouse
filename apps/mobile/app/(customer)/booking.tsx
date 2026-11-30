@@ -468,14 +468,20 @@ export default function BookingScreen() {
 
   const currentEstimateAmount = useMemo(() => {
     if (selectedServiceData?.fixed_price) return selectedServiceData.fixed_price;
+    const svcBase =
+      (selectedServiceData as any)?.base_price || selectedServiceData?.base_price_min || 0;
+    if (svcBase > 0) {
+      const unit = (selectedServiceData as any)?.pricing_unit || 'job';
+      const dur = Number(duration) > 0 ? Number(duration) : 2;
+      return unit === 'hour' ? Math.round(svcBase * dur) : Math.round(svcBase);
+    }
     if (priceEstimate?.price_max) return priceEstimate.price_max;
-    if (selectedServiceData?.base_price_min) return selectedServiceData.base_price_min;
     if (targetPrice) {
       const p = Number(String(targetPrice).replace(/[^0-9]/g, ''));
       if (p > 0) return p;
     }
     return 0;
-  }, [selectedServiceData, priceEstimate, targetPrice]);
+  }, [selectedServiceData, priceEstimate, targetPrice, duration]);
 
   // Khi giá ước tính thay đổi sau khi đã áp voucher thì tính lại preview ngay
   useEffect(() => {
@@ -2890,12 +2896,18 @@ export default function BookingScreen() {
                 const fmtNum = (n: number) => formatCurrency(n, lang);
 
                 let subtotalText = '';
-                if (priceEstimate) {
+                if (currentEstimateAmount > 0 && selectedServiceData) {
+                  subtotalText =
+                    lang === 'en'
+                      ? `From ${fmtNum(currentEstimateAmount)}₫ (tier & distance)`
+                      : `Từ ${fmtNum(currentEstimateAmount)}₫ (+ hệ số hạng & km)`;
+                } else if (priceEstimate) {
                   subtotalText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
                 } else if (currentEstimateAmount > 0) {
                   subtotalText = `${fmtNum(currentEstimateAmount)}₫`;
                 } else {
-                  subtotalText = lang === 'en' ? 'Quoted upon offer' : 'Thợ báo giá theo thực tế';
+                  subtotalText =
+                    lang === 'en' ? 'Formula-based upon selection' : 'Tính theo công thức hạng thợ';
                 }
 
                 const calcDiscount = voucherPreview
@@ -2925,13 +2937,16 @@ export default function BookingScreen() {
                 }
 
                 let netToPayText = '';
-                if (priceEstimate) {
+                if (currentEstimateAmount > 0 && selectedServiceData) {
+                  netToPayText =
+                    lang === 'en'
+                      ? `From ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`
+                      : `Từ ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`;
+                } else if (priceEstimate) {
                   if (calcDiscount > 0) {
                     netToPayText = `${fmtNum(Math.max(0, priceEstimate.price_min - calcDiscount))}₫ – ${fmtNum(Math.max(0, priceEstimate.price_max - calcDiscount))}₫`;
                   } else if (voucherPreview?.discount_type === 'percent') {
-                    // S16: áp cả max_discount_amount vào khoảng giá — chỉ
-                    // nhân (1 - value/100) sẽ nói khách trả ít hơn thực tế
-                    // khi cap có hiệu lực (vd 50% cap 50k trên đơn 500k).
+                    // S16: áp cả max_discount_amount vào khoảng giá
                     const discFor = (price: number) =>
                       Math.min(
                         Math.round((price * voucherPreview.discount_value) / 100),
@@ -2946,11 +2961,11 @@ export default function BookingScreen() {
                 } else {
                   netToPayText = voucherPreview
                     ? lang === 'en'
-                      ? 'Calculated on final quote'
-                      : 'Tính theo giá chốt trừ voucher'
+                      ? 'Calculated on selected helper'
+                      : 'Tính theo thợ đã chọn trừ voucher'
                     : lang === 'en'
-                      ? 'Quoted upon offer'
-                      : 'Theo giá chốt của thợ';
+                      ? 'Calculated upon helper selection'
+                      : 'Tính theo hạng thợ & khoảng cách';
                 }
 
                 return (

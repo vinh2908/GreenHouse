@@ -10,15 +10,13 @@ import apiClient from '@/services/api-client';
 
 export type AppLanguage = 'vi' | 'en';
 export type TextSize = 'normal' | 'large';
-export type AppTheme = 'light' | 'dark';
+export type AppTheme = 'light';
 
 interface SettingsState {
   language: AppLanguage;
   textSize: TextSize;
-  theme: AppTheme;
   setLanguage: (language: AppLanguage) => void;
   setTextSize: (textSize: TextSize) => void;
-  setTheme: (theme: AppTheme) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -26,18 +24,24 @@ export const useSettingsStore = create<SettingsState>()(
     set => ({
       language: 'vi',
       textSize: 'normal',
-      theme: 'light',
       setLanguage: language => {
         syncDayjsLocale(language);
         set({ language });
         apiClient.patch('/users/me', { language }).catch(() => {});
       },
       setTextSize: textSize => set({ textSize }),
-      setTheme: theme => set({ theme }),
     }),
     {
       name: 'gh_settings_v1',
+      version: 1,
       storage: createJSONStorage(() => AsyncStorage),
+      migrate: (persisted: any) => {
+        if (persisted && typeof persisted === 'object') {
+          const { theme: _ignored, ...rest } = persisted;
+          return rest;
+        }
+        return persisted;
+      },
       onRehydrateStorage: () => state => {
         if (state?.language) {
           syncDayjsLocale(state.language);

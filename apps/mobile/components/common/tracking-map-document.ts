@@ -1,26 +1,22 @@
 // This document is constant. Coordinates are delivered through the bridge, never srcDoc/source.
 // Keeping one MapLibre vector instance preserves zoom, layers and marker animation on both platforms.
-export function buildTrackingMapHtml(lang: 'vi' | 'en' = 'vi', isDark = false): string {
+export function buildTrackingMapHtml(lang: 'vi' | 'en' = 'vi'): string {
   const isEn = lang === 'en';
-  const bg = isDark ? '#1E293B' : '#f1f5f9';
-  const pinBorder = isDark ? '#0F172A' : '#ffffff';
-  const attrBg = isDark ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.88)';
-  const attrColor = isDark ? '#CBD5E1' : '#374151';
-  const attrLink = isDark ? '#38BDF8' : '#0284c7';
-  const recenterBg = isDark ? '#1E293B' : '#ffffff';
-  const recenterStroke = isDark ? '#F1F5F9' : '#1f2937';
-  const errorBg = isDark ? '#1E293B' : '#f8fafc';
-  const errorColor = isDark ? '#CBD5E1' : '#64748b';
-  const darkCanvasCss = isDark
-    ? '.maplibregl-canvas{filter:brightness(0.72) contrast(1.12) saturate(0.9)}'
-    : '';
+  const bg = '#f1f5f9';
+  const pinBorder = '#ffffff';
+  const attrBg = 'rgba(255,255,255,0.88)';
+  const attrColor = '#374151';
+  const attrLink = '#0284c7';
+  const recenterBg = '#ffffff';
+  const recenterStroke = '#1f2937';
+  const errorBg = '#f8fafc';
+  const errorColor = '#64748b';
   return `<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css">
 <style>
 html,body,#map{height:100%;width:100%;margin:0;background:${bg};font-family:system-ui,sans-serif;overflow:hidden}
-${darkCanvasCss}
 .pin{display:flex;align-items:center;justify-content:center;border:3px solid ${pinBorder};border-radius:50%;font-size:23px;box-shadow:0 3px 10px rgba(0,0,0,0.25);width:40px;height:40px}
 .home{background:#ef4444}.rider{background:#00b14f}
 .rider.live:after{content:'';position:absolute;inset:-3px;border:3px solid #00b14f;border-radius:50%;animation:radar 1.8s infinite;pointer-events:none}

@@ -427,6 +427,112 @@ export function useJobQuotes(jobId?: string) {
   });
 }
 
+export interface FormulaPriceBreakdown {
+  tier: 'premium' | 'plus' | 'standard';
+  tier_label: string;
+  tier_multiplier: number;
+  base_price: number;
+  pricing_unit: string;
+  hours: number | null;
+  unit_quantity: number;
+  labor_cost: number;
+  distance_km: number | null;
+  distance_estimated: boolean;
+  free_km: number;
+  km_surcharge: number;
+  total_price: number;
+  platform_fee_percent: number;
+  platform_fee: number;
+  helper_receives: number;
+}
+
+export interface TopHelperCandidate {
+  helper_id: string;
+  full_name: string;
+  avatar?: string | null;
+  rating: number;
+  total_reviews: number;
+  completed_jobs: number;
+  years_experience: number;
+  score: number;
+  tier: 'premium' | 'plus' | 'standard';
+  tier_label: string;
+  tier_multiplier: number;
+  distance_km: number | null;
+  distance_estimated: boolean;
+  estimated_minutes?: number | null;
+  accepted_at?: string | null;
+  total_price: number;
+  price_breakdown: FormulaPriceBreakdown;
+}
+
+export interface TopHelpersResponse {
+  helpers: TopHelperCandidate[];
+  total_active_acceptances: number;
+  helpers_needed?: number;
+  selected_helpers_count?: number;
+  has_accepted?: boolean;
+  my_acceptance?: { helper_id: string; accepted_at: string; status: string } | null;
+}
+
+export function useJobTopHelpers(jobId?: string) {
+  return useQuery({
+    queryKey: ['job', jobId, 'top-helpers'],
+    queryFn: async () => {
+      const { data } = await apiClient.get(`/jobs/${jobId}/top-helpers`);
+      return data.data as TopHelpersResponse;
+    },
+    enabled: !!jobId,
+    refetchInterval: 15000,
+  });
+}
+
+export function useAcceptJob() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => apiClient.post(`/jobs/${jobId}/accept`),
+    onSuccess: (_, jobId) => {
+      qc.invalidateQueries({ queryKey: ['job', jobId] });
+      qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+export function useWithdrawAcceptance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId: string) => apiClient.post(`/jobs/${jobId}/accept/withdraw`),
+    onSuccess: (_, jobId) => {
+      qc.invalidateQueries({ queryKey: ['job', jobId] });
+      qc.invalidateQueries({ queryKey: ['job', jobId, 'top-helpers'] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
+export function useSelectHelper() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      jobId,
+      helper_id,
+      scheduled_at,
+    }: {
+      jobId: string;
+      helper_id: string;
+      scheduled_at?: string;
+    }) => apiClient.post(`/jobs/${jobId}/select-helper`, { helper_id, scheduled_at }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['job', vars.jobId] });
+      qc.invalidateQueries({ queryKey: ['job', vars.jobId, 'top-helpers'] });
+      qc.invalidateQueries({ queryKey: ['job', vars.jobId, 'contract'] });
+      qc.invalidateQueries({ queryKey: ['jobs', 'my'] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
+}
+
 export function useJobContract(jobId?: string) {
   return useQuery({
     queryKey: ['job', jobId, 'contract'],

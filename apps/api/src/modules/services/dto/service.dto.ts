@@ -144,6 +144,17 @@ export class CreateServiceDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  base_price?: number;
+
+  @ApiPropertyOptional({ default: 'job' })
+  @IsOptional()
+  @IsString()
+  pricing_unit?: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   @IsLessThanOrEqualToField('base_price_max')
   base_price_min?: number;
 

@@ -10,9 +10,12 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { AdminExportService } from './admin-export.service';
 import {
   AdminSuspendDto,
   AdminKycActionDto,
@@ -57,14 +60,33 @@ export function parseAdminPagination(
 @Roles(UserRole.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly adminExportService: AdminExportService,
+  ) {}
 
-  // ─── Dashboard ────────────────────────────────────────────────────────────
+  // ─── Dashboard & Export ───────────────────────────────────────────────────
 
   @Get('dashboard')
   @ApiOperation({ summary: '[Admin] Thống kê tổng quan dashboard' })
   async getDashboardStats() {
     return this.adminService.getDashboardStats();
+  }
+
+  @Get('export/excel')
+  @ApiOperation({ summary: '[Admin] Xuất toàn bộ dữ liệu quản trị ra file Excel 10 sheet (.xlsx)' })
+  async exportExcel(@Res() res: Response) {
+    const buffer = await this.adminExportService.exportAllToExcelBuffer();
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="greenhouse-report-${stamp}.xlsx"`,
+    );
+    res.status(200).send(buffer);
   }
 
   // ─── Users ────────────────────────────────────────────────────────────────

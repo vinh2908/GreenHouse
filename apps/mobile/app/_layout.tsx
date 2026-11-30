@@ -304,7 +304,6 @@ function SocketManager() {
 }
 
 export default function RootLayout() {
-  const theme = useSettingsStore(s => s.theme);
   console.warn('[Startup] 1. RootLayout render start');
 
   useEffect(() => {
@@ -349,12 +348,10 @@ export default function RootLayout() {
 
   return (
     <RootErrorBoundary>
-      <GestureHandlerRootView
-        style={{ flex: 1, backgroundColor: theme === 'dark' ? '#0B1120' : '#FFFFFF' }}
-      >
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
         <QueryClientProvider client={queryClient}>
           <SocketManager />
-          <StatusBar style={theme === 'dark' ? 'light' : 'auto'} />
+          <StatusBar style="auto" />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />

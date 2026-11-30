@@ -132,6 +132,17 @@ export class CreateJobDto {
   @Min(1)
   @Max(4)
   helpers_needed?: number;
+
+  @ApiPropertyOptional({
+    description: 'Số lượng đơn vị (vd: số mắt camera / số thiết bị)',
+    minimum: 1,
+    maximum: 50,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  unit_quantity?: number;
 }
 
 export class InviteTeamMemberDto {
@@ -267,6 +278,17 @@ export class SelectQuoteDto {
   // P1-1: optional — when missing (or the old tomorrow-09:00 default), the
   // backend derives scheduled_at from the job's real preferred_date +
   // preferred_time_start instead of booking tomorrow 09:00.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  scheduled_at?: string;
+}
+
+export class SelectHelperDto {
+  @ApiProperty({ description: 'ID của thợ trong Top 3 được khách hàng chọn' })
+  @IsMongoId({ message: 'helper_id không hợp lệ' })
+  helper_id: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsDateString()

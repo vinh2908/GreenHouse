@@ -125,10 +125,15 @@ export const SOCKET_EVENTS = {
   JOB_STATUS_CHANGED: 'job:status_changed',
   JOB_CANCELLED: 'job:cancelled',
 
-  // Quote
+  // Quote (deprecated R24+R25)
   QUOTE_RECEIVED: 'quote:received', // Customer nhận được báo giá mới
   QUOTE_ACCEPTED: 'quote:accepted', // Helper biết quote được chọn
   QUOTE_REJECTED: 'quote:rejected', // Helper biết quote bị từ chối
+
+  // Direct Acceptance & Top 3 (R24+R25)
+  JOB_HELPER_ACCEPTED: 'job:helper_accepted',
+  JOB_HELPER_WITHDRAWN: 'job:helper_withdrawn',
+  JOB_HELPER_SELECTED: 'job:helper_selected',
 
   // Contract
   CONTRACT_AMENDED: 'contract:amended', // Đề xuất thay đổi hợp đồng

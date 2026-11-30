@@ -54,8 +54,11 @@ export class ServicesService {
     return services.map(s => {
       const minP = s.base_price_min || s.price_range_min || 0;
       const maxP = s.base_price_max || s.price_range_max || 0;
+      const baseP = s.base_price || minP || 0;
       return {
         ...s,
+        base_price: baseP,
+        pricing_unit: s.pricing_unit || 'job',
         price_range_min: minP,
         price_range_max: maxP,
         base_price_min: minP,

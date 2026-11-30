@@ -149,55 +149,54 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
     });
   });
 
-  describe('Mục 3: Dark mode palette & hardcoded light-mode color regressions', () => {
-    it('defines distinct non-#000000 layers in THEME_COLORS.dark', () => {
+  describe('R24 Light-Only Mode: zero dark palette, toggles, or dark branches remain', () => {
+    it('defines only light theme in THEME_COLORS and settings store', () => {
       const uiSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'components/ui/index.tsx'), 'utf8');
-      expect(uiSrc).not.toContain("background: '#000000'");
-      expect(uiSrc).toContain("background: '#0B1120'");
-      expect(uiSrc).toContain("surface: '#1E293B'");
-      expect(uiSrc).toContain("subtle: '#334155'");
-      expect(uiSrc).toContain("border: '#475569'");
-      expect(uiSrc).toContain("text: '#F8FAFC'");
+      const storeSrc = fs.readFileSync(path.join(MOBILE_ROOT, 'stores/settings.store.ts'), 'utf8');
+      const themeColorsSection = uiSrc.slice(
+        uiSrc.indexOf('export const THEME_COLORS'),
+        uiSrc.indexOf('export function useThemeColors'),
+      );
+      expect(themeColorsSection).not.toContain('dark:');
+      expect(uiSrc).not.toContain("background: '#0B1120'");
+      expect(uiSrc).toContain("background: '#F8F9FA'");
+      expect(uiSrc).toContain("surface: '#FFFFFF'");
+      expect(storeSrc).not.toContain('setTheme');
+      expect(storeSrc).toContain("AppTheme = 'light'");
     });
 
-    it('contains zero unguarded hardcoded light-mode colors in updated screens & pickers', () => {
-      const files = [
-        'app/(customer)/home.tsx',
-        'app/(customer)/services.tsx',
-        'components/common/date-time-bottom-sheet.tsx',
-        'components/common/time-dropdown-picker.tsx',
-        'app/receipt/[jobId].tsx',
-        'components/common/overdue-job-banner.tsx',
-      ];
-      const hexRe =
-        /(backgroundColor|background|borderColor|borderTopColor|borderBottomColor|color)\s*:\s*['"](#(?:FFF(?:FFF)?|F3F4F6|F9FAFB|F8FAFC|F1F5F9|E2E8F0|EAEFEF|E2ECE8|F6F8F7|0F172A|111827))['"]/i;
-      const offenses: string[] = [];
-
-      for (const rel of files) {
-        const lines = fs.readFileSync(path.join(MOBILE_ROOT, rel), 'utf8').split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          const trimmed = line.trim();
-          if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) continue;
-          const m = line.match(hexRe);
-          if (!m) continue;
-          if (m[1] === 'color' && (m[2].toUpperCase() === '#FFF' || m[2].toUpperCase() === '#FFFFFF')) {
-            continue;
+    it('contains zero isDark, setTheme, or dark theme branches across mobile app & components', () => {
+      const scanDirs = ['app', 'components', 'stores', 'hooks'];
+      const forbidden: string[] = [];
+      for (const dir of scanDirs) {
+        const walk = (d: string) => {
+          for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+            const full = path.join(d, ent.name);
+            if (ent.isDirectory()) walk(full);
+            else if (/\.(ts|tsx)$/.test(ent.name)) {
+              const txt = fs.readFileSync(full, 'utf8');
+              if (
+                txt.includes('isDark') ||
+                txt.includes("theme === 'dark'") ||
+                txt.includes('setTheme') ||
+                txt.includes('0B1120')
+              ) {
+                forbidden.push(path.relative(MOBILE_ROOT, full));
+              }
+            }
           }
-          if (line.includes('isDark') || line.includes('tc.')) continue;
-          offenses.push(`${rel}:${i + 1}: ${trimmed}`);
-        }
+        };
+        walk(path.join(MOBILE_ROOT, dir));
       }
-
-      expect(offenses).toEqual([]);
+      expect(forbidden).toEqual([]);
     });
 
-    it('supports dark mode in tracking map document while preserving Goong attribution', () => {
+    it('keeps Goong light tracking map document & Goong attribution intact', () => {
       const docSrc = fs.readFileSync(
         path.join(MOBILE_ROOT, 'components/common/tracking-map-document.ts'),
         'utf8',
       );
-      expect(docSrc).toContain('isDark');
+      expect(docSrc).not.toContain('isDark');
       expect(docSrc).toContain('goong-attribution');
     });
   });

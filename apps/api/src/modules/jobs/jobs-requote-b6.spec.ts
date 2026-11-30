@@ -194,164 +194,68 @@ describe('JobsService re-quote after expiry (B6, real mongod)', () => {
     await UserModel.deleteMany({});
   });
 
-  it('B6-0 (control): fresh quote lists for the customer', async () => {
+  it('B6-0 (control): acceptJob lists helper in Top 3 for customer', async () => {
     const { customer, helperUser, job } = await seedJob();
-    await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+    await service.acceptJob(String(helperUser._id), String(job._id));
 
-    const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'customer');
-    expect(quotes).toHaveLength(1);
-    expect((quotes[0] as any).total_price).toBe(70000);
-    expect((quotes[0] as any).status).toBe(QuoteStatus.PENDING);
+    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    expect(top.helpers).toHaveLength(1);
+    expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
+    expect(top.helpers[0].total_price).toBeGreaterThanOrEqual(50000);
   });
 
-  it('B6-1: re-quote after expiry lists for the customer (same row revived)', async () => {
+  it('B6-1: withdrawAcceptance -> re-acceptJob reactivates acceptance and lists in Top 3', async () => {
     const { customer, helperUser, job } = await seedJob();
-    const first = await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
-    expect(first.status).toBe(QuoteStatus.PENDING);
+    await service.acceptJob(String(helperUser._id), String(job._id));
 
-    // Mirror the real sweep step 3 exactly: first the quote's expires_at
-    // passes (24h after it was sent), then the 5-minute sweep flips
-    // PENDING -> EXPIRED via updateMany, then re-syncs the job (OPEN, 0).
-    await QuoteModel.updateOne(
-      { _id: first._id },
-      { $set: { expires_at: new Date(Date.now() - 60 * 60 * 1000) } },
-    ).exec();
-    const sweepNow = new Date();
-    const sweepRes = await QuoteModel.updateMany(
-      { status: QuoteStatus.PENDING, expires_at: { $lte: sweepNow } },
-      { $set: { status: QuoteStatus.EXPIRED } },
-    ).exec();
-    expect(sweepRes.modifiedCount).toBe(1);
-    await service.syncJobQuotesState(String(job._id));
-    const jobAfterExpiry = await JobModel.findById(job._id).lean();
-    expect(jobAfterExpiry.status).toBe(JobStatus.OPEN);
-    expect(jobAfterExpiry.total_quotes_count).toBe(0);
-    const expiredRow = await QuoteModel.findById(first._id).lean();
-    expect(expiredRow.status).toBe(QuoteStatus.EXPIRED);
+    await service.withdrawAcceptance(String(helperUser._id), String(job._id));
+    const afterWithdraw = await JobModel.findById(job._id).lean();
+    expect(afterWithdraw.status).toBe(JobStatus.OPEN);
+    expect(afterWithdraw.total_quotes_count).toBe(0);
 
-    // Helper re-quotes the same job (live: 14/11 08:53, toast success).
-    const revived = await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
-    expect(String(revived._id)).toBe(String(first._id)); // revived in place
-    expect(revived.status).toBe(QuoteStatus.PENDING);
-    expect(new Date((revived as any).expires_at).getTime()).toBeGreaterThan(Date.now());
+    await service.acceptJob(String(helperUser._id), String(job._id));
+    const jobAfterReaccept = await JobModel.findById(job._id).lean();
+    expect(jobAfterReaccept.status).toBe(JobStatus.RECEIVING_QUOTES);
+    expect(jobAfterReaccept.total_quotes_count).toBe(1);
 
-    // Server-side ground truth: the row IS PENDING in the DB...
-    const pendingCount = await QuoteModel.countDocuments({
-      job_id: job._id,
-      status: QuoteStatus.PENDING,
-    });
-    expect(pendingCount).toBe(1);
-    const jobAfterRequote = await JobModel.findById(job._id).lean();
-    expect(jobAfterRequote.status).toBe(JobStatus.RECEIVING_QUOTES);
-    expect(jobAfterRequote.total_quotes_count).toBe(1);
+    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    expect(top.helpers).toHaveLength(1);
+    expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
 
-    // ...and the customer list MUST include it. On old code this is the
-    // B6 failure: getJobQuotes returns [] while the row is PENDING.
-    const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'customer');
-    if (quotes.length === 0) {
-      const raw = await QuoteModel.find({ job_id: job._id }).lean();
-      const profile = await HelperModel.findOne({ user_id: helperUser._id }).lean();
-      throw new Error(
-        `B6 REPRODUCED: getJobQuotes returned [] but DB has PENDING quote. ` +
-          `raw quotes: ${JSON.stringify(raw)}; helper profile present: ${!!profile} ` +
-          `(verification_status=${profile?.verification_status}, status=${profile?.status})`,
-      );
-    }
-    expect(quotes).toHaveLength(1);
-    expect((quotes[0] as any).total_price).toBe(70000);
-    expect((quotes[0] as any).status).toBe(QuoteStatus.PENDING);
-
-    // Helper side must also still see its own revived quote.
-    const helperQuotes = await service.getJobQuotes(
+    const helperView = await service.getTopHelpersForJob(
       String(job._id),
       String(helperUser._id),
       'helper',
     );
-    expect(helperQuotes).toHaveLength(1);
+    expect((helperView as any).has_accepted).toBe(true);
   });
 
-  it('B6-2: re-quote with a FULL app-form DTO (dates, notes, materials) still lists', async () => {
-    const { customer, helperUser, job } = await seedJob();
-    const fullDto = {
-      labor_cost: 70000,
-      materials_cost: 10000,
-      estimated_duration: 2,
-      warranty_days: 30,
-      notes: 'Có mang đủ dụng cụ',
-      materials_breakdown: [{ name: 'Nước lau sàn', quantity: 1, unit_price: 10000 }],
-      available_date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      available_time_start: '10:00',
-      available_time_end: '12:00',
-    } as never;
-    const first = await service.submitQuote(String(helperUser._id), String(job._id), fullDto);
-    await QuoteModel.updateOne(
-      { _id: first._id },
-      { $set: { expires_at: new Date(Date.now() - 60 * 60 * 1000) } },
-    ).exec();
-    await QuoteModel.updateMany(
-      { status: QuoteStatus.PENDING, expires_at: { $lte: new Date() } },
-      { $set: { status: QuoteStatus.EXPIRED } },
-    ).exec();
-    await service.syncJobQuotesState(String(job._id));
-
-    // Re-quote with a DIFFERENT full DTO (fields omitted this time, as a
-    // quick re-quote from the app may send them) — the revive path assigns
-    // undefined to several fields on existing.save().
-    const revived = await service.submitQuote(String(helperUser._id), String(job._id), {
-      labor_cost: 70000,
-      materials_cost: 0,
-      estimated_duration: 2,
-    } as never);
-    expect(revived.status).toBe(QuoteStatus.PENDING);
-
-    const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'customer');
-    expect(quotes).toHaveLength(1);
-    expect((quotes[0] as any).total_price).toBe(70000);
-  });
-
-  it('B6-3 (diagnostic): degenerate geo — no helper location, no job coords — still lists', async () => {
+  it('B6-2 (degenerate geo): no helper location, no job coords — still lists in Top 3 with distance_estimated=true', async () => {
     const { customer, helperUser, job } = await seedJob();
     await HelperModel.updateOne({ user_id: helperUser._id }, { $unset: { location: '' } }).exec();
     await JobModel.updateOne({ _id: job._id }, { $unset: { 'address.location': '' } }).exec();
-    const first = await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
-    await QuoteModel.updateOne(
-      { _id: first._id },
-      { $set: { expires_at: new Date(Date.now() - 60 * 60 * 1000) } },
-    ).exec();
-    await QuoteModel.updateMany(
-      { status: QuoteStatus.PENDING, expires_at: { $lte: new Date() } },
-      { $set: { status: QuoteStatus.EXPIRED } },
-    ).exec();
-    await service.syncJobQuotesState(String(job._id));
-    await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+    await service.acceptJob(String(helperUser._id), String(job._id));
 
-    const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'customer');
-    expect(quotes).toHaveLength(1);
+    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    expect(top.helpers).toHaveLength(1);
+    expect(top.helpers[0].distance_estimated).toBe(true);
   });
 
-  it('B6-4 (diagnostic, SUPERSEDED by the R7 owner override): role-branch mechanism — a customer id passed with role helper used to see []', async () => {
+  it('B6-3 (owner override): owner with helper active_role still gets Top 3', async () => {
     const { customer, helperUser, job } = await seedJob();
-    await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+    await service.acceptJob(String(helperUser._id), String(job._id));
 
-    // BEFORE R7 this was the live B6 symptom: the controller passes
-    // user.active_role straight through, and with role 'helper' the query
-    // added helper_id = requesterId, so a CUSTOMER id matched no quote and
-    // the endpoint silently returned []. R7-B6 adds the customer-owner
-    // override in getJobQuotes: when the viewer OWNS the job the customer
-    // view is forced whatever the JWT role is — so the owner now sees the
-    // quote under EITHER role. (The R7-B spec asserts the same fix plus
-    // the non-owner guards; this test stays as the regression record.)
-    const asCustomer = await service.getJobQuotes(
+    const asCustomer = await service.getTopHelpersForJob(
       String(job._id),
       String(customer._id),
       'customer',
     );
-    expect(asCustomer).toHaveLength(1);
-    const asHelperRole = await service.getJobQuotes(
+    expect(asCustomer.helpers).toHaveLength(1);
+    const asHelperRole = await service.getTopHelpersForJob(
       String(job._id),
       String(customer._id),
       'helper',
     );
-    expect(asHelperRole).toHaveLength(1);
+    expect(asHelperRole.helpers).toHaveLength(1);
   });
 });

@@ -1680,11 +1680,30 @@ export class AdminService {
       job.estimated_duration,
     );
 
-    // F4 & R-B11: Kiểm tra giá đơn TRƯỚC atomic claim — cấm claim trước rồi mới check giá làm kẹt đơn
-    const agreedPrice = job.is_fixed_price ? job.fixed_price : job.target_price;
-    if (!agreedPrice || agreedPrice <= 0) {
+    // R24+R25: Đơn phải có nguồn tính giá hợp lệ (dịch vụ chuẩn, giá cam kết, target_price > 0 hoặc bảo hành).
+    const hasPricingSource =
+      Boolean(job.is_warranty) ||
+      (Boolean(job.is_fixed_price) && Number(job.fixed_price) > 0) ||
+      Boolean(job.service_id) ||
+      Number(job.total_price) > 0 ||
+      Number(job.target_price) > 0;
+    if (!hasPricingSource) {
       throw new BadRequestException(
-        'Đơn chưa có giá chốt hoặc giá dự kiến hợp lệ, không thể gán thợ',
+        'Đơn chưa có giá chốt hoặc dịch vụ hợp lệ, không thể gán thợ',
+      );
+    }
+
+    // Tính giá chính xác theo công thức (bảng giá dịch vụ × hệ số hạng thợ + phụ thu km),
+    // trừ đơn giá cam kết (fixed_price) hoặc dịch vụ tùy chỉnh (target_price đã làm base_price trong formula).
+    const formulaCalc = await this.jobsService.calculateFormulaPriceForHelper(job, helperId);
+    const agreedPrice = job.is_fixed_price
+      ? job.fixed_price
+      : job.is_warranty
+        ? 0
+        : formulaCalc.breakdown.total_price;
+    if (agreedPrice < 0 || (!job.is_warranty && agreedPrice <= 0)) {
+      throw new BadRequestException(
+        'Đơn chưa có giá chốt hoặc giá công thức hợp lệ, không thể gán thợ',
       );
     }
 
@@ -1693,6 +1712,16 @@ export class AdminService {
     const targetStatus = isPaid ? JobStatus.CONFIRMED : JobStatus.QUOTE_SELECTED;
 
     // Claim nguyên tử
+    const totalPrice = agreedPrice;
+    const laborCost = job.is_fixed_price || job.is_warranty ? totalPrice : formulaCalc.breakdown.labor_cost;
+    const kmSurcharge = job.is_fixed_price || job.is_warranty ? 0 : formulaCalc.breakdown.km_surcharge;
+    const platformFee = job.is_warranty
+      ? 0
+      : job.is_fixed_price
+        ? Math.round(totalPrice * PLATFORM_FEE_BY_SERVICE.default)
+        : formulaCalc.breakdown.platform_fee;
+    const helperReceives = totalPrice - platformFee;
+
     const claimed = await this.jobModel
       .findOneAndUpdate(
         { _id: job._id, status: job.status, helper_id: null },
@@ -1700,6 +1729,15 @@ export class AdminService {
           $set: {
             helper_id: new Types.ObjectId(helperId),
             status: targetStatus,
+            labor_cost: laborCost,
+            km_surcharge: kmSurcharge,
+            distance_km: formulaCalc.distance_km ?? undefined,
+            distance_estimated: formulaCalc.distance_estimated,
+            total_price: totalPrice,
+            platform_fee: platformFee,
+            helper_receives: helperReceives,
+            pricing_tier: formulaCalc.tierInfo.tier,
+            tier_multiplier: formulaCalc.tierInfo.multiplier,
           },
         },
         { new: true },
@@ -1708,21 +1746,6 @@ export class AdminService {
     if (!claimed) {
       throw new ConflictException('Đơn hàng đã được nhận hoặc gán bởi thao tác khác');
     }
-
-    const totalPrice = agreedPrice;
-    let platformFeeRate: number = PLATFORM_FEE_BY_SERVICE.default;
-    if (job.service_id && this.serviceModel) {
-      const service = await this.serviceModel
-        .findById(job.service_id)
-        .select('platform_fee_percent')
-        .lean()
-        .exec();
-      if (typeof service?.platform_fee_percent === 'number') {
-        platformFeeRate = service.platform_fee_percent / 100;
-      }
-    }
-    const platformFee = Math.round(totalPrice * platformFeeRate);
-    const helperReceives = totalPrice - platformFee;
 
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -1743,7 +1766,7 @@ export class AdminService {
         job_id: new Types.ObjectId(jobId),
         customer_id: job.customer_id,
         helper_id: new Types.ObjectId(helperId),
-        labor_cost: totalPrice,
+        labor_cost: laborCost,
         materials_cost: 0,
         total_price: totalPrice,
         platform_fee: platformFee,
@@ -1840,25 +1863,28 @@ export class AdminService {
     }
 
     if (mode === 'backfill') {
-      const agreedPrice = job.is_fixed_price ? job.fixed_price : job.target_price;
-      if (!agreedPrice || agreedPrice <= 0) {
+      const formulaCalc = await this.jobsService.calculateFormulaPriceForHelper(
+        job,
+        String(job.helper_id),
+      );
+      const agreedPrice = job.is_fixed_price
+        ? job.fixed_price
+        : job.is_warranty
+          ? 0
+          : (job.total_price ?? formulaCalc.breakdown.total_price);
+      if (agreedPrice < 0 || (!job.is_warranty && agreedPrice <= 0)) {
         throw new BadRequestException(
-          'Đơn chưa có giá chốt hoặc giá dự kiến hợp lệ để tạo hợp đồng bù',
+          'Đơn chưa có giá chốt hoặc giá công thức hợp lệ để tạo hợp đồng bù',
         );
       }
-      let platformFeeRate: number = PLATFORM_FEE_BY_SERVICE.default;
-      if (job.service_id && this.serviceModel) {
-        const service = await this.serviceModel
-          .findById(job.service_id)
-          .select('platform_fee_percent')
-          .lean()
-          .exec();
-        if (typeof service?.platform_fee_percent === 'number') {
-          platformFeeRate = service.platform_fee_percent / 100;
-        }
-      }
-      const platformFee = Math.round(agreedPrice * platformFeeRate);
-      const helperReceives = agreedPrice - platformFee;
+      const platformFee = job.is_warranty
+        ? 0
+        : (job.platform_fee ??
+          (job.is_fixed_price
+            ? Math.round(agreedPrice * PLATFORM_FEE_BY_SERVICE.default)
+            : formulaCalc.breakdown.platform_fee));
+      const helperReceives = job.helper_receives ?? agreedPrice - platformFee;
+      const laborCost = job.labor_cost ?? formulaCalc.breakdown.labor_cost;
 
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
@@ -1873,7 +1899,7 @@ export class AdminService {
         job_id: job._id,
         customer_id: job.customer_id,
         helper_id: job.helper_id,
-        labor_cost: agreedPrice,
+        labor_cost: laborCost,
         materials_cost: 0,
         total_price: agreedPrice,
         platform_fee: platformFee,

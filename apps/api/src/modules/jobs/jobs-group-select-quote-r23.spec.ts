@@ -82,71 +82,10 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
     };
   }
 
-  it('đơn nhóm helpers_needed=2: chọn thợ 1/2 giữ RECEIVING_QUOTES, không từ chối báo giá khác, chưa tạo contract', async () => {
-    const { service, jobModel, quoteModel, contractModel, helperModel, notificationsService } =
-      setupService();
-    const customerId = new Types.ObjectId();
-    const h1 = new Types.ObjectId();
-    const q1Id = new Types.ObjectId();
-    const jobId = new Types.ObjectId();
-
-    const job: any = {
-      _id: jobId,
-      customer_id: customerId,
-      title: 'Dọn kho nhóm 2 người',
-      status: JobStatus.RECEIVING_QUOTES,
-      helpers_needed: 2,
-      helper_id: null,
-      team: [],
-      events: [],
-      save: jest.fn().mockResolvedValue(undefined),
-    };
-    const q1: any = {
-      _id: q1Id,
-      job_id: jobId,
-      helper_id: h1,
-      status: QuoteStatus.PENDING,
-      labor_cost: 100000,
-      materials_cost: 0,
-      total_price: 100000,
-      platform_fee: 15000,
-      helper_receives: 85000,
-      warranty_days: 0,
-    };
-
-    jobModel.findById.mockReturnValue(makeQuery(job));
-    quoteModel.findById.mockReturnValue(makeQuery(q1));
-    helperModel.findOne.mockReturnValue(
-      makeQuery({ user_id: { full_name: 'H1', status: 'active' }, status: 'online' }),
-    );
-    quoteModel.findOneAndUpdate.mockReturnValue(makeQuery({ ...q1, status: QuoteStatus.ACCEPTED }));
-    const updatedJob1 = {
-      ...job,
-      helper_id: h1,
-      selected_quote_id: q1Id,
-      status: JobStatus.RECEIVING_QUOTES,
-      events: [],
-      save: jest.fn().mockResolvedValue(undefined),
-    };
-    jobModel.findOneAndUpdate.mockReturnValue(makeQuery(updatedJob1));
-
-    const res = await service.selectQuote(String(customerId), String(jobId), {
-      quote_id: String(q1Id),
-    });
-
-    expect(res.job.status).toBe(JobStatus.RECEIVING_QUOTES);
-    expect(String(res.job.helper_id)).toBe(String(h1));
-    expect(res.contract).toBeNull();
-    expect(quoteModel.updateMany).not.toHaveBeenCalled();
-    expect(notificationsService.notifyQuoteRejected).not.toHaveBeenCalled();
-    expect(contractModel.create).not.toHaveBeenCalled();
-  });
-
-  it('đơn nhóm helpers_needed=2: chọn thợ 2/2 mới chốt CONFIRMED, cộng tổng vào 1 hợp đồng & từ chối báo giá thừa', async () => {
+  it('đơn nhóm helpers_needed=2: chọn thợ 1/2 giữ RECEIVING_QUOTES, chưa tạo contract; chọn 2/2 chốt CONFIRMED + 1 contract cộng tổng', async () => {
     const {
       service,
       jobModel,
-      quoteModel,
       contractModel,
       helperModel,
       notificationsService,
@@ -156,57 +95,95 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
     const h1 = new Types.ObjectId();
     const h2 = new Types.ObjectId();
     const h3 = new Types.ObjectId();
-    const q1Id = new Types.ObjectId();
-    const q2Id = new Types.ObjectId();
-    const q3Id = new Types.ObjectId();
     const jobId = new Types.ObjectId();
 
-    const job: any = {
+    const makeProfile = (uid: Types.ObjectId, name: string, rating: number) => ({
+      user_id: { _id: uid, full_name: name, status: 'active', is_verified: true },
+      verification_status: 'approved',
+      status: 'online',
+      rating,
+      completed_jobs: 10,
+      years_experience: 2,
+      service_ids: [],
+      cancellation_timestamps: [],
+    });
+
+    const jobPick1: any = {
       _id: jobId,
       customer_id: customerId,
       title: 'Dọn kho nhóm 2 người',
       status: JobStatus.RECEIVING_QUOTES,
       helpers_needed: 2,
-      helper_id: h1,
-      selected_quote_id: q1Id,
+      helper_id: null,
+      target_price: 100000,
       team: [],
+      acceptances: [
+        { helper_id: h1, status: 'active', accepted_at: new Date() },
+        { helper_id: h2, status: 'active', accepted_at: new Date() },
+        { helper_id: h3, status: 'active', accepted_at: new Date() },
+      ],
       events: [],
       save: jest.fn().mockResolvedValue(undefined),
     };
-    const q1: any = {
-      _id: q1Id,
-      job_id: jobId,
+
+    const makeFindQuery = (res: any) => ({
+      populate: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue(res),
+    });
+
+    service.serviceModel = { findById: jest.fn(() => makeFindQuery(null)) };
+    service.routingService = { getRoutesBatch: jest.fn().mockResolvedValue(new Map()) };
+
+    // Pick 1/2 (h1)
+    jobModel.findById.mockReturnValue(makeFindQuery(jobPick1));
+    helperModel.findOne.mockReturnValue(
+      makeFindQuery({
+        user_id: { full_name: 'H1', status: 'active', is_verified: true },
+        verification_status: 'approved',
+        status: 'online',
+      }),
+    );
+    helperModel.find = jest.fn(() =>
+      makeFindQuery([makeProfile(h1, 'H1', 5), makeProfile(h2, 'H2', 3.5), makeProfile(h3, 'H3', 2)]),
+    );
+    jobModel.findOneAndUpdate
+      .mockReturnValueOnce(makeFindQuery({ ...jobPick1 }))
+      .mockReturnValueOnce(
+        makeFindQuery({
+          ...jobPick1,
+          helper_id: h1,
+          status: JobStatus.RECEIVING_QUOTES,
+          events: [],
+          save: jest.fn().mockResolvedValue(undefined),
+        }),
+      );
+
+    const res1 = await service.selectHelperFromTop3(String(customerId), String(jobId), {
+      helper_id: String(h1),
+    });
+    expect(res1.job.status).toBe(JobStatus.RECEIVING_QUOTES);
+    expect(res1.contract).toBeNull();
+    expect(contractModel.create).not.toHaveBeenCalled();
+
+    // Pick 2/2 (h2)
+    const jobPick2: any = {
+      ...jobPick1,
       helper_id: h1,
-      status: QuoteStatus.ACCEPTED,
       labor_cost: 100000,
-      materials_cost: 0,
+      km_surcharge: 0,
       total_price: 100000,
       platform_fee: 15000,
       helper_receives: 85000,
-      warranty_days: 3,
+      acceptances: [
+        { helper_id: h1, status: 'selected', accepted_at: new Date() },
+        { helper_id: h2, status: 'active', accepted_at: new Date() },
+        { helper_id: h3, status: 'active', accepted_at: new Date() },
+      ],
     };
-    const q2: any = {
-      _id: q2Id,
-      job_id: jobId,
-      helper_id: h2,
-      status: QuoteStatus.PENDING,
-      labor_cost: 200000,
-      materials_cost: 50000,
-      total_price: 250000,
-      platform_fee: 37500,
-      helper_receives: 212500,
-      warranty_days: 7,
-    };
-
-    jobModel.findById.mockReturnValue(makeQuery(job));
-    quoteModel.findById.mockReturnValue(makeQuery(q2));
-    helperModel.findOne.mockReturnValue(
-      makeQuery({ user_id: { full_name: 'H2', status: 'active' }, status: 'online' }),
-    );
-    quoteModel.findOneAndUpdate.mockReturnValue(makeQuery({ ...q2, status: QuoteStatus.ACCEPTED }));
-
     const updatedJob2: any = {
-      ...job,
+      ...jobPick2,
       status: JobStatus.CONFIRMED,
       team: [
         {
@@ -214,49 +191,62 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
           role: 'member',
           status: 'accepted',
           split_percent: 0,
-          quote_id: q2Id,
-          fixed_payout: 212500,
+          fixed_payout: 85000,
+          labor_cost: 100000,
+          km_surcharge: 0,
+          platform_fee: 15000,
+          total_price: 100000,
         },
       ],
       events: [],
       save: jest.fn().mockResolvedValue(undefined),
     };
-    jobModel.findOneAndUpdate.mockReturnValue(makeQuery(updatedJob2));
-    quoteModel.find
-      .mockReturnValueOnce(makeQuery([{ _id: q3Id, helper_id: h3 }]))
-      .mockReturnValueOnce(makeQuery([q1, { ...q2, status: QuoteStatus.ACCEPTED }]));
+    const afterExpire: any = {
+      ...updatedJob2,
+      acceptances: [
+        { helper_id: h1, status: 'selected' },
+        { helper_id: h2, status: 'selected' },
+        { helper_id: h3, status: 'active' },
+      ],
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    jobModel.findById
+      .mockReturnValueOnce(makeFindQuery(jobPick2))
+      .mockReturnValueOnce(makeFindQuery(afterExpire));
+    helperModel.findOne.mockReturnValue(
+      makeFindQuery({
+        user_id: { full_name: 'H2', status: 'active', is_verified: true },
+        verification_status: 'approved',
+        status: 'online',
+      }),
+    );
+    helperModel.find = jest.fn(() =>
+      makeFindQuery([makeProfile(h2, 'H2', 3.5), makeProfile(h3, 'H3', 2)]),
+    );
+    jobModel.findOneAndUpdate
+      .mockReturnValueOnce(makeFindQuery({ ...jobPick2 }))
+      .mockReturnValueOnce(makeFindQuery(updatedJob2));
     contractModel.create.mockImplementation(async (doc: any) => ({
       _id: new Types.ObjectId(),
       ...doc,
     }));
 
-    const res = await service.selectQuote(String(customerId), String(jobId), {
-      quote_id: String(q2Id),
+    const res2 = await service.selectHelperFromTop3(String(customerId), String(jobId), {
+      helper_id: String(h2),
     });
 
-    expect(res.job.status).toBe(JobStatus.CONFIRMED);
+    expect(res2.job.status).toBe(JobStatus.CONFIRMED);
     expect(contractModel.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        labor_cost: 300000,
-        materials_cost: 50000,
-        total_price: 350000,
-        platform_fee: 52500,
-        helper_receives: 297500,
-        warranty_days: 7,
+        labor_cost: 200000,
+        total_price: 200000,
+        platform_fee: 30000,
+        helper_receives: 170000,
       }),
     );
-    expect(quoteModel.updateMany).toHaveBeenCalled();
-    expect(notificationsService.notifyQuoteRejected).toHaveBeenCalledWith(
-      String(h3),
-      'Dọn kho nhóm 2 người',
-      String(jobId),
-      String(q3Id),
-    );
-    expect(gateway.emitToUser).toHaveBeenCalledWith(
-      String(h3),
-      expect.any(String),
-      expect.objectContaining({ quote_id: String(q3Id) }),
-    );
+    expect(notificationsService.notifyQuoteAccepted).toHaveBeenCalled();
+    expect(gateway.emitToUser).toHaveBeenCalled();
   });
 
   it('creditJobPayout giải ngân đúng fixed_payout cho từng thợ báo giá + giữ nguyên split_percent cho thợ do lead mời', async () => {

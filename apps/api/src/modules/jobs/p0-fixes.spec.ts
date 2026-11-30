@@ -105,7 +105,7 @@ describe('ĐỢT 1 — P0 Regression & Correctness Specs', () => {
     jobsService = module.get<JobsService>(JobsService);
   });
 
-  describe('Q0: rejectJob / unrejectJob / withdrawQuote', () => {
+  describe('Q0: rejectJob / unrejectJob / withdrawQuote / withdrawAcceptance', () => {
     it('rejectJob: chặn nếu helper đã được chỉ định cho đơn', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
@@ -122,72 +122,69 @@ describe('ĐỢT 1 — P0 Regression & Correctness Specs', () => {
       );
     });
 
-    it('rejectJob: chuyển quote PENDING sang WITHDRAWN và đồng bộ số quote', async () => {
+    it('rejectJob: cập nhật acceptance sang withdrawn và đồng bộ trạng thái đơn', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
       jobModel.findById.mockReturnValue({
         exec: jest.fn().mockResolvedValue({
           _id: new Types.ObjectId(jobId),
           status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [],
         }),
       });
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(0) });
 
       const res = await (jobsService as any).rejectJob(helperId, jobId);
       expect(res.success).toBe(true);
-      expect(quoteModel.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ status: QuoteStatus.PENDING }),
-        { $set: { status: QuoteStatus.WITHDRAWN } },
-      );
+      expect(jobModel.findByIdAndUpdate).toHaveBeenCalled();
     });
 
-    it('unrejectJob: khôi phục quote WITHDRAWN về PENDING và đồng bộ lại số quote', async () => {
+    it('unrejectJob: hiện lại đơn bị bỏ qua và đồng bộ trạng thái', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
       jobModel.findById.mockReturnValue({
         exec: jest.fn().mockResolvedValue({
           _id: new Types.ObjectId(jobId),
           status: JobStatus.OPEN,
+          acceptances: [],
         }),
       });
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(1) });
 
       const res = await (jobsService as any).unrejectJob(helperId, jobId);
       expect(res.success).toBe(true);
-      expect(quoteModel.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ status: QuoteStatus.WITHDRAWN }),
-        { $set: { status: QuoteStatus.PENDING } },
-      );
       expect(jobModel.findByIdAndUpdate).toHaveBeenCalled();
     });
 
-    it('withdrawQuote: cho phép thợ tự rút báo giá đang PENDING', async () => {
+    it('withdrawQuote: trả 410 Gone và withdrawAcceptance cho phép thợ tự rút nhận đơn', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
+      await expect((jobsService as any).withdrawQuote()).rejects.toMatchObject({ status: 410 });
+
       jobModel.findById.mockReturnValue({
         exec: jest.fn().mockResolvedValue({
           _id: new Types.ObjectId(jobId),
           status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [],
         }),
       });
-      const mockQuote = {
-        status: QuoteStatus.PENDING,
-        save: jest.fn().mockResolvedValue({ status: QuoteStatus.WITHDRAWN }),
-      };
-      quoteModel.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(mockQuote) });
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(0) });
+      jobModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({
+          _id: new Types.ObjectId(jobId),
+          status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [],
+        }),
+      });
 
-      const res = await (jobsService as any).withdrawQuote(helperId, jobId);
+      const res = await (jobsService as any).withdrawAcceptance(helperId, jobId);
       expect(res.success).toBe(true);
-      expect(mockQuote.status).toBe(QuoteStatus.WITHDRAWN);
-      expect(mockQuote.save).toHaveBeenCalled();
     });
   });
 
-  describe('Q0: submitQuote tái kích hoạt báo giá WITHDRAWN thay vì dính lỗi duplicate key E11000', () => {
-    it('nếu đã có báo giá cũ WITHDRAWN, cập nhật lại thành PENDING với giá mới', async () => {
+  describe('Q0: acceptJob tái kích hoạt lượt nhận đơn đã withdrawn & submitQuote trả 410 Gone', () => {
+    it('nếu đã có acceptance cũ withdrawn, cập nhật lại thành active', async () => {
       const helperId = new Types.ObjectId().toString();
       const jobId = new Types.ObjectId().toString();
+      await expect((jobsService as any).submitQuote()).rejects.toMatchObject({ status: 410 });
+
       jobModel.findById.mockReturnValue({
         exec: jest.fn().mockResolvedValue({
           _id: new Types.ObjectId(jobId),
@@ -197,6 +194,7 @@ describe('ĐỢT 1 — P0 Regression & Correctness Specs', () => {
           preferred_time_start: '09:00',
           preferred_time_end: '11:00',
           estimated_duration: 2,
+          acceptances: [{ helper_id: new Types.ObjectId(helperId), status: 'withdrawn' }],
         }),
       });
       helperModel.findOne.mockReturnValue({
@@ -208,26 +206,18 @@ describe('ĐỢT 1 — P0 Regression & Correctness Specs', () => {
           }),
         }),
       });
-      const withdrawnQuote = {
-        status: QuoteStatus.WITHDRAWN,
-        labor_cost: 100000,
-        materials_cost: 0,
-        total_price: 100000,
-        save: jest.fn().mockResolvedValue({}),
-      };
-      quoteModel.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(withdrawnQuote) });
-      quoteModel.countDocuments.mockReturnValue({ exec: jest.fn().mockResolvedValue(1) });
+      jobModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue({
+          _id: new Types.ObjectId(jobId),
+          status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [{ helper_id: new Types.ObjectId(helperId), status: 'active' }],
+        }),
+      });
       jest.spyOn(jobsService, 'checkHelperScheduleConflict').mockResolvedValue(undefined as any);
+      jest.spyOn(jobsService, 'invalidateMatchingCache' as any).mockResolvedValue(undefined);
 
-      await jobsService.submitQuote(helperId, jobId, {
-        labor_cost: 150000,
-        estimated_duration: 2,
-      } as any);
-
-      expect(withdrawnQuote.status).toBe(QuoteStatus.PENDING);
-      expect(withdrawnQuote.labor_cost).toBe(150000);
-      expect(withdrawnQuote.save).toHaveBeenCalled();
-      expect(quoteModel.create).not.toHaveBeenCalled();
+      const res = await jobsService.acceptJob(helperId, jobId);
+      expect(res.accepted).toBe(true);
     });
   });
 

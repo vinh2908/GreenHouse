@@ -17,13 +17,10 @@ async function main() {
       location: { type: 'Point', coordinates: [106.701, 10.731] },
     },
   } as any);
-  const quote = await jobs.submitQuote(qa.accounts.helper.id, String(job._id), {
-    labor_cost: 200000,
-    estimated_duration: 6, // G12 (H7): trần duration 12 giờ — fixture cũ 60 giờ sẽ 400
-  } as any);
+  await jobs.acceptJob(qa.accounts.helper.id, String(job._id));
   const fixtures = {
     jobId: String(job._id),
-    quoteId: String(quote._id),
+    acceptanceHelperId: qa.accounts.helper.id,
     serviceId: qa.serviceId,
     helperId: qa.accounts.helper.id,
     customerId: qa.accounts.customer.id,

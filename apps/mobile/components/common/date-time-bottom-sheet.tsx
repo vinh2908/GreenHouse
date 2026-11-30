@@ -824,7 +824,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     confirmBtnText: {
       fontSize: fs(15),
       fontWeight: '800',
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
     },
     segToggle: {
       flexDirection: 'row',
@@ -857,7 +857,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       color: tc.textMuted,
     },
     segBtnTextActive: {
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
       fontWeight: '800',
     },
     previewContainer: {
@@ -870,7 +870,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     previewText: {
       fontSize: fs(28),
       fontWeight: '800',
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
       fontVariant: ['tabular-nums'],
       letterSpacing: -0.2,
     },
@@ -888,7 +888,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     },
     // Calendar styles
     calBox: {
-      backgroundColor: tc.isDark ? tc.background : tc.surface,
+      backgroundColor: tc.surface,
       borderWidth: 1,
       borderColor: tc.border,
       borderRadius: 14,
@@ -1003,7 +1003,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       top: '50%',
       height: ITEM_HEIGHT,
       marginTop: -ITEM_HEIGHT / 2,
-      backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+      backgroundColor: '#DCFCE7',
       borderWidth: 1.5,
       borderColor: '#16A34A',
       borderRadius: 14,
@@ -1046,7 +1046,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     wheelSepText: {
       fontSize: fs(24),
       fontWeight: '800',
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
     },
     wheelFadeTop: {
       position: 'absolute',
@@ -1054,7 +1054,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       left: 0,
       right: 0,
       height: 44,
-      backgroundColor: tc.isDark ? 'rgba(30, 41, 59, 0.8)' : 'rgba(255, 255, 255, 0.75)',
+      backgroundColor: 'rgba(255, 255, 255, 0.75)',
       zIndex: 2,
     },
     wheelFadeBottom: {
@@ -1063,7 +1063,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       left: 0,
       right: 0,
       height: 44,
-      backgroundColor: tc.isDark ? 'rgba(30, 41, 59, 0.8)' : 'rgba(255, 255, 255, 0.75)',
+      backgroundColor: 'rgba(255, 255, 255, 0.75)',
       zIndex: 2,
     },
     // Sheet Chips styles
@@ -1092,7 +1092,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       justifyContent: 'center',
     },
     sheetChipActive: {
-      backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+      backgroundColor: '#DCFCE7',
       borderColor: '#16A34A',
     },
     sheetChipText: {
@@ -1102,7 +1102,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       fontVariant: ['tabular-nums'],
     },
     sheetChipTextActive: {
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
       fontWeight: '800',
     },
     sheetChipTag: {
@@ -1114,14 +1114,14 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       borderRadius: 999,
     },
     sheetChipTagNew: {
-      backgroundColor: tc.isDark ? '#064E3B' : '#DCFCE7',
+      backgroundColor: '#DCFCE7',
       borderWidth: 1,
       borderColor: '#16A34A',
     },
     sheetChipTagNight: {
-      backgroundColor: tc.isDark ? '#7F1D1D' : '#FEE2E2',
+      backgroundColor: '#FEE2E2',
       borderWidth: 1,
-      borderColor: tc.isDark ? '#EF4444' : '#FCA5A5',
+      borderColor: '#FCA5A5',
     },
     sheetChipTagText: {
       fontSize: fs(8),
@@ -1129,10 +1129,10 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       letterSpacing: 0.2,
     },
     sheetChipTagTextNew: {
-      color: tc.isDark ? '#34D399' : '#047857',
+      color: '#047857',
     },
     sheetChipTagTextNight: {
-      color: tc.isDark ? '#FCA5A5' : '#DC2626',
+      color: '#DC2626',
     },
     sheetOddRow: {
       marginTop: 4,

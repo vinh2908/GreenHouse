@@ -25,7 +25,7 @@ import {
   useHelperReviews,
   useJobDetail,
   useReplyReview,
-  useSelectQuote,
+  useSelectHelper,
   useFavorites,
   useAddFavorite,
   useRemoveFavorite,
@@ -45,10 +45,10 @@ import {
 } from '@/components/ui';
 
 export default function HelperPublicProfileScreen() {
-  const { id, jobId, quoteId } = useLocalSearchParams<{
+  const { id, jobId, canSelect } = useLocalSearchParams<{
     id: string;
     jobId?: string;
-    quoteId?: string;
+    canSelect?: string;
   }>();
   const router = useRouter();
   const { t, fs, lang } = useTranslation();
@@ -85,7 +85,7 @@ export default function HelperPublicProfileScreen() {
   // B113: đang xem hồ sơ thợ → nhận helper:status_changed để cập nhật trạng thái ngay
   useHelperStatusSocket(id);
   const { data: reviewsData, isLoading: rLoading } = useHelperReviews(id);
-  const selectQuote = useSelectQuote();
+  const selectHelper = useSelectHelper();
   // B1: thợ trả lời đánh giá của chính mình (chỉ hiện khi đang xem hồ sơ của mình)
   // S12: route id có thể là user id (favorites, job-detail) hoặc Helper doc id
   // ((helper)/profile fallback) — so với cả hai.
@@ -241,18 +241,18 @@ export default function HelperPublicProfileScreen() {
         lang === 'en' ? 'Select or create a job to chat' : 'Chọn hoặc tạo đơn hàng để nhắn tin',
       text2:
         lang === 'en'
-          ? 'The chat will automatically open when you select helper quote.'
-          : 'Cuộc trò chuyện sẽ tự động mở khi bạn chọn báo giá của thợ.',
+          ? 'The chat will automatically open when you select a helper.'
+          : 'Cuộc trò chuyện sẽ tự động mở khi bạn chọn thợ cho đơn.',
     });
     router.push('/(customer)/booking');
   };
 
   const handleHireHelper = async () => {
-    if (jobId && quoteId) {
+    if (jobId && canSelect === '1' && id) {
       try {
-        await selectQuote.mutateAsync({
+        await selectHelper.mutateAsync({
           jobId,
-          quote_id: quoteId,
+          helper_id: String(id),
           scheduled_at: hireJobScheduledAt,
         });
         Toast.show({
@@ -267,7 +267,7 @@ export default function HelperPublicProfileScreen() {
       } catch (err: any) {
         const msg =
           err?.response?.data?.message ||
-          (lang === 'en' ? 'Unable to select this quote' : 'Chưa thể chọn báo giá này');
+          (lang === 'en' ? 'Unable to select this helper' : 'Chưa thể chọn thợ này');
         Toast.show({ type: 'error', text1: msg });
       }
       return;
@@ -879,20 +879,20 @@ export default function HelperPublicProfileScreen() {
           />
           <Button
             title={
-              quoteId
+              jobId && canSelect === '1'
                 ? lang === 'en'
-                  ? 'Accept quote'
-                  : 'Chấp nhận báo giá'
+                  ? 'Select helper'
+                  : 'Chọn thợ này'
                 : lang === 'en'
                   ? 'Hire this helper'
                   : 'Thuê thợ này'
             }
             style={{ flex: 1 }}
-            loading={selectQuote.isPending}
+            loading={selectHelper.isPending}
             icon={<CheckCircle2 size={18} color="#fff" />}
             onPress={handleHireHelper}
           />
-          {isCustomer && !quoteId && (
+          {isCustomer && !(jobId && canSelect === '1') && (
             <Button
               title={lang === 'en' ? 'Monthly contract' : 'Thuê theo tháng'}
               variant="secondary"

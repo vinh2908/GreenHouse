@@ -265,28 +265,28 @@ describe('JobsService quote expiry (B3)', () => {
     service = module.get<JobsService>(JobsService);
   });
 
-  it('B3-1: sweep hết hạn báo giá riêng lẻ → đơn hết báo giá phải về OPEN + count 0 (không còn nhãn "Có báo giá" giả)', async () => {
+  it('B3-1: sweep hết hạn 72h đơn → đơn EXPIRED, acceptances bị chuyển expired và reset count 0', async () => {
     const helperId = new Types.ObjectId();
-    // Đơn còn hạn 72h nhưng báo giá đã quá hạn riêng lẻ (expires_at đã qua).
-    const job = makeJob({ status: JobStatus.RECEIVING_QUOTES, total_quotes_count: 1 });
-    const quote = makeQuote(job._id, helperId, {
+    const acc: any = { helper_id: helperId, status: 'active', accepted_at: new Date() };
+    const job = makeJob({
+      status: JobStatus.RECEIVING_QUOTES,
+      total_quotes_count: 1,
       expires_at: new Date(Date.now() - 60 * 60 * 1000),
+      acceptances: [acc],
     });
 
     await service.sweepExpiredJobsAndQuotes();
 
-    expect(quote.status).toBe(QuoteStatus.EXPIRED);
-    // Code cũ: job vẫn RECEIVING_QUOTES + total_quotes_count 1 → test này FAIL.
-    expect(job.status).toBe(JobStatus.OPEN);
+    expect(job.status).toBe(JobStatus.EXPIRED);
+    expect(acc.status).toBe('expired');
     expect(job.total_quotes_count).toBe(0);
   });
 
-  it('B3-2: sweep hết hạn đơn → đơn EXPIRED và total_quotes_count reset 0 (báo giá cũng EXPIRED)', async () => {
+  it('B3-2: sweep hết hạn đơn 72h → báo giá cũ (nếu còn) cũng được đánh dấu EXPIRED', async () => {
     const helperId = new Types.ObjectId();
     const job = makeJob({
       status: JobStatus.RECEIVING_QUOTES,
       total_quotes_count: 1,
-      // Đơn hết hạn 1 giờ trước (vd: đơn SOS tạo cách đây > 2 giờ).
       expires_at: new Date(Date.now() - 60 * 60 * 1000),
     });
     const quote = makeQuote(job._id, helperId, {
@@ -297,43 +297,12 @@ describe('JobsService quote expiry (B3)', () => {
 
     expect(job.status).toBe(JobStatus.EXPIRED);
     expect(quote.status).toBe(QuoteStatus.EXPIRED);
-    // Code cũ: total_quotes_count vẫn 1 → test này FAIL.
     expect(job.total_quotes_count).toBe(0);
   });
 
-  it('B3-3: khách từ chối báo giá PENDING cuối cùng → đơn phải về OPEN + count 0', async () => {
-    const helperId = new Types.ObjectId();
-    const job = makeJob({ status: JobStatus.RECEIVING_QUOTES, total_quotes_count: 1 });
-    const quote = makeQuote(job._id, helperId, { status: QuoteStatus.PENDING });
-
-    await service.rejectQuote(String(job.customer_id), String(job._id), String(quote._id));
-
-    expect(quote.status).toBe(QuoteStatus.REJECTED);
-    // Code cũ: rejectQuote không sync → job vẫn RECEIVING_QUOTES → FAIL.
-    expect(job.status).toBe(JobStatus.OPEN);
-    expect(job.total_quotes_count).toBe(0);
-  });
-
-  it('B3-4: submitQuote trên đơn sắp hết hạn (cửa sổ còn 1 giờ) → hạn báo giá bị capped ở hạn đơn, không hứa 24h giả', async () => {
-    const helperId = new Types.ObjectId();
-    const jobExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    const job = makeJob({
-      status: JobStatus.OPEN,
-      total_quotes_count: 0,
-      expires_at: jobExpiresAt,
-    });
-
-    const created = await service.submitQuote(String(helperId), String(job._id), {
-      labor_cost: 70000,
-      materials_cost: 0,
-      estimated_duration: 2,
-    } as never);
-
-    // Code cũ: expires_at = now + 24h → test này FAIL.
-    expect(new Date((created as any).expires_at).getTime()).toBe(jobExpiresAt.getTime());
-    expect((created as any).status).toBe(QuoteStatus.PENDING);
-    expect(job.status).toBe(JobStatus.RECEIVING_QUOTES);
-    expect(job.total_quotes_count).toBe(1);
+  it('B3-3: submitQuote & rejectQuote bị gỡ bỏ trả về 410 Gone', async () => {
+    await expect(service.submitQuote()).rejects.toMatchObject({ status: 410 });
+    await expect(service.rejectQuote()).rejects.toMatchObject({ status: 410 });
   });
 });
 

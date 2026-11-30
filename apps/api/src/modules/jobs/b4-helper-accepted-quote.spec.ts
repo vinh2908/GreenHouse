@@ -87,7 +87,7 @@ describe('JobsService.getJobQuotes (B4: helper sees own accepted quote)', () => 
     return { service, quoteModel, getQuery: () => capturedQuery };
   }
 
-  it('(a) helper thấy báo giá accepted của chính mình (kèm pending)', async () => {
+  it('(a) helper thấy báo giá accepted/rejected lịch sử của chính mình (không còn PENDING trên đơn mở)', async () => {
     const acceptedQuote = {
       _id: new Types.ObjectId(),
       job_id: jobId,
@@ -95,20 +95,20 @@ describe('JobsService.getJobQuotes (B4: helper sees own accepted quote)', () => 
       status: 'accepted',
       total_price: 70000,
     };
-    const pendingQuote = {
+    const rejectedQuote = {
       _id: new Types.ObjectId(),
       job_id: jobId,
       helper_id: helperId,
-      status: 'pending',
+      status: 'rejected',
       total_price: 80000,
     };
-    const { service, getQuery } = buildService([acceptedQuote, pendingQuote]);
+    const { service, getQuery } = buildService([acceptedQuote, rejectedQuote]);
 
     const quotes = await service.getJobQuotes(jobId, helperId, 'helper');
 
-    expect(getQuery().status).toEqual({ $in: expect.arrayContaining(['pending', 'accepted']) });
+    expect(getQuery().status).toEqual({ $in: ['accepted', 'rejected'] });
     expect(quotes).toHaveLength(2);
-    expect(quotes.map((q: any) => q.status).sort()).toEqual(['accepted', 'pending']);
+    expect(quotes.map((q: any) => q.status).sort()).toEqual(['accepted', 'rejected']);
   });
 
   it('(b) helper vẫn chỉ thấy báo giá của chính mình, không thấy của thợ khác', async () => {
@@ -135,7 +135,7 @@ describe('JobsService.getJobQuotes (B4: helper sees own accepted quote)', () => 
     expect(String((quotes[0] as any).helper_id)).toBe(helperId);
   });
 
-  it('(c) phía customer không đổi: vẫn thấy pending/rejected/accepted', async () => {
+  it('(c) phía customer chỉ thấy lịch sử accepted/rejected (đơn cũ), không thấy pending trên đơn mở', async () => {
     const acceptedQuote = {
       _id: new Types.ObjectId(),
       job_id: jobId,
@@ -148,7 +148,7 @@ describe('JobsService.getJobQuotes (B4: helper sees own accepted quote)', () => 
     const quotes = await service.getJobQuotes(jobId, customerId, 'customer');
 
     expect(getQuery().status).toEqual({
-      $in: expect.arrayContaining(['pending', 'rejected', 'accepted']),
+      $in: ['accepted', 'rejected'],
     });
     expect(quotes).toHaveLength(1);
     expect((quotes[0] as any).status).toBe('accepted');

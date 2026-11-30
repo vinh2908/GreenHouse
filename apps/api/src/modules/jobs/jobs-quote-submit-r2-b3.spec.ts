@@ -169,121 +169,44 @@ describe('JobsService submitQuote (R2-B3, real documents)', () => {
     return { customerId, helperId, job, quote };
   }
 
-  /** Exact payload the mobile/web quote form sends (labor 70.000₫, 3h). */
-  function submit(svc: JobsService, helperId: Types.ObjectId, job: any) {
-    return svc.submitQuote(String(helperId), String(job._id), {
-      labor_cost: 70000,
-      estimated_duration: 3,
-    } as never);
+  /** R24+R25: Helpers use acceptJob instead of submitQuote (which now returns 410 Gone). */
+  function accept(svc: JobsService, helperId: Types.ObjectId, job: any) {
+    return svc.acceptJob(String(helperId), String(job._id));
   }
 
-  async function dbQuote(job: any, helperId: Types.ObjectId) {
-    return QuoteModel.findOne({ job_id: job._id, helper_id: helperId }).lean();
+  async function dbAcceptance(job: any, helperId: Types.ObjectId) {
+    const doc = await JobModel.findById(job._id).lean();
+    return (doc?.acceptances ?? []).find((a: any) => String(a.helper_id) === String(helperId));
   }
 
-  it('R2-B3-1 (exoneration): EXPIRED reuse on a REAL document persists PENDING, visible both sides', async () => {
-    const { customerId, helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
+  it('R2-B3-1: submitQuote returns 410 Gone and acceptJob persists active acceptance on real document', async () => {
+    const { helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
     const svc = buildService();
 
-    const res = await submit(svc, helperId, job);
+    await expect(svc.submitQuote()).rejects.toMatchObject({ status: 410 });
+    const res = await accept(svc, helperId, job);
 
-    expect((res as any).status).toBe(QuoteStatus.PENDING);
-    const row = await dbQuote(job, helperId);
-    expect(row?.status).toBe(QuoteStatus.PENDING);
-    expect(row?.total_price).toBe(70000);
+    expect(res.accepted).toBe(true);
+    const acc = await dbAcceptance(job, helperId);
+    expect(acc?.status).toBe('active');
     const jobAfter = await JobModel.findById(job._id).lean();
     expect(jobAfter?.status).toBe(JobStatus.RECEIVING_QUOTES);
     expect(jobAfter?.total_quotes_count).toBe(1);
-    expect(
-      (await svc.getJobQuotes(String(job._id), String(customerId), 'customer')) as any[],
-    ).toHaveLength(1);
-    expect(
-      (await svc.getJobQuotes(String(job._id), String(helperId), 'helper')) as any[],
-    ).toHaveLength(1);
-    // A re-submit now MUST Conflict (a PENDING row exists) — the live second
-    // submit did not, so no PENDING row had persisted from the first.
-    await expect(submit(svc, helperId, job)).rejects.toMatchObject({ status: 409 });
+    await expect(accept(svc, helperId, job)).rejects.toMatchObject({ status: 409 });
   }, 60000);
 
-  it('R2-B3-2: notifyNewQuote throws AFTER save → submit still resolves, quote PENDING', async () => {
-    const { helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
-    const throwingNotif = {
-      notifyNewQuote: jest.fn().mockRejectedValue(new Error('FCM boom')),
-      notifyAdmins: jest.fn().mockResolvedValue(undefined),
-      create: jest.fn().mockResolvedValue({}),
-    };
-    const svc = buildService(throwingNotif);
-
-    const res = await submit(svc, helperId, job);
-
-    expect((res as any).status).toBe(QuoteStatus.PENDING);
-    expect((await dbQuote(job, helperId))?.status).toBe(QuoteStatus.PENDING);
-  }, 60000);
-
-  it('R2-B3-3: gateway.emitToUser throws AFTER save → submit still resolves, quote PENDING', async () => {
-    const { helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
-    const throwingGw = {
-      emitToUser: jest.fn(() => {
-        throw new Error('socket boom');
-      }),
-      emitToJob: jest.fn(),
-    };
-    const svc = buildService(undefined, throwingGw);
-
-    const res = await submit(svc, helperId, job);
-
-    expect((res as any).status).toBe(QuoteStatus.PENDING);
-    expect((await dbQuote(job, helperId))?.status).toBe(QuoteStatus.PENDING);
-  }, 60000);
-
-  it('R2-B3-4: syncJobQuotesState throws AFTER save → submit still resolves, quote PENDING', async () => {
-    const { helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
-    const svc = buildService();
-    const origCountDocuments = (QuoteModel as any).countDocuments;
-    (QuoteModel as any).countDocuments = () => ({
-      exec: async () => {
-        throw new Error('sync boom');
-      },
-    });
-    try {
-      const res = await submit(svc, helperId, job);
-      expect((res as any).status).toBe(QuoteStatus.PENDING);
-    } finally {
-      (QuoteModel as any).countDocuments = origCountDocuments;
-    }
-    expect((await dbQuote(job, helperId))?.status).toBe(QuoteStatus.PENDING);
-  }, 60000);
-
-  it('R2-B3-5: helper total_quotes_sent $inc throws AFTER save → submit still resolves, quote PENDING', async () => {
-    const { helperId, job } = await seed({ quoteStatus: QuoteStatus.EXPIRED });
-    const svc = buildService();
-    const origUpdateOne = (HelperModel as any).updateOne;
-    (HelperModel as any).updateOne = () => ({
-      exec: async () => {
-        throw new Error('inc boom');
-      },
-    });
-    try {
-      const res = await submit(svc, helperId, job);
-      expect((res as any).status).toBe(QuoteStatus.PENDING);
-    } finally {
-      (HelperModel as any).updateOne = origUpdateOne;
-    }
-    expect((await dbQuote(job, helperId))?.status).toBe(QuoteStatus.PENDING);
-  }, 60000);
-
-  it('R2-B3-6: fresh create + notifyNewQuote throws → submit still resolves, quote PENDING', async () => {
+  it('R2-B3-2: notifications.create throws AFTER save → acceptJob still resolves, acceptance active', async () => {
     const { helperId, job } = await seed({});
     const throwingNotif = {
       notifyNewQuote: jest.fn().mockRejectedValue(new Error('FCM boom')),
       notifyAdmins: jest.fn().mockResolvedValue(undefined),
-      create: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockRejectedValue(new Error('FCM boom')),
     };
     const svc = buildService(throwingNotif);
 
-    const res = await submit(svc, helperId, job);
+    const res = await accept(svc, helperId, job);
 
-    expect((res as any).status).toBe(QuoteStatus.PENDING);
-    expect((await dbQuote(job, helperId))?.status).toBe(QuoteStatus.PENDING);
+    expect(res.accepted).toBe(true);
+    expect((await dbAcceptance(job, helperId))?.status).toBe('active');
   }, 60000);
 });

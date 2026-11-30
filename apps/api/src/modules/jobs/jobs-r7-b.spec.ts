@@ -240,37 +240,36 @@ describe('R7-B (B6 owner override + duplicate completion notification, real mong
     jest.clearAllMocks();
   });
 
-  describe('getJobQuotes customer-owner override (R7-B6)', () => {
-    it('R7-B6-1 (control): owner with role customer sees the quote', async () => {
+  describe('getTopHelpersForJob customer-owner override & old quotes hidden (R24+R25)', () => {
+    it('R7-B6-1 (control): owner with role customer sees accepted helper in Top 3 & getJobQuotes hides old PENDING quotes', async () => {
       const { customer, helperUser, job } = await seedJob();
-      await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+      await service.acceptJob(String(helperUser._id), String(job._id));
+
+      const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+      expect(top.helpers).toHaveLength(1);
+      expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
 
       const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'customer');
-      expect(quotes).toHaveLength(1);
-      expect((quotes[0] as any).total_price).toBe(70000);
+      expect(quotes).toEqual([]);
     });
 
-    it('R7-B6-2 (the fix): owner with role helper sees the quote — not a silent []', async () => {
+    it('R7-B6-2 (the fix): owner with role helper still sees Top 3 — not a silent []', async () => {
       const { customer, helperUser, job } = await seedJob();
-      await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+      await service.acceptJob(String(helperUser._id), String(job._id));
 
-      // The live B6 symptom: same owner id, JWT active_role 'helper'.
-      const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'helper');
-      expect(quotes).toHaveLength(1);
-      expect((quotes[0] as any).total_price).toBe(70000);
-      expect((quotes[0] as any).status).toBe(QuoteStatus.PENDING);
+      const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'helper');
+      expect(top.helpers).toHaveLength(1);
+      expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
     });
 
-    it('R7-B6-3 (guard): non-owner helper still sees only their own quotes', async () => {
+    it('R7-B6-3 (guard): non-owner helper sees own acceptance status without leaking other helpers', async () => {
       const { helperUser, job } = await seedJob();
-      await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+      await service.acceptJob(String(helperUser._id), String(job._id));
 
-      // The quoting helper (not the owner) keeps the helper view.
-      const own = await service.getJobQuotes(String(job._id), String(helperUser._id), 'helper');
-      expect(own).toHaveLength(1);
+      const own = await service.getTopHelpersForJob(String(job._id), String(helperUser._id), 'helper');
+      expect(own.helpers).toEqual([]);
+      expect((own as any).has_accepted).toBe(true);
 
-      // A different helper with no quote on this job sees nothing — the
-      // owner override must not leak other helpers' quotes to strangers.
       const stranger = await UserModel.create({
         phone: '0900000004',
         full_name: 'Thợ Lạ',
@@ -280,29 +279,30 @@ describe('R7-B (B6 owner override + duplicate completion notification, real mong
         status: UserStatus.ACTIVE,
         is_verified: true,
       });
-      const strangerQuotes = await service.getJobQuotes(
+      const strangerView = await service.getTopHelpersForJob(
         String(job._id),
         String(stranger._id),
         'helper',
       );
-      expect(strangerQuotes).toHaveLength(0);
+      expect(strangerView.helpers).toEqual([]);
+      expect((strangerView as any).has_accepted).toBe(false);
     });
 
     it('R7-B6-4 (guard): non-owner customer is still forbidden', async () => {
       const { helperUser, otherCustomer, job } = await seedJob();
-      await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+      await service.acceptJob(String(helperUser._id), String(job._id));
 
       await expect(
-        service.getJobQuotes(String(job._id), String(otherCustomer._id), 'customer'),
+        service.getTopHelpersForJob(String(job._id), String(otherCustomer._id), 'customer'),
       ).rejects.toThrow();
     });
 
-    it('R7-B6-5 (guard): owner with an unknown/other role still gets the customer view', async () => {
+    it('R7-B6-5 (guard): admin still gets the Top 3 view', async () => {
       const { customer, helperUser, job } = await seedJob();
-      await service.submitQuote(String(helperUser._id), String(job._id), quoteDto);
+      await service.acceptJob(String(helperUser._id), String(job._id));
 
-      const quotes = await service.getJobQuotes(String(job._id), String(customer._id), 'admin');
-      expect(quotes).toHaveLength(1);
+      const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'admin');
+      expect(top.helpers).toHaveLength(1);
     });
   });
 
