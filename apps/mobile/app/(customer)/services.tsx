@@ -551,8 +551,9 @@ export default function AllServicesScreen() {
               const matched = services?.find(s => s.slug === svc.slug);
               const fromPrefix = t('price_from_prefix');
 
-              const displayPrice = matched?.base_price_min
-                ? `${fromPrefix}${formatCurrency(matched.base_price_min, lang)}₫`
+              const basePrice = matched?.base_price ?? matched?.base_price_min;
+              const displayPrice = basePrice
+                ? `${fromPrefix}${formatCurrency(basePrice, lang)}₫`
                 : svc.isCustom || svc.priceType === 'custom_deal'
                   ? t('price_negotiate')
                   : svc.priceType === 'quote_job'
