@@ -430,11 +430,11 @@ export const STRINGS = {
   price_per_hour: { vi: '/giờ', en: '/hr' },
   price_per_shift: { vi: '/ca', en: '/shift' },
   price_per_meal: { vi: '/bữa', en: '/meal' },
-  price_per_trip: { vi: 'Báo giá theo chuyến', en: 'Quote per trip' },
-  price_per_task: { vi: 'Báo giá theo việc', en: 'Quote per job' },
+  price_per_trip: { vi: 'Tính giá theo chuyến', en: 'Tier-based trip pricing' },
+  price_per_task: { vi: 'Tính giá theo việc', en: 'Tier-based job pricing' },
   price_per_kg: { vi: '/kg', en: '/kg' },
   price_per_unit: { vi: '/máy', en: '/unit' },
-  price_negotiate: { vi: 'Deal giá với thợ', en: 'Negotiate price' },
+  price_negotiate: { vi: 'Theo ngân sách & hạng thợ', en: 'Budget & tier pricing' },
 
   // ─── Home SOS & AI Callout ─────────────────────────────────────────────────
   home_sos_callout_title: { vi: 'SOS — Cần người gấp?', en: 'SOS — Need help fast?' },
@@ -1119,16 +1119,16 @@ export const STRINGS = {
     en: 'Post any task · describe what you need and set expected price',
   },
   booking_other_service_sub: {
-    vi: 'Deal giá trực tiếp với thợ',
-    en: 'Negotiate price directly with helpers',
+    vi: 'Đặt ngân sách · tính giá theo hạng thợ',
+    en: 'Set budget · tier-based pricing',
   },
   booking_other_service_name_label: {
     vi: 'Tên công việc / dịch vụ bạn cần *',
     en: 'Job / service name you need *',
   },
   booking_other_service_price_label: {
-    vi: 'Giá bạn muốn trả (giá mở đầu để deal) *',
-    en: 'Price you want to pay (starting deal price) *',
+    vi: 'Giá mong muốn (giá gốc theo hạng thợ) *',
+    en: 'Expected base price (tier-adjusted) *',
   },
   booking_no_location_found: {
     vi: 'Không tìm thấy địa điểm phù hợp. Vui lòng thử từ khóa khác hoặc nhập trực tiếp vào các ô bên dưới.',

@@ -300,6 +300,8 @@ export function useServices() {
           slug: string;
           icon?: string;
           description?: string;
+          base_price?: number;
+          pricing_unit?: string;
           base_price_min?: number;
           base_price_max?: number;
           price_range_min?: number;
