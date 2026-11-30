@@ -467,9 +467,7 @@ export default function HelperJobDetailScreen() {
     } catch (err: unknown) {
       const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
         ?.message;
-      const msg = serverMsg
-        ? mapServerErrorMessage(serverMsg, lang)
-        : t('helper_job.accept_fail');
+      const msg = serverMsg ? mapServerErrorMessage(serverMsg, lang) : t('helper_job.accept_fail');
       Toast.show({ type: 'error', text1: msg });
     }
   };
@@ -479,10 +477,7 @@ export default function HelperJobDetailScreen() {
       await withdrawAcceptance.mutateAsync(id!);
       Toast.show({
         type: 'info',
-        text1:
-          lang === 'en'
-            ? 'Withdrawn job acceptance'
-            : 'Đã rút lượt nhận đơn thành công',
+        text1: lang === 'en' ? 'Withdrawn job acceptance' : 'Đã rút lượt nhận đơn thành công',
       });
     } catch (err: unknown) {
       const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
@@ -1850,7 +1845,11 @@ export default function HelperJobDetailScreen() {
                           ? `Net payout (-${formulaPreview.platform_fee_percent}% fee)`
                           : `Thực nhận về ví (sau phí ${formulaPreview.platform_fee_percent}%)`}
                       </Text>
-                      <PriceText amount={formulaPreview.helper_receives} size={15} color={COLORS.success} />
+                      <PriceText
+                        amount={formulaPreview.helper_receives}
+                        size={15}
+                        color={COLORS.success}
+                      />
                     </View>
                   </Card>
                 )}
@@ -1894,9 +1893,17 @@ export default function HelperJobDetailScreen() {
               <View style={{ gap: 10 }}>
                 {formulaPreview && (
                   <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 6 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
                       <Text style={{ fontWeight: '800', fontSize: fs(14), color: tc.text }}>
-                        {lang === 'en' ? 'Formula Price Estimate' : 'Thu nhập dự kiến theo công thức'}
+                        {lang === 'en'
+                          ? 'Formula Price Estimate'
+                          : 'Thu nhập dự kiến theo công thức'}
                       </Text>
                       <Badge
                         label={`${formulaPreview.tier_label} ×${formulaPreview.tier_multiplier}`}
@@ -1909,7 +1916,12 @@ export default function HelperJobDetailScreen() {
                       <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
                         {lang === 'en' ? 'Labor' : 'Tiền công theo hạng'}
                       </Text>
-                      <PriceText amount={formulaPreview.labor_cost} size={14} bold={false} color={tc.text} />
+                      <PriceText
+                        amount={formulaPreview.labor_cost}
+                        size={14}
+                        bold={false}
+                        color={tc.text}
+                      />
                     </View>
                     {formulaPreview.km_surcharge > 0 && (
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -1918,7 +1930,12 @@ export default function HelperJobDetailScreen() {
                             ? `Distance surcharge (${formulaPreview.distance_km}km)`
                             : `Phụ thu khoảng cách (${formulaPreview.distance_km}km)`}
                         </Text>
-                        <PriceText amount={formulaPreview.km_surcharge} size={14} bold={false} color={tc.text} />
+                        <PriceText
+                          amount={formulaPreview.km_surcharge}
+                          size={14}
+                          bold={false}
+                          color={tc.text}
+                        />
                       </View>
                     )}
                     <Separator my={2} />
@@ -1928,7 +1945,11 @@ export default function HelperJobDetailScreen() {
                           ? `Net payout (-${formulaPreview.platform_fee_percent}% fee)`
                           : `Thực nhận về ví (sau phí ${formulaPreview.platform_fee_percent}%)`}
                       </Text>
-                      <PriceText amount={formulaPreview.helper_receives} size={16} color={COLORS.success} />
+                      <PriceText
+                        amount={formulaPreview.helper_receives}
+                        size={16}
+                        color={COLORS.success}
+                      />
                     </View>
                   </Card>
                 )}

@@ -513,60 +513,60 @@ export function AppPermissionsSection() {
                 {loading ? (
                   <ActivityIndicator size="small" color="#16A34A" />
                 ) : isGranted ? (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4,
-                        backgroundColor: '#DCFCE7',
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <CheckCircle2 size={13} color="#16A34A" />
-                      <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#16A34A' }}>
-                        {t('profile_status_granted')}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4,
-                        backgroundColor: tc.subtle,
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <AlertCircle size={13} color={tc.textMuted} />
-                      <Text style={{ fontSize: fs(11), fontWeight: '600', color: tc.textMuted }}>
-                        {t('profile_status_denied')}
-                      </Text>
-                    </View>
-                  )}
-                </View>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: '#DCFCE7',
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <CheckCircle2 size={13} color="#16A34A" />
+                    <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#16A34A' }}>
+                      {t('profile_status_granted')}
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: tc.subtle,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <AlertCircle size={13} color={tc.textMuted} />
+                    <Text style={{ fontSize: fs(11), fontWeight: '600', color: tc.textMuted }}>
+                      {t('profile_status_denied')}
+                    </Text>
+                  </View>
+                )}
               </View>
-            );
-          })}
+            </View>
+          );
+        })}
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleOpenSettings}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              paddingVertical: 10,
-              marginTop: 4,
-              borderRadius: 8,
-              backgroundColor: '#F0FDF4',
-              borderWidth: 1,
-              borderColor: '#BBF7D0',
-            }}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={handleOpenSettings}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 10,
+            marginTop: 4,
+            borderRadius: 8,
+            backgroundColor: '#F0FDF4',
+            borderWidth: 1,
+            borderColor: '#BBF7D0',
+          }}
         >
           <ExternalLink size={15} color="#16A34A" />
           <Text style={{ fontSize: fs(13), fontWeight: '700', color: '#16A34A' }}>

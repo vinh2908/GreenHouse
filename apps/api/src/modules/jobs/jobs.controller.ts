@@ -342,7 +342,9 @@ export class JobsController {
   }
 
   @Get(':jobId/top-helpers')
-  @ApiOperation({ summary: '[Customer/Helper] Lấy Top 3 thợ theo hạng (Premium/Plus/Thường) kèm giá tính sẵn' })
+  @ApiOperation({
+    summary: '[Customer/Helper] Lấy Top 3 thợ theo hạng (Premium/Plus/Thường) kèm giá tính sẵn',
+  })
   async getTopHelpers(
     @Param('jobId') jobId: string,
     @CurrentUser() user: { sub: string; active_role: string },

@@ -124,7 +124,12 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
         for (let i = 0; i < lines.length; i++) {
           const raw = lines[i];
           const trimmed = raw.trim();
-          if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('{/*')) {
+          if (
+            trimmed.startsWith('//') ||
+            trimmed.startsWith('/*') ||
+            trimmed.startsWith('*') ||
+            trimmed.startsWith('{/*')
+          ) {
             continue;
           }
           const codeOnly = raw.replace(/\/\/.*$/, '').replace(/\{\/\*.*?\*\/\}/g, '');
@@ -132,13 +137,27 @@ describe('R23 Mobile Audit — Live Tracking, EN i18n Completeness & Dark Mode R
 
           const win = lines.slice(Math.max(0, i - 6), Math.min(lines.length, i + 3)).join('\n');
           if (
-            ["lang === 'en'", "lang !== 'en'", 'isEn', 'label_en', 'en:', 'nameKey', 'titleKey', 'descKey', 'labelKey', 'RegExp'].some(
-              tok => win.includes(tok),
-            )
+            [
+              "lang === 'en'",
+              "lang !== 'en'",
+              'isEn',
+              'label_en',
+              'en:',
+              'nameKey',
+              'titleKey',
+              'descKey',
+              'labelKey',
+              'RegExp',
+            ].some(tok => win.includes(tok))
           ) {
             continue;
           }
-          if (/(MB Bank|ACB|Đà Nẵng|TP\.?HCM|Hà Nội|Việt\s*Nam|Quận|Huyện|Phường|Xã|Thành phố|t\(|measuredBox)/.test(codeOnly) || trimmed.startsWith('đo đúng')) {
+          if (
+            /(MB Bank|ACB|Đà Nẵng|TP\.?HCM|Hà Nội|Việt\s*Nam|Quận|Huyện|Phường|Xã|Thành phố|t\(|measuredBox)/.test(
+              codeOnly,
+            ) ||
+            trimmed.startsWith('đo đúng')
+          ) {
             continue;
           }
           offenses.push(`${rel}:${i + 1}: ${trimmed}`);

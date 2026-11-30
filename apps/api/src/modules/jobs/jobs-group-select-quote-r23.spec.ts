@@ -83,14 +83,8 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
   }
 
   it('đơn nhóm helpers_needed=2: chọn thợ 1/2 giữ RECEIVING_QUOTES, chưa tạo contract; chọn 2/2 chốt CONFIRMED + 1 contract cộng tổng', async () => {
-    const {
-      service,
-      jobModel,
-      contractModel,
-      helperModel,
-      notificationsService,
-      gateway,
-    } = setupService();
+    const { service, jobModel, contractModel, helperModel, notificationsService, gateway } =
+      setupService();
     const customerId = new Types.ObjectId();
     const h1 = new Types.ObjectId();
     const h2 = new Types.ObjectId();
@@ -146,7 +140,11 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
       }),
     );
     helperModel.find = jest.fn(() =>
-      makeFindQuery([makeProfile(h1, 'H1', 5), makeProfile(h2, 'H2', 3.5), makeProfile(h3, 'H3', 2)]),
+      makeFindQuery([
+        makeProfile(h1, 'H1', 5),
+        makeProfile(h2, 'H2', 3.5),
+        makeProfile(h3, 'H3', 2),
+      ]),
     );
     jobModel.findOneAndUpdate
       .mockReturnValueOnce(makeFindQuery({ ...jobPick1 }))
@@ -258,7 +256,13 @@ describe('JobsService — R23 Mục 4 (đơn nhóm chọn đủ số thợ)', ()
       _id: new Types.ObjectId(),
       helper_id: leadId,
       team: [
-        { helper_id: mQuoteId, role: 'member', status: 'accepted', fixed_payout: 170000, split_percent: 67 },
+        {
+          helper_id: mQuoteId,
+          role: 'member',
+          status: 'accepted',
+          fixed_payout: 170000,
+          split_percent: 67,
+        },
         { helper_id: mSplitId, role: 'member', status: 'accepted', split_percent: 20 },
       ],
     };

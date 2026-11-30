@@ -6,8 +6,16 @@ import { Job, JobDocument, Contract, ContractDocument } from '../jobs/schemas/jo
 import { HelperProfile, HelperProfileDocument } from '../helpers/schemas/helper-profile.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Service, ServiceDocument } from '../services/schemas/service.schema';
-import { Transaction, TransactionDocument, Wallet, WalletDocument } from '../payments/schemas/payment.schema';
-import { SosBackupRequest, SosBackupRequestDocument } from '../sos-backup/schemas/sos-backup.schema';
+import {
+  Transaction,
+  TransactionDocument,
+  Wallet,
+  WalletDocument,
+} from '../payments/schemas/payment.schema';
+import {
+  SosBackupRequest,
+  SosBackupRequestDocument,
+} from '../sos-backup/schemas/sos-backup.schema';
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
 import { UserRole } from '@homemate/types';
 
@@ -286,7 +294,8 @@ export class AdminExportService {
       discount_value: Number(v.discount_value ?? 0),
       min_order_amount: Number(v.min_order_amount ?? 0),
       used_count: Number(v.used_count ?? 0),
-      total_usage_limit: v.total_usage_limit != null ? Number(v.total_usage_limit) : 'Không giới hạn',
+      total_usage_limit:
+        v.total_usage_limit != null ? Number(v.total_usage_limit) : 'Không giới hạn',
       valid_from: formatVnTimestamp(v.valid_from),
       valid_to: formatVnTimestamp(v.valid_to),
       is_active: v.is_active ? 'Đang kích hoạt' : 'Tạm tắt',
@@ -313,14 +322,17 @@ export class AdminExportService {
       const job = jobMap.get(String(s.job_id));
       const cust = userMap.get(String(s.customer_id));
       const origHelper = userMap.get(String(s.original_helper_id));
-      const replHelper = s.replacement_helper_id ? userMap.get(String(s.replacement_helper_id)) : null;
+      const replHelper = s.replacement_helper_id
+        ? userMap.get(String(s.replacement_helper_id))
+        : null;
       return {
         id: String(s._id),
         job_id: String(s.job_id || ''),
         job_title: job?.title || '',
         customer_name: cust?.full_name || String(s.customer_id || ''),
         original_helper: origHelper?.full_name || String(s.original_helper_id || ''),
-        replacement_helper: replHelper?.full_name || (s.replacement_helper_id ? String(s.replacement_helper_id) : ''),
+        replacement_helper:
+          replHelper?.full_name || (s.replacement_helper_id ? String(s.replacement_helper_id) : ''),
         reason: s.reason || '',
         status: s.status || '',
         admin_attention: s.admin_attention ? 'Có' : 'Không',

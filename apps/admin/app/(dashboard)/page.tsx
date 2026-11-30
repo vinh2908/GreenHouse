@@ -102,7 +102,9 @@ export default function DashboardPage() {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
-      setExportError(err?.response?.data?.message || 'Không thể xuất file Excel. Vui lòng thử lại.');
+      setExportError(
+        err?.response?.data?.message || 'Không thể xuất file Excel. Vui lòng thử lại.',
+      );
     } finally {
       setExporting(false);
     }

@@ -27,7 +27,12 @@ export function resolveHelperTier(score: number): HelperTierInfo {
 }
 
 export function roundDistanceKm(distanceKm?: number | null): number | null {
-  if (distanceKm === null || distanceKm === undefined || !Number.isFinite(distanceKm) || distanceKm < 0) {
+  if (
+    distanceKm === null ||
+    distanceKm === undefined ||
+    !Number.isFinite(distanceKm) ||
+    distanceKm < 0
+  ) {
     return null;
   }
   return Math.round(distanceKm * 10) / 10;
@@ -60,10 +65,18 @@ export function resolveJobHours(
       return Math.round((diffMin / 60) * 100) / 100;
     }
   }
-  if (typeof job?.estimated_duration === 'number' && Number.isFinite(job.estimated_duration) && job.estimated_duration > 0) {
+  if (
+    typeof job?.estimated_duration === 'number' &&
+    Number.isFinite(job.estimated_duration) &&
+    job.estimated_duration > 0
+  ) {
     return job.estimated_duration;
   }
-  if (typeof service?.estimated_duration_min === 'number' && Number.isFinite(service.estimated_duration_min) && service.estimated_duration_min > 0) {
+  if (
+    typeof service?.estimated_duration_min === 'number' &&
+    Number.isFinite(service.estimated_duration_min) &&
+    service.estimated_duration_min > 0
+  ) {
     // service.estimated_duration_min được lưu theo giờ (0.5–24), fallback /60 nếu >24
     return service.estimated_duration_min > 24
       ? Math.round((service.estimated_duration_min / 60) * 100) / 100
@@ -119,7 +132,8 @@ export function calculatePriceBreakdown(params: {
   const roundedKm = roundDistanceKm(distanceKm);
 
   const feePercent =
-    typeof service?.platform_fee_percent === 'number' && Number.isFinite(service.platform_fee_percent)
+    typeof service?.platform_fee_percent === 'number' &&
+    Number.isFinite(service.platform_fee_percent)
       ? service.platform_fee_percent
       : Math.round(PLATFORM_FEE_BY_SERVICE.default * 100);
 
@@ -209,8 +223,14 @@ export function pickTop3ByTier<T extends TierRankedCandidate>(candidates: T[]): 
 
     group.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
-      const da = a.distance_km !== null && Number.isFinite(a.distance_km) ? a.distance_km : Number.POSITIVE_INFINITY;
-      const db = b.distance_km !== null && Number.isFinite(b.distance_km) ? b.distance_km : Number.POSITIVE_INFINITY;
+      const da =
+        a.distance_km !== null && Number.isFinite(a.distance_km)
+          ? a.distance_km
+          : Number.POSITIVE_INFINITY;
+      const db =
+        b.distance_km !== null && Number.isFinite(b.distance_km)
+          ? b.distance_km
+          : Number.POSITIVE_INFINITY;
       if (da !== db) return da - db;
       if (b.rating !== a.rating) return b.rating - a.rating;
       if (b.completed_jobs !== a.completed_jobs) return b.completed_jobs - a.completed_jobs;

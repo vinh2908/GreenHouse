@@ -2513,7 +2513,10 @@ export class JobsService implements OnModuleInit {
       const [items, total] = await Promise.all([
         this.jobModel
           .find(query)
-          .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+          .populate(
+            'service_id',
+            'name slug icon base_price base_price_min price_range_min pricing_unit',
+          )
           .populate('helper_id', 'full_name phone avatar')
           .sort({ created_at: -1 })
           .skip((p - 1) * l)
@@ -2532,7 +2535,10 @@ export class JobsService implements OnModuleInit {
 
     return this.jobModel
       .find(query)
-      .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+      .populate(
+        'service_id',
+        'name slug icon base_price base_price_min price_range_min pricing_unit',
+      )
       .populate('helper_id', 'full_name phone avatar')
       .sort({ created_at: -1 })
       .exec();
@@ -2723,10 +2729,14 @@ export class JobsService implements OnModuleInit {
       const distKm =
         typeof jobObj.distance_km === 'number' && Number.isFinite(jobObj.distance_km)
           ? jobObj.distance_km
-          : fallbackDistKm ?? -1;
+          : (fallbackDistKm ?? -1);
       const serviceDoc =
         jobObj.service_id && typeof jobObj.service_id === 'object' ? jobObj.service_id : null;
-      const serviceIdStr = serviceDoc?._id ? String(serviceDoc._id) : jobObj.service_id ? String(jobObj.service_id) : null;
+      const serviceIdStr = serviceDoc?._id
+        ? String(serviceDoc._id)
+        : jobObj.service_id
+          ? String(jobObj.service_id)
+          : null;
       const hasService =
         !serviceIdStr ||
         (helperProfile.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
@@ -3045,10 +3055,14 @@ export class JobsService implements OnModuleInit {
       throw new ForbiddenException('Tài khoản của bạn đang bị tạm khoá hoặc ngừng hoạt động');
     }
     if (helperProfile.status === HelperStatus.BUSY) {
-      throw new BadRequestException('Bạn đang bận làm việc cho đơn khác, không thể nhận đơn lúc này');
+      throw new BadRequestException(
+        'Bạn đang bận làm việc cho đơn khác, không thể nhận đơn lúc này',
+      );
     }
     if (helperProfile.status === HelperStatus.OFFLINE) {
-      throw new BadRequestException('Bạn đang ở trạng thái Ngoại tuyến, vui lòng bật Nhận việc để nhận đơn');
+      throw new BadRequestException(
+        'Bạn đang ở trạng thái Ngoại tuyến, vui lòng bật Nhận việc để nhận đơn',
+      );
     }
 
     if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
@@ -3136,7 +3150,9 @@ export class JobsService implements OnModuleInit {
     }
 
     if (!updatedJob) {
-      throw new ConflictException('Không thể nhận đơn lúc này (đơn vừa đổi trạng thái hoặc đã nhận)');
+      throw new ConflictException(
+        'Không thể nhận đơn lúc này (đơn vừa đổi trạng thái hoặc đã nhận)',
+      );
     }
 
     await this.syncJobQuotesState(jobId);
@@ -3150,7 +3166,11 @@ export class JobsService implements OnModuleInit {
       active_acceptances_count: activeCount,
     };
     this.gateway.emitToJob(jobId, SOCKET_EVENTS.JOB_HELPER_ACCEPTED, eventPayload);
-    this.gateway.emitToUser(String(job.customer_id), SOCKET_EVENTS.JOB_HELPER_ACCEPTED, eventPayload);
+    this.gateway.emitToUser(
+      String(job.customer_id),
+      SOCKET_EVENTS.JOB_HELPER_ACCEPTED,
+      eventPayload,
+    );
     if (refreshed) this.emitJobStatusChange(refreshed);
 
     const helperName = helperUser?.full_name || 'Thợ';
@@ -3579,7 +3599,11 @@ export class JobsService implements OnModuleInit {
 
     const claimed = await this.jobModel
       .findOneAndUpdate(
-        { _id: job._id, status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] }, helper_id: null },
+        {
+          _id: job._id,
+          status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+          helper_id: null,
+        },
         {
           $set: {
             helper_id: helperOid,
@@ -3654,7 +3678,11 @@ export class JobsService implements OnModuleInit {
       throw contractErr;
     }
 
-    const unchosenHelperIds = await this.expireOtherActiveAcceptancesAndNotify(job._id, job.title, jobId);
+    const unchosenHelperIds = await this.expireOtherActiveAcceptancesAndNotify(
+      job._id,
+      job.title,
+      jobId,
+    );
 
     this.addEvent(
       claimed,
@@ -3735,7 +3763,11 @@ export class JobsService implements OnModuleInit {
     if (isFirstPick) {
       const claimed = await this.jobModel
         .findOneAndUpdate(
-          { _id: job._id, status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] }, helper_id: null },
+          {
+            _id: job._id,
+            status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+            helper_id: null,
+          },
           {
             $set: {
               helper_id: helperOid,
@@ -3774,7 +3806,9 @@ export class JobsService implements OnModuleInit {
         `Đã chọn thợ 1/${helpersNeeded} cho đơn nhóm (${calc.total_price.toLocaleString('vi-VN')}₫)`,
       );
       await claimed.save();
-      await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+      await this.helperModel
+        .updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } })
+        .exec();
       await this.chatService.getOrCreateConversation(jobId, [customerId, helperId]);
       this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
         job_id: jobId,
@@ -3867,7 +3901,9 @@ export class JobsService implements OnModuleInit {
         `Đã chọn thợ ${newTotalCount}/${helpersNeeded} cho đơn nhóm`,
       );
       await claimed.save();
-      await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+      await this.helperModel
+        .updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } })
+        .exec();
       await this.chatService.addParticipantByJob(jobId, helperId).catch(() => undefined);
       this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
         job_id: jobId,
@@ -3886,14 +3922,11 @@ export class JobsService implements OnModuleInit {
     const leadReceives = job.helper_receives ?? 0;
 
     const acceptedTeam = (claimed.team ?? []).filter(m => m.status === 'accepted');
-    const sumLabor =
-      leadLabor + acceptedTeam.reduce((s, m) => s + ((m as any).labor_cost ?? 0), 0);
-    const sumKm =
-      leadKm + acceptedTeam.reduce((s, m) => s + ((m as any).km_surcharge ?? 0), 0);
+    const sumLabor = leadLabor + acceptedTeam.reduce((s, m) => s + ((m as any).labor_cost ?? 0), 0);
+    const sumKm = leadKm + acceptedTeam.reduce((s, m) => s + ((m as any).km_surcharge ?? 0), 0);
     const sumTotal =
       leadTotal + acceptedTeam.reduce((s, m) => s + ((m as any).total_price ?? 0), 0);
-    const sumFee =
-      leadFee + acceptedTeam.reduce((s, m) => s + ((m as any).platform_fee ?? 0), 0);
+    const sumFee = leadFee + acceptedTeam.reduce((s, m) => s + ((m as any).platform_fee ?? 0), 0);
     const sumReceives =
       leadReceives + acceptedTeam.reduce((s, m) => s + ((m as any).fixed_payout ?? 0), 0);
 
@@ -3957,7 +3990,9 @@ export class JobsService implements OnModuleInit {
       `Đã chọn đủ ${helpersNeeded}/${helpersNeeded} thợ cho đơn nhóm (${sumTotal.toLocaleString('vi-VN')}₫)`,
     );
     await claimed.save();
-    await this.helperModel.updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } }).exec();
+    await this.helperModel
+      .updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } })
+      .exec();
     await this.chatService.addParticipantByJob(jobId, helperId).catch(() => undefined);
     this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
       job_id: jobId,
@@ -5906,7 +5941,10 @@ export class JobsService implements OnModuleInit {
     const [jobs, total, helperProfile] = await Promise.all([
       this.jobModel
         .find(query)
-        .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+        .populate(
+          'service_id',
+          'name slug icon base_price base_price_min price_range_min pricing_unit',
+        )
         .sort({ created_at: -1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
@@ -6027,7 +6065,10 @@ export class JobsService implements OnModuleInit {
     ) {
       pagedJobs = await this.jobModel
         .find(query)
-        .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+        .populate(
+          'service_id',
+          'name slug icon base_price base_price_min price_range_min pricing_unit',
+        )
         .sort({ created_at: -1 })
         .skip((safePage - 1) * safeLimit)
         .limit(safeLimit)
@@ -6084,7 +6125,19 @@ export class JobsService implements OnModuleInit {
                   localField: 'service_id',
                   foreignField: '_id',
                   as: 'service_id',
-                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1, base_price: 1, base_price_min: 1, price_range_min: 1, pricing_unit: 1 } }],
+                  pipeline: [
+                    {
+                      $project: {
+                        name: 1,
+                        slug: 1,
+                        icon: 1,
+                        base_price: 1,
+                        base_price_min: 1,
+                        price_range_min: 1,
+                        pricing_unit: 1,
+                      },
+                    },
+                  ],
                 },
               },
               {
@@ -6118,7 +6171,19 @@ export class JobsService implements OnModuleInit {
                   localField: 'service_id',
                   foreignField: '_id',
                   as: 'service_id',
-                  pipeline: [{ $project: { name: 1, slug: 1, icon: 1, base_price: 1, base_price_min: 1, price_range_min: 1, pricing_unit: 1 } }],
+                  pipeline: [
+                    {
+                      $project: {
+                        name: 1,
+                        slug: 1,
+                        icon: 1,
+                        base_price: 1,
+                        base_price_min: 1,
+                        price_range_min: 1,
+                        pricing_unit: 1,
+                      },
+                    },
+                  ],
                 },
               },
               {
@@ -6133,7 +6198,10 @@ export class JobsService implements OnModuleInit {
 
             const nonGeoPart = await this.jobModel
               .find(nonGeoQuery)
-              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+              .populate(
+                'service_id',
+                'name slug icon base_price base_price_min price_range_min pricing_unit',
+              )
               .sort({ created_at: -1 })
               .skip(0)
               .limit(neededNonGeo)
@@ -6145,7 +6213,10 @@ export class JobsService implements OnModuleInit {
             const nonGeoSkip = pageSkip - geoCount;
             const nonGeoPart = await this.jobModel
               .find(nonGeoQuery)
-              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+              .populate(
+                'service_id',
+                'name slug icon base_price base_price_min price_range_min pricing_unit',
+              )
               .sort({ created_at: -1 })
               .skip(nonGeoSkip)
               .limit(pageSize)
@@ -6214,7 +6285,10 @@ export class JobsService implements OnModuleInit {
           if (pageIds.length > 0) {
             const queryRes = this.jobModel
               .find({ _id: { $in: pageIds } })
-              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit');
+              .populate(
+                'service_id',
+                'name slug icon base_price base_price_min price_range_min pricing_unit',
+              );
             const fullJobs =
               typeof (queryRes as any)?.exec === 'function'
                 ? await (queryRes as any).exec()
@@ -6240,7 +6314,10 @@ export class JobsService implements OnModuleInit {
             total = rawTotalCount;
             pagedJobs = await this.jobModel
               .find(query)
-              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+              .populate(
+                'service_id',
+                'name slug icon base_price base_price_min price_range_min pricing_unit',
+              )
               .sort({ created_at: -1 })
               .skip(skip)
               .limit(safeLimit)
@@ -6248,7 +6325,10 @@ export class JobsService implements OnModuleInit {
           } else {
             const candidateJobs = await this.jobModel
               .find(query)
-              .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+              .populate(
+                'service_id',
+                'name slug icon base_price base_price_min price_range_min pricing_unit',
+              )
               .sort({ created_at: -1 })
               .limit(MAX_FEED_SORT_CANDIDATES)
               .exec();
@@ -6488,7 +6568,9 @@ export class JobsService implements OnModuleInit {
       ? {
           $or: [
             this.ownerIdFilter('helper_id', helperId),
-            { team: { $elemMatch: { helper_id: new Types.ObjectId(helperId), status: 'accepted' } } },
+            {
+              team: { $elemMatch: { helper_id: new Types.ObjectId(helperId), status: 'accepted' } },
+            },
           ],
         }
       : this.ownerIdFilter('helper_id', helperId);
@@ -6507,7 +6589,10 @@ export class JobsService implements OnModuleInit {
       const [items, total] = await Promise.all([
         this.jobModel
           .find(query)
-          .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+          .populate(
+            'service_id',
+            'name slug icon base_price base_price_min price_range_min pricing_unit',
+          )
           .populate('customer_id', 'full_name phone avatar')
           .sort({ created_at: -1 })
           .skip((p - 1) * l)
@@ -6526,7 +6611,10 @@ export class JobsService implements OnModuleInit {
 
     return this.jobModel
       .find(query)
-      .populate('service_id', 'name slug icon base_price base_price_min price_range_min pricing_unit')
+      .populate(
+        'service_id',
+        'name slug icon base_price base_price_min price_range_min pricing_unit',
+      )
       .populate('customer_id', 'full_name phone avatar')
       .sort({ created_at: -1 })
       .exec();
@@ -6546,11 +6634,7 @@ export class JobsService implements OnModuleInit {
       contract.customer_id.toString() !== requesterId &&
       contract.helper_id.toString() !== requesterId
     ) {
-      const job = await this.jobModel
-        .findById(jobId)
-        .select('team')
-        .lean()
-        .exec();
+      const job = await this.jobModel.findById(jobId).select('team').lean().exec();
       const isTeamMember =
         Array.isArray((job as any)?.team) &&
         (job as any).team.some(

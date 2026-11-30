@@ -1688,9 +1688,7 @@ export class AdminService {
       Number(job.total_price) > 0 ||
       Number(job.target_price) > 0;
     if (!hasPricingSource) {
-      throw new BadRequestException(
-        'Đơn chưa có giá chốt hoặc dịch vụ hợp lệ, không thể gán thợ',
-      );
+      throw new BadRequestException('Đơn chưa có giá chốt hoặc dịch vụ hợp lệ, không thể gán thợ');
     }
 
     // Tính giá chính xác theo công thức (bảng giá dịch vụ × hệ số hạng thợ + phụ thu km),
@@ -1713,8 +1711,10 @@ export class AdminService {
 
     // Claim nguyên tử
     const totalPrice = agreedPrice;
-    const laborCost = job.is_fixed_price || job.is_warranty ? totalPrice : formulaCalc.breakdown.labor_cost;
-    const kmSurcharge = job.is_fixed_price || job.is_warranty ? 0 : formulaCalc.breakdown.km_surcharge;
+    const laborCost =
+      job.is_fixed_price || job.is_warranty ? totalPrice : formulaCalc.breakdown.labor_cost;
+    const kmSurcharge =
+      job.is_fixed_price || job.is_warranty ? 0 : formulaCalc.breakdown.km_surcharge;
     const platformFee = job.is_warranty
       ? 0
       : job.is_fixed_price

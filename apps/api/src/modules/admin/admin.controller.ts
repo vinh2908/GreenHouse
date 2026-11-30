@@ -82,10 +82,7 @@ export class AdminController {
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="greenhouse-report-${stamp}.xlsx"`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename="greenhouse-report-${stamp}.xlsx"`);
     res.status(200).send(buffer);
   }
 

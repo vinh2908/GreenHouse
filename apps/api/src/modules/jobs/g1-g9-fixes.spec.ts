@@ -751,7 +751,11 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
       };
 
       const serviceModel: any = {
-        findById: jest.fn().mockReturnValue({ lean: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(null) }) }),
+        findById: jest
+          .fn()
+          .mockReturnValue({
+            lean: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue(null) }),
+          }),
       };
 
       const jobDoc: any = {
@@ -780,7 +784,12 @@ describe('ĐỢT 2 (P1) — G1–G9 & J1–J3 Regression & Correctness Specs', (
             lean: jest.fn().mockReturnValue({
               exec: jest.fn().mockResolvedValue([
                 {
-                  user_id: { _id: helperId, full_name: 'Unverified Helper', status: 'active', is_verified: true },
+                  user_id: {
+                    _id: helperId,
+                    full_name: 'Unverified Helper',
+                    status: 'active',
+                    is_verified: true,
+                  },
                   verification_status: VerificationStatus.REJECTED,
                   status: 'online',
                   rating: 4.5,

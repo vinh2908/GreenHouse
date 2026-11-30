@@ -283,16 +283,7 @@ function LiveTrackingMapComponent({
       }
     }
     return trackingTitle(status, viewerRole, lang);
-  }, [
-    status,
-    title,
-    viewerRole,
-    lang,
-    socketConnected,
-    helperPos,
-    helperAgeMs,
-    isCustomerStale,
-  ]);
+  }, [status, title, viewerRole, lang, socketConnected, helperPos, helperAgeMs, isCustomerStale]);
 
   const state = {
     channel: 'greenhouse-tracking',
