@@ -245,7 +245,11 @@ describe('R7-B (B6 owner override + duplicate completion notification, real mong
       const { customer, helperUser, job } = await seedJob();
       await service.acceptJob(String(helperUser._id), String(job._id));
 
-      const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+      const top = await service.getTopHelpersForJob(
+        String(job._id),
+        String(customer._id),
+        'customer',
+      );
       expect(top.helpers).toHaveLength(1);
       expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
 
@@ -257,7 +261,11 @@ describe('R7-B (B6 owner override + duplicate completion notification, real mong
       const { customer, helperUser, job } = await seedJob();
       await service.acceptJob(String(helperUser._id), String(job._id));
 
-      const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'helper');
+      const top = await service.getTopHelpersForJob(
+        String(job._id),
+        String(customer._id),
+        'helper',
+      );
       expect(top.helpers).toHaveLength(1);
       expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
     });
@@ -266,7 +274,11 @@ describe('R7-B (B6 owner override + duplicate completion notification, real mong
       const { helperUser, job } = await seedJob();
       await service.acceptJob(String(helperUser._id), String(job._id));
 
-      const own = await service.getTopHelpersForJob(String(job._id), String(helperUser._id), 'helper');
+      const own = await service.getTopHelpersForJob(
+        String(job._id),
+        String(helperUser._id),
+        'helper',
+      );
       expect(own.helpers).toEqual([]);
       expect((own as any).has_accepted).toBe(true);
 

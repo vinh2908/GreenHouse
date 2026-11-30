@@ -198,7 +198,11 @@ describe('JobsService re-quote after expiry (B6, real mongod)', () => {
     const { customer, helperUser, job } = await seedJob();
     await service.acceptJob(String(helperUser._id), String(job._id));
 
-    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    const top = await service.getTopHelpersForJob(
+      String(job._id),
+      String(customer._id),
+      'customer',
+    );
     expect(top.helpers).toHaveLength(1);
     expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
     expect(top.helpers[0].total_price).toBeGreaterThanOrEqual(50000);
@@ -218,7 +222,11 @@ describe('JobsService re-quote after expiry (B6, real mongod)', () => {
     expect(jobAfterReaccept.status).toBe(JobStatus.RECEIVING_QUOTES);
     expect(jobAfterReaccept.total_quotes_count).toBe(1);
 
-    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    const top = await service.getTopHelpersForJob(
+      String(job._id),
+      String(customer._id),
+      'customer',
+    );
     expect(top.helpers).toHaveLength(1);
     expect(top.helpers[0].helper_id).toBe(String(helperUser._id));
 
@@ -236,7 +244,11 @@ describe('JobsService re-quote after expiry (B6, real mongod)', () => {
     await JobModel.updateOne({ _id: job._id }, { $unset: { 'address.location': '' } }).exec();
     await service.acceptJob(String(helperUser._id), String(job._id));
 
-    const top = await service.getTopHelpersForJob(String(job._id), String(customer._id), 'customer');
+    const top = await service.getTopHelpersForJob(
+      String(job._id),
+      String(customer._id),
+      'customer',
+    );
     expect(top.helpers).toHaveLength(1);
     expect(top.helpers[0].distance_estimated).toBe(true);
   });

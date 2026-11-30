@@ -1026,9 +1026,7 @@ export function useHelperOnTheWay() {
         // R23 Mục 1: kích hoạt useLiveGps ngay lập tức không chờ poll 15s
         qc.setQueriesData<{ _id: string }[]>({ queryKey: ['jobs', 'live-travel'] }, old => {
           const list = Array.isArray(old) ? old : [];
-          return list.some(j => String(j._id) === String(jobId))
-            ? list
-            : [...list, { _id: jobId }];
+          return list.some(j => String(j._id) === String(jobId)) ? list : [...list, { _id: jobId }];
         });
         qc.refetchQueries({ queryKey: ['jobs', 'live-travel'] });
       }

@@ -99,9 +99,7 @@ describe('QA regression — customer, helper, admin', () => {
       .expect(201);
     const id = created.body.data._id;
     const responses = await Promise.all([
-      api()
-        .post(`/api/v1/jobs/${id}/accept`)
-        .set('Authorization', auth('helper')),
+      api().post(`/api/v1/jobs/${id}/accept`).set('Authorization', auth('helper')),
       api()
         .patch(`/api/v1/jobs/${id}/cancel`)
         .set('Authorization', auth('customer'))
@@ -153,7 +151,9 @@ describe('QA regression — customer, helper, admin', () => {
     const job = await qa.app.get(getModelToken('Job')).findById(b.jobId);
     expect(job.helper_id).toBeFalsy();
     expect(job.status).toBe('receiving_quotes');
-    expect((job.acceptances ?? []).find((a: any) => String(a.helper_id) === b.helperId)?.status).toBe('active');
+    expect(
+      (job.acceptances ?? []).find((a: any) => String(a.helper_id) === b.helperId)?.status,
+    ).toBe('active');
   });
   it('concurrent selection creates only one contract', async () => {
     const b = await booking();

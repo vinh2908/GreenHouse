@@ -2351,7 +2351,9 @@ export default function JobDetailScreen() {
                                 : `Phụ thu khoảng cách (${b.distance_km != null ? `${b.distance_km}km` : 'chưa rõ'}${b.km_surcharge === 0 && b.distance_km != null && b.distance_km <= 2 ? ' · miễn phí 2km đầu' : b.km_surcharge > 0 ? ' · vượt 2km' : ''}${b.distance_estimated ? ' · ước tính' : ''})`}
                             </Text>
                             <Text style={{ fontSize: fs(12), fontWeight: '700', color: tc.text }}>
-                              {b.km_surcharge > 0 ? `+${formatCurrency(b.km_surcharge, lang)}₫` : '0₫'}
+                              {b.km_surcharge > 0
+                                ? `+${formatCurrency(b.km_surcharge, lang)}₫`
+                                : '0₫'}
                             </Text>
                           </View>
                         </View>
@@ -2362,8 +2364,7 @@ export default function JobDetailScreen() {
                             size="sm"
                             fullWidth={false}
                             loading={
-                              selectHelper.isPending &&
-                              helperToAccept?.helper_id === c.helper_id
+                              selectHelper.isPending && helperToAccept?.helper_id === c.helper_id
                             }
                             onPress={() => setHelperToAccept(c)}
                           />

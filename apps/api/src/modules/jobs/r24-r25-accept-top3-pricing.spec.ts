@@ -17,10 +17,18 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
   describe('resolveHelperTier boundaries (computeHelperScore 0-100)', () => {
     it('maps >=80 to Premium x1.3, 60-79.9 to Plus x1.15, <60 to Thường x1.0', () => {
       expect(resolveHelperTier(80)).toEqual({ tier: 'premium', label: 'Premium', multiplier: 1.3 });
-      expect(resolveHelperTier(100)).toEqual({ tier: 'premium', label: 'Premium', multiplier: 1.3 });
+      expect(resolveHelperTier(100)).toEqual({
+        tier: 'premium',
+        label: 'Premium',
+        multiplier: 1.3,
+      });
       expect(resolveHelperTier(79.9)).toEqual({ tier: 'plus', label: 'Plus', multiplier: 1.15 });
       expect(resolveHelperTier(60)).toEqual({ tier: 'plus', label: 'Plus', multiplier: 1.15 });
-      expect(resolveHelperTier(59.9)).toEqual({ tier: 'standard', label: 'Thường', multiplier: 1.0 });
+      expect(resolveHelperTier(59.9)).toEqual({
+        tier: 'standard',
+        label: 'Thường',
+        multiplier: 1.0,
+      });
       expect(resolveHelperTier(0)).toEqual({ tier: 'standard', label: 'Thường', multiplier: 1.0 });
     });
   });
@@ -103,18 +111,60 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
   describe('pickTop3ByTier', () => {
     it('selects strictly 1 highest-score helper per tier and omits empty tiers', () => {
       const top3 = pickTop3ByTier([
-        { helper_id: 'p1', tier: 'premium', score: 85, distance_km: 3, rating: 4.8, completed_jobs: 10 },
-        { helper_id: 'p2', tier: 'premium', score: 92, distance_km: 1.2, rating: 5, completed_jobs: 20 },
-        { helper_id: 's1', tier: 'standard', score: 45, distance_km: 8, rating: 4.0, completed_jobs: 2 },
-        { helper_id: 's2', tier: 'standard', score: 55, distance_km: 4, rating: 4.2, completed_jobs: 5 },
+        {
+          helper_id: 'p1',
+          tier: 'premium',
+          score: 85,
+          distance_km: 3,
+          rating: 4.8,
+          completed_jobs: 10,
+        },
+        {
+          helper_id: 'p2',
+          tier: 'premium',
+          score: 92,
+          distance_km: 1.2,
+          rating: 5,
+          completed_jobs: 20,
+        },
+        {
+          helper_id: 's1',
+          tier: 'standard',
+          score: 45,
+          distance_km: 8,
+          rating: 4.0,
+          completed_jobs: 2,
+        },
+        {
+          helper_id: 's2',
+          tier: 'standard',
+          score: 55,
+          distance_km: 4,
+          rating: 4.2,
+          completed_jobs: 5,
+        },
       ]);
       expect(top3.map(h => h.helper_id)).toEqual(['p2', 's2']);
     });
 
     it('breaks identical scores deterministically by distance then rating then completed_jobs', () => {
       const top3 = pickTop3ByTier([
-        { helper_id: 'pl1', tier: 'plus', score: 72, distance_km: 5.0, rating: 4.9, completed_jobs: 30 },
-        { helper_id: 'pl2', tier: 'plus', score: 72, distance_km: 2.0, rating: 4.5, completed_jobs: 10 },
+        {
+          helper_id: 'pl1',
+          tier: 'plus',
+          score: 72,
+          distance_km: 5.0,
+          rating: 4.9,
+          completed_jobs: 30,
+        },
+        {
+          helper_id: 'pl2',
+          tier: 'plus',
+          score: 72,
+          distance_km: 2.0,
+          rating: 4.5,
+          completed_jobs: 10,
+        },
       ]);
       expect(top3.map(h => h.helper_id)).toEqual(['pl2']);
     });

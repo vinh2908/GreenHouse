@@ -209,7 +209,12 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     const { customer, helperUser, job } = await seedPastStartJob();
     await JobModel.updateOne(
       { _id: job._id },
-      { $set: { status: JobStatus.RECEIVING_QUOTES, acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }] } },
+      {
+        $set: {
+          status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }],
+        },
+      },
     ).exec();
 
     await expect(
@@ -223,7 +228,12 @@ describe('JobsService update schedule rescues a past-start job (B7, real mongod)
     const { customer, helperUser, job } = await seedPastStartJob();
     await JobModel.updateOne(
       { _id: job._id },
-      { $set: { status: JobStatus.RECEIVING_QUOTES, acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }] } },
+      {
+        $set: {
+          status: JobStatus.RECEIVING_QUOTES,
+          acceptances: [{ helper_id: helperUser._id, status: 'active', accepted_at: new Date() }],
+        },
+      },
     ).exec();
 
     // The modal prefills the CURRENT schedule — even though it is past —

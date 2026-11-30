@@ -2889,8 +2889,7 @@ export default function CustomerHomeScreen() {
                 } else if (j.status === 'quote_selected') {
                   statusBadgeText =
                     lang === 'en' ? 'Waiting Helper Confirmation' : 'Chờ thợ xác nhận';
-                  helperStatusText =
-                    lang === 'en' ? 'Waiting confirmation' : 'Chờ thợ xác nhận';
+                  helperStatusText = lang === 'en' ? 'Waiting confirmation' : 'Chờ thợ xác nhận';
                 } else if (j.status === 'confirmed') {
                   statusBadgeText = t('status_confirmed');
                   helperStatusText = lang === 'en' ? 'Accepted' : 'Đã nhận đơn';
@@ -3348,7 +3347,9 @@ export default function CustomerHomeScreen() {
                             borderTopColor: tc.border,
                           }}
                         >
-                          <Text style={{ fontSize: fs(11), fontWeight: '600', color: tc.textMuted }}>
+                          <Text
+                            style={{ fontSize: fs(11), fontWeight: '600', color: tc.textMuted }}
+                          >
                             {helper.distance}
                           </Text>
                           <TouchableOpacity

@@ -258,13 +258,10 @@ describe('Hide past-start unassigned jobs from helpers (R7 item 2, real mongod)'
 
   it('H2-3: acceptJob rejects a past-start unassigned job, accepts a future one', async () => {
     const { helperUser, pastJob, futureJob } = await seed();
-    await expect(
-      service.acceptJob(String(helperUser._id), String(pastJob._id)),
-    ).rejects.toThrow('Đã quá giờ hẹn');
-    const res = await service.acceptJob(
-      String(helperUser._id),
-      String(futureJob._id),
+    await expect(service.acceptJob(String(helperUser._id), String(pastJob._id))).rejects.toThrow(
+      'Đã quá giờ hẹn',
     );
+    const res = await service.acceptJob(String(helperUser._id), String(futureJob._id));
     expect(res.accepted).toBe(true);
     expect(res.job_status).toBe(JobStatus.RECEIVING_QUOTES);
   });
