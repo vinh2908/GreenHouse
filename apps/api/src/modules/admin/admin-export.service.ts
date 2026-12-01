@@ -39,6 +39,18 @@ export function formatVnTimestamp(dateValue: unknown): string {
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
+export function formatVnIsoForSheets(dateValue: unknown): string {
+  const vn = toVnDate(dateValue);
+  if (!vn) return '';
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vn.getUTCFullYear();
+  const hh = String(vn.getUTCHours()).padStart(2, '0');
+  const min = String(vn.getUTCMinutes()).padStart(2, '0');
+  const sec = String(vn.getUTCSeconds()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${sec}`;
+}
+
 export type StatusKind =
   | 'job'
   | 'payment'
@@ -77,6 +89,7 @@ const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
     pending: 'Chờ thanh toán',
     completed: 'Hoàn thành',
     failed: 'Thất bại',
+    success: 'Thành công',
   },
   dispute: {
     open: 'Đang mở',
@@ -137,6 +150,7 @@ const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
     withdrawal: 'Rút tiền',
     topup: 'Nạp ví',
     deposit: 'Đặt cọc',
+    adjustment: 'Điều chỉnh',
   },
 };
 
@@ -202,10 +216,26 @@ export interface SheetSpec {
   columns: SheetColumnSpec[];
 }
 
+export interface SummaryChartRange {
+  startRow: number;
+  endRow: number;
+}
+
+export interface SummarySheetMeta {
+  statusRange: SummaryChartRange;
+  top5HelpersRange: SummaryChartRange | null;
+  revenue6MonthsRange: SummaryChartRange | null;
+  sectionRows: number[];
+  currencyRows: number[];
+}
+
 export interface SheetValuesMatrix {
   sheetName: string;
   headers: string[];
   rows: (string | number)[][];
+  columns?: SheetColumnSpec[];
+  hasTotalRow?: boolean;
+  summaryMeta?: SummarySheetMeta;
 }
 
 export const EXCEL_SHEET_NAMES = [
@@ -452,10 +482,14 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
     const isPaidOrDone =
       st === 'completed' ||
       st === 'paid' ||
+      st === 'success' ||
       st === 'Hoàn thành' ||
       st === 'Đã thanh toán' ||
+      st === 'Thành công' ||
       paySt === 'paid' ||
-      paySt === 'Đã thanh toán';
+      paySt === 'success' ||
+      paySt === 'Đã thanh toán' ||
+      paySt === 'Thành công';
     if (!isPaidOrDone) continue;
 
     const amt = Number(tx.amount ?? 0);
@@ -518,12 +552,17 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
   const top5Helpers = [...helpers]
     .sort((a, b) => Number(b.completed_jobs ?? 0) - Number(a.completed_jobs ?? 0))
     .slice(0, 5)
-    .map((h, idx) => ({
-      rank: idx + 1,
-      name: h.full_name || h.phone || h.id || 'Thợ',
-      completed_jobs: Number(h.completed_jobs ?? 0),
-      score: Number(h.score ?? 0),
-    }));
+    .map((h, idx) => {
+      const rawName = String(h.full_name ?? '').trim();
+      const rawPhone = String(h.phone ?? '').trim();
+      const isRawObjectId = /^[a-f0-9]{24}$/i.test(rawName);
+      return {
+        rank: idx + 1,
+        name: (!isRawObjectId && rawName) || rawPhone || 'Thợ chưa đặt tên',
+        completed_jobs: Number(h.completed_jobs ?? 0),
+        score: Number(h.score ?? 0),
+      };
+    });
 
   const monthKeys = getLast6MonthsKeys();
   const revenueLast6Months = monthKeys.map(month => ({
@@ -559,23 +598,32 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
 interface SummaryRowEntry {
   label: string;
   value: string | number;
+  note?: string;
   isSection?: boolean;
   isCurrency?: boolean;
 }
 
-function buildSummaryEntries(summary: AdminExportSummary): SummaryRowEntry[] {
+function buildSummaryEntries(summary: AdminExportSummary): {
+  entries: SummaryRowEntry[];
+  meta: SummarySheetMeta;
+} {
   const entries: SummaryRowEntry[] = [
-    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', isSection: true },
-    { label: 'Tổng số đơn', value: summary.totalJobs },
-    { label: 'Đơn hoàn thành', value: summary.completedJobs },
-    { label: 'Đơn đang mở', value: summary.openJobs },
-    { label: 'Đơn tranh chấp', value: summary.disputedJobs },
-    { label: 'Đơn đã hủy', value: summary.cancelledJobs },
-    { label: 'DOANH THU & TÀI CHÍNH', value: '', isSection: true },
-    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, isCurrency: true },
-    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, isCurrency: true },
-    { label: 'Tổng tiền thợ nhận (VNĐ)', value: summary.totalHelperReceives, isCurrency: true },
-    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', isSection: true },
+    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', note: '', isSection: true },
+    { label: 'Tổng số đơn', value: summary.totalJobs, note: 'đơn' },
+    { label: 'Đơn hoàn thành', value: summary.completedJobs, note: 'đơn' },
+    { label: 'Đơn đang mở', value: summary.openJobs, note: 'đơn' },
+    { label: 'Đơn tranh chấp', value: summary.disputedJobs, note: 'đơn' },
+    { label: 'Đơn đã hủy', value: summary.cancelledJobs, note: 'đơn' },
+    { label: 'DOANH THU & TÀI CHÍNH', value: '', note: '', isSection: true },
+    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, note: 'VNĐ', isCurrency: true },
+    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, note: 'VNĐ', isCurrency: true },
+    {
+      label: 'Tổng tiền thợ nhận (VNĐ)',
+      value: summary.totalHelperReceives,
+      note: 'VNĐ',
+      isCurrency: true,
+    },
+    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', note: '', isSection: true },
     { label: 'Tổng khách hàng', value: summary.totalCustomers },
     { label: 'Tổng thợ', value: summary.totalHelpers },
     { label: 'Thợ đã duyệt', value: summary.approvedHelpers },
@@ -588,37 +636,66 @@ function buildSummaryEntries(summary: AdminExportSummary): SummaryRowEntry[] {
     { label: 'Số khiếu nại đang mở', value: summary.openDisputesCount },
     { label: 'Số voucher đang kích hoạt', value: summary.activeVouchersCount },
     { label: 'Số hợp đồng tháng đang hoạt động', value: summary.activeMonthlyContractsCount },
-    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', isSection: true },
+    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', note: '', isSection: true },
   ];
 
+  // Header sits at sheet row index 0, so entries[idx] sits at sheet row index (idx + 1).
+  const statusRange: SummaryChartRange = { startRow: 3, endRow: 7 };
+
+  let top5HelpersRange: SummaryChartRange | null = null;
   if (summary.top5Helpers.length === 0) {
-    entries.push({ label: 'Chưa có dữ liệu thợ', value: '' });
+    entries.push({ label: 'Chưa có dữ liệu thợ', value: 0, note: '' });
   } else {
+    const startRow = entries.length + 1;
     for (const h of summary.top5Helpers) {
       entries.push({
         label: `Hạng ${h.rank} — ${h.name}`,
-        value: `${h.completed_jobs} đơn hoàn thành · ${h.score} điểm`,
+        value: h.completed_jobs,
+        note: `đơn · ${h.score} điểm`,
       });
     }
+    top5HelpersRange = { startRow, endRow: entries.length + 1 };
   }
 
-  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', isSection: true });
+  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', note: '', isSection: true });
+  const revStart = entries.length + 1;
   for (const m of summary.revenueLast6Months) {
-    entries.push({ label: m.month, value: m.total, isCurrency: true });
+    entries.push({ label: m.month, value: m.total, note: 'VNĐ', isCurrency: true });
   }
+  const revenue6MonthsRange: SummaryChartRange | null =
+    summary.revenueLast6Months.length > 0 ? { startRow: revStart, endRow: entries.length + 1 } : null;
 
   entries.push({ label: 'Xuất lúc', value: formatVnTimestamp(summary.exportedAt) });
-  return entries;
+
+  const sectionRows: number[] = [];
+  const currencyRows: number[] = [];
+  entries.forEach((e, idx) => {
+    const rowIdx = idx + 1;
+    if (e.isSection) sectionRows.push(rowIdx);
+    if (e.isCurrency) currencyRows.push(rowIdx);
+  });
+
+  return {
+    entries,
+    meta: {
+      statusRange,
+      top5HelpersRange,
+      revenue6MonthsRange,
+      sectionRows,
+      currencyRows,
+    },
+  };
 }
 
 export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValuesMatrix[] {
   const summary = computeExportSummary(datasets);
-  const summaryEntries = buildSummaryEntries(summary);
+  const { entries: summaryEntries, meta: summaryMeta } = buildSummaryEntries(summary);
   const matrices: SheetValuesMatrix[] = [
     {
       sheetName: 'Tổng kết',
-      headers: ['Chỉ số', 'Giá trị'],
-      rows: summaryEntries.map(e => [e.label, e.value]),
+      headers: ['Chỉ số', 'Giá trị', 'Ghi chú'],
+      rows: summaryEntries.map(e => [e.label, e.value, e.note ?? '']),
+      summaryMeta,
     },
   ];
 
@@ -636,13 +713,14 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
         fullColumns.map(col => {
           if (col.key === '__stt') return rowIdx + 1;
           const val = rowData[col.key];
-          if (col.isDate) return formatVnTimestamp(val);
+          if (col.isDate) return formatVnIsoForSheets(val);
           if (col.statusKind) return mapStatusToVi(col.statusKind, val);
           return val ?? '';
         }),
     );
 
-    if (totalSet.size > 0) {
+    const hasTotalRow = totalSet.size > 0;
+    if (hasTotalRow) {
       const endRowNum = Math.max(2, rawRows.length + 1);
       const totalRow = fullColumns.map((col, colIdx) => {
         if (colIdx === 0) return 'TỔNG CỘNG';
@@ -655,7 +733,13 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
       rows.push(totalRow);
     }
 
-    matrices.push({ sheetName: spec.name, headers, rows });
+    matrices.push({
+      sheetName: spec.name,
+      headers,
+      rows,
+      columns: fullColumns,
+      hasTotalRow,
+    });
   }
 
   return matrices;
@@ -993,7 +1077,7 @@ export class AdminExportService {
     workbook.created = new Date();
 
     const summary = computeExportSummary(datasets);
-    const summaryEntries = buildSummaryEntries(summary);
+    const { entries: summaryEntries } = buildSummaryEntries(summary);
 
     // Sheet 1 (index 0): Tổng kết
     const summarySheet = workbook.addWorksheet('Tổng kết', {
@@ -1009,6 +1093,7 @@ export class AdminExportService {
     summarySheet.columns = [
       { header: 'Chỉ số', key: 'label', width: 42 },
       { header: 'Giá trị', key: 'value', width: 22 },
+      { header: 'Ghi chú', key: 'note', width: 20 },
     ];
     const sumHeader = summarySheet.getRow(1);
     sumHeader.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -1020,11 +1105,15 @@ export class AdminExportService {
     });
     summarySheet.autoFilter = {
       from: { row: 1, column: 1 },
-      to: { row: 1, column: 2 },
+      to: { row: 1, column: 3 },
     };
 
     summaryEntries.forEach((entry, idx) => {
-      const row = summarySheet.addRow({ label: entry.label, value: entry.value });
+      const row = summarySheet.addRow({
+        label: entry.label,
+        value: entry.value,
+        note: entry.note ?? '',
+      });
       if (entry.isSection) {
         row.font = { bold: true, color: { argb: 'FF065F46' } };
         row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };

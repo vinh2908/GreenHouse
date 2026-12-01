@@ -564,7 +564,9 @@ export default function DashboardPage() {
                             {i + 1}
                           </div>
                           <div>
-                            <p className="text-sm font-medium">{h.full_name ?? 'N/A'}</p>
+                            <p className="text-sm font-medium">
+                              {h.full_name || h.phone || 'Thợ chưa đặt tên'}
+                            </p>
                             <p className="text-xs text-muted-foreground">{h.phone}</p>
                           </div>
                         </div>
