@@ -73,6 +73,7 @@ async function bootstrap() {
   const trustedOrigins = new Set<string>([
     'https://greenhouse-customer.vercel.app',
     'https://greenhouse-mobile.vercel.app',
+    'https://greenhouse-admin-portal.vercel.app',
     'https://admin-rho-nine-13.vercel.app',
     'https://greenhouse-landing-vvinhdzs1tg-gmailcoms-projects.vercel.app',
     'http://localhost:3000',
@@ -98,6 +99,7 @@ async function bootstrap() {
           (url.hostname.endsWith('-gmailcoms-projects.vercel.app') ||
             url.hostname === 'greenhouse-customer.vercel.app' ||
             url.hostname === 'greenhouse-mobile.vercel.app' ||
+            url.hostname === 'greenhouse-admin-portal.vercel.app' ||
             url.hostname === 'admin-rho-nine-13.vercel.app')
         ) {
           return callback(null, true);

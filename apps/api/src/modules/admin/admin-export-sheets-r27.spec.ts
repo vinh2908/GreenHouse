@@ -235,10 +235,27 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(mapStatusToVi('job', 'completed')).toBe('Hoàn thành');
     expect(mapStatusToVi('payment', 'paid')).toBe('Đã thanh toán');
     expect(mapStatusToVi('payment', 'unpaid')).toBe('Chưa thanh toán');
+    expect(mapStatusToVi('payment', 'success')).toBe('Thành công');
+    expect(mapStatusToVi('tx_type', 'adjustment')).toBe('Điều chỉnh');
     expect(mapStatusToVi('dispute', 'open')).toBe('Đang mở');
     expect(mapStatusToVi('kyc', 'approved')).toBe('Đã duyệt');
     expect(mapStatusToVi('kyc', 'pending')).toBe('Chờ duyệt');
     expect(mapStatusToVi('job', 'custom_future_state')).toBe('custom_future_state');
+  });
+
+  it('Top 5 helpers displays phone or "Thợ chưa đặt tên" instead of raw ID when name missing', () => {
+    const ds = {
+      ...sampleDatasets,
+      helpers: [
+        { id: '6ae947af0000000000000001', full_name: '', phone: '', completed_jobs: 10, score: 80 },
+        { id: '6ae947af0000000000000002', full_name: '', phone: '0909888777', completed_jobs: 8, score: 75 },
+      ],
+    };
+    const matrices = buildSheetValuesMatrix(ds);
+    const summaryRows = matrices[0].rows.map(r => String(r[0]));
+    expect(summaryRows.some(r => r.includes('6ae947af'))).toBe(false);
+    expect(summaryRows.some(r => r.includes('Thợ chưa đặt tên'))).toBe(true);
+    expect(summaryRows.some(r => r.includes('0909888777'))).toBe(true);
   });
 
   it('builds Google Sheets value matrices matching all 11 tabs including headers and SUM formula row', () => {
@@ -254,7 +271,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(String(jobsMat.rows[2][7])).toMatch(/^=SUM\(/);
   });
 
-  it('AdminSheetsSyncService throws 503 when Google env missing, and creates/clears/updates tabs with mocked googleapis', async () => {
+  it('AdminSheetsSyncService throws 503 when Google env missing, and creates/clears/updates/formats tabs and draws 3 charts with mocked googleapis', async () => {
     const prevEnv = {
       GOOGLE_SHEETS_CLIENT_EMAIL: process.env.GOOGLE_SHEETS_CLIENT_EMAIL,
       GOOGLE_SHEETS_PRIVATE_KEY: process.env.GOOGLE_SHEETS_PRIVATE_KEY,
@@ -288,9 +305,16 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
       '-----BEGIN PRIVATE KEY-----\\nABC\\n-----END PRIVATE KEY-----';
     process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'sheet-id-123';
 
-    const getFn = jest.fn().mockResolvedValue({
-      data: { sheets: [{ properties: { title: 'Đơn hàng' } }] },
-    });
+    const sheetsMeta = EXCEL_SHEET_NAMES.map((title, idx) => ({
+      properties: { sheetId: idx === 1 ? 101 : 200 + idx, title },
+      ...(idx === 0 ? { charts: [{ chartId: 999 }] } : {}),
+    }));
+    const getFn = jest
+      .fn()
+      .mockResolvedValueOnce({
+        data: { sheets: [{ properties: { sheetId: 101, title: 'Đơn hàng' } }] },
+      })
+      .mockResolvedValue({ data: { sheets: sheetsMeta } });
     const batchUpdateFn = jest.fn().mockResolvedValue({});
     const clearFn = jest.fn().mockResolvedValue({});
     const valuesBatchUpdateFn = jest.fn().mockResolvedValue({});
@@ -309,11 +333,46 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     const result = await syncSvc.syncToGoogleSheets();
     expect(result.sheets_synced).toBe(11);
     expect(result.spreadsheet_url).toBe('https://docs.google.com/spreadsheets/d/sheet-id-123');
-    // 10 missing tabs created in batchUpdate (since 'Đơn hàng' already existed)
-    expect(batchUpdateFn).toHaveBeenCalledTimes(1);
-    expect(batchUpdateFn.mock.calls[0][0].requestBody.requests).toHaveLength(10);
     expect(clearFn).toHaveBeenCalledTimes(11);
     expect(valuesBatchUpdateFn).toHaveBeenCalledTimes(11);
+
+    // Collect all spreadsheets.batchUpdate requests
+    const allBatchRequests = batchUpdateFn.mock.calls.flatMap(
+      c => c[0]?.requestBody?.requests ?? [],
+    );
+    expect(allBatchRequests.filter((r: any) => r.addSheet)).toHaveLength(10);
+    expect(allBatchRequests.filter((r: any) => r.updateBorders).length).toBeGreaterThanOrEqual(11);
+    expect(
+      allBatchRequests.filter(
+        (r: any) => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1,
+      ).length,
+    ).toBeGreaterThanOrEqual(11);
+    expect(
+      allBatchRequests.some(
+        (r: any) => r.repeatCell?.cell?.userEnteredFormat?.textFormat?.bold === true,
+      ),
+    ).toBe(true);
+    expect(
+      allBatchRequests.some(
+        (r: any) => r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === '#,##0',
+      ),
+    ).toBe(true);
+    expect(
+      allBatchRequests.some(
+        (r: any) =>
+          r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === 'dd/mm/yyyy hh:mm',
+      ),
+    ).toBe(true);
+    // Deletes old chart (999) on Tổng kết and adds 3 new charts (revenue 6m, job status pie, top 5 helpers)
+    expect(
+      allBatchRequests.some((r: any) => r.deleteEmbeddedObject?.objectId === 999),
+    ).toBe(true);
+    const addedCharts = allBatchRequests.filter((r: any) => r.addChart);
+    expect(addedCharts).toHaveLength(3);
+    expect(addedCharts.some((c: any) => c.addChart?.chart?.spec?.pieChart)).toBe(true);
+    expect(
+      addedCharts.filter((c: any) => c.addChart?.chart?.spec?.basicChart?.chartType === 'COLUMN'),
+    ).toHaveLength(2);
 
     Object.entries(prevEnv).forEach(([k, v]) => {
       if (v === undefined) delete process.env[k];
