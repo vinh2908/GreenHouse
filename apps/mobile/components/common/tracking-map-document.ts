@@ -499,8 +499,8 @@ html,body,#map{height:100%;width:100%;margin:0;background:${bg};font-family:syst
       if(isCustomer){
         var agoText = formatAgo(age);
         info.textContent = isEn
-          ? ('Helper GPS connection lost, retrying… · ' + agoText)
-          : ('Đã mất kết nối GPS thợ, đang thử lại… · ' + agoText);
+          ? ('Helper stationary · ' + agoText)
+          : ('Thợ đang đứng yên · ' + (agoText.indexOf('vị trí') === 0 ? agoText : 'vị trí cách đây ' + agoText));
       } else {
         metrics(null);
         info.textContent = isEn ? 'GPS not updated' : 'GPS chưa cập nhật';

@@ -5,9 +5,9 @@ import * as Location from 'expo-location';
 import { Navigation } from 'lucide-react-native';
 import { buildTrackingMapHtml } from './tracking-map-document';
 import {
-  formatLastSeenAgo,
-  GPS_FRESH_MS,
   GPS_MAX_AGE_MS,
+  resolveCustomerTrackingTopBanner,
+  shouldKeepCustomerHelperMarker,
   trackingTitle,
   validCoordinate,
 } from '@/services/tracking';
@@ -233,7 +233,7 @@ function LiveTrackingMapComponent({
     if (
       !prev ||
       haversineMeters(prev.lat, prev.lng, candidatePos.lat, candidatePos.lng) >= 15 ||
-      candidatePos.recorded_at - prev.recorded_at >= 30000
+      candidatePos.recorded_at - prev.recorded_at >= 10000
     ) {
       lastHelperRef.current = candidatePos;
     }
@@ -243,47 +243,27 @@ function LiveTrackingMapComponent({
   const helperPos = lastHelperRef.current;
 
   const helperAgeMs = helperPos ? Math.max(0, nowTick - helperPos.recorded_at) : null;
-  const isCustomerStale =
-    viewerRole === 'customer' &&
-    status === 'helper_on_the_way' &&
-    helperAgeMs !== null &&
-    helperAgeMs > GPS_FRESH_MS &&
-    helperAgeMs <= GPS_MAX_AGE_MS;
   const isCustomerLost =
     viewerRole === 'customer' &&
     status === 'helper_on_the_way' &&
     (!socketConnected ||
       (!helperPos && hadHelperPosRef.current) ||
-      (helperAgeMs !== null && helperAgeMs > GPS_MAX_AGE_MS));
+      (helperAgeMs !== null && !shouldKeepCustomerHelperMarker(helperAgeMs)));
 
-  const topBannerText = useMemo(() => {
-    if (status !== 'helper_on_the_way') {
-      return title || trackingTitle(status, viewerRole, lang);
-    }
-    if (viewerRole === 'customer') {
-      if (!socketConnected && !helperPos) {
-        return lang === 'en'
-          ? 'Helper GPS connection lost, retrying…'
-          : 'Đã mất kết nối GPS thợ, đang thử lại…';
-      }
-      if (!helperPos) {
-        return hadHelperPosRef.current || (helperAgeMs !== null && helperAgeMs > GPS_MAX_AGE_MS)
-          ? lang === 'en'
-            ? 'Helper GPS connection lost, retrying…'
-            : 'Đã mất kết nối GPS thợ, đang thử lại…'
-          : lang === 'en'
-            ? 'Waiting for helper location…'
-            : 'Đang chờ vị trí thợ…';
-      }
-      if (isCustomerStale && helperAgeMs !== null) {
-        const ago = formatLastSeenAgo(helperAgeMs, lang);
-        return lang === 'en'
-          ? `Helper GPS connection lost, retrying… · ${ago}`
-          : `Đã mất kết nối GPS thợ, đang thử lại… · ${ago}`;
-      }
-    }
-    return trackingTitle(status, viewerRole, lang);
-  }, [status, title, viewerRole, lang, socketConnected, helperPos, helperAgeMs, isCustomerStale]);
+  const topBannerText = useMemo(
+    () =>
+      resolveCustomerTrackingTopBanner({
+        status,
+        title,
+        viewerRole,
+        lang,
+        socketConnected,
+        helperPos,
+        hadHelperPos: hadHelperPosRef.current,
+        helperAgeMs,
+      }),
+    [status, title, viewerRole, lang, socketConnected, helperPos, helperAgeMs],
+  );
 
   const state = {
     channel: 'greenhouse-tracking',
@@ -403,7 +383,7 @@ function LiveTrackingMapComponent({
         <View
           style={[
             styles.dot,
-            (isCustomerStale || isCustomerLost) && { backgroundColor: '#F59E0B' },
+            isCustomerLost && { backgroundColor: '#F59E0B' },
           ]}
         />
         <Text style={styles.statusText} numberOfLines={2}>

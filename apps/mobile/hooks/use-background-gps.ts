@@ -69,13 +69,14 @@ export function useBackgroundGps() {
   const { data: jobs } = useQuery<{ _id: string }[]>({
     queryKey: ['jobs', 'live-travel', userId],
     enabled: !!isHelper && Platform.OS !== 'web',
-    queryFn: async () =>
-      (
-        await apiClient.get('/jobs/helper/my', {
-          params: { status: 'helper_on_the_way' },
-        })
-      ).data.data,
-    staleTime: 0,
+    queryFn: async () => {
+      const res = await apiClient.get('/jobs/helper/my', {
+        params: { status: 'helper_on_the_way' },
+      });
+      const payload = res.data?.data;
+      return Array.isArray(payload) ? payload : (payload?.items ?? []);
+    },
+    staleTime: 5_000,
     refetchInterval: 15_000,
   });
 

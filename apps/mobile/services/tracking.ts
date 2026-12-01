@@ -28,6 +28,70 @@ export function formatLastSeenAgo(ageMs: number, lang: 'vi' | 'en' = 'vi'): stri
     : `vị trí cách đây ${mins} phút`;
 }
 
+/**
+ * Tạo điểm GPS phát lại khi thợ đứng yên (heartbeat 5s): giữ nguyên tọa độ thực
+ * cuối cùng nhưng cấp recorded_at mới (> lastEmittedAt) để đi qua dedup client,
+ * guard server (< recorded_at) và bộ lọc client khách.
+ */
+export function createHeartbeatTrackingPoint(
+  latest: TrackingPoint | null,
+  lastEmittedAt = 0,
+  now = Date.now(),
+): TrackingPoint | null {
+  if (!latest) return null;
+  const freshTs = Math.max(now, latest.recorded_at + 1, lastEmittedAt + 1);
+  return {
+    ...latest,
+    recorded_at: freshTs,
+  };
+}
+
+/** Giữ marker vị trí thợ bên khách tới đủ 10 phút kể cả khi đứng yên / tạm không có fix mới. */
+export function shouldKeepCustomerHelperMarker(ageMs: number | null): boolean {
+  return ageMs !== null && ageMs <= GPS_MAX_AGE_MS;
+}
+
+/** Nhãn banner khi điểm GPS của thợ cũ từ >30s đến <=10 phút (thợ đang đứng yên). */
+export function customerStaleBannerText(ageMs: number, lang: 'vi' | 'en' = 'vi'): string {
+  const ago = formatLastSeenAgo(ageMs, lang);
+  if (lang === 'en') {
+    return `Helper stationary · ${ago}`;
+  }
+  const normalizedAgo = ago.startsWith('vị trí') ? ago : `vị trí cách đây ${ago}`;
+  return `Thợ đang đứng yên · ${normalizedAgo}`;
+}
+
+export function resolveCustomerTrackingTopBanner(params: {
+  status: string;
+  title?: string;
+  viewerRole: 'customer' | 'helper';
+  lang: 'vi' | 'en';
+  socketConnected: boolean;
+  helperPos: { lat: number; lng: number; recorded_at: number } | null;
+  hadHelperPos: boolean;
+  helperAgeMs: number | null;
+}): string {
+  const { status, title, viewerRole, lang, socketConnected, helperPos, hadHelperPos, helperAgeMs } =
+    params;
+  if (status !== 'helper_on_the_way') {
+    return title || trackingTitle(status, viewerRole, lang);
+  }
+  if (viewerRole === 'customer') {
+    if (!helperPos) {
+      if (!socketConnected || hadHelperPos || (helperAgeMs !== null && helperAgeMs > GPS_MAX_AGE_MS)) {
+        return lang === 'en'
+          ? 'Helper GPS connection lost, retrying…'
+          : 'Đã mất kết nối GPS thợ, đang thử lại…';
+      }
+      return lang === 'en' ? 'Waiting for helper location…' : 'Đang chờ vị trí thợ…';
+    }
+    if (helperAgeMs !== null && helperAgeMs > GPS_FRESH_MS && shouldKeepCustomerHelperMarker(helperAgeMs)) {
+      return customerStaleBannerText(helperAgeMs, lang);
+    }
+  }
+  return trackingTitle(status, viewerRole, lang);
+}
+
 export function validCoordinate(lat: unknown, lng: unknown): boolean {
   return (
     typeof lat === 'number' &&

@@ -3371,13 +3371,6 @@ export class JobsService implements OnModuleInit {
         scoreCfg,
       );
       const tierInfo = resolveHelperTier(scoreResult.total);
-      const pricing = calculatePriceBreakdown({
-        service: serviceDoc,
-        job,
-        tier: tierInfo.tier,
-        distanceKm,
-        distanceEstimated,
-      });
 
       return {
         helper_id: hId,
@@ -3389,19 +3382,35 @@ export class JobsService implements OnModuleInit {
         years_experience: Number(p.years_experience ?? 0),
         score: scoreResult.total,
         tier: tierInfo.tier,
-        tier_label: tierInfo.label,
-        tier_multiplier: tierInfo.multiplier,
-        distance_km: pricing.distance_km,
-        distance_estimated: pricing.distance_estimated,
+        distance_km: distanceKm,
+        distance_estimated: Boolean(distanceEstimated || distanceKm === null),
         estimated_minutes: route?.estimated_minutes ?? null,
         accepted_at: accAtMap.get(hId) ?? null,
+      };
+    });
+
+    const pickedTop3 = pickTop3ByTier(scoredCandidates).map(candidate => {
+      const pricing = calculatePriceBreakdown({
+        service: serviceDoc,
+        job,
+        tier: candidate.tier,
+        distanceKm: candidate.distance_km,
+        distanceEstimated: candidate.distance_estimated,
+      });
+      return {
+        ...candidate,
+        tier: pricing.tier,
+        tier_label: pricing.tier_label,
+        tier_multiplier: pricing.tier_multiplier,
+        distance_km: pricing.distance_km,
+        distance_estimated: pricing.distance_estimated,
         price_breakdown: pricing,
         total_price: pricing.total_price,
       };
     });
 
     return {
-      top3: pickTop3ByTier(scoredCandidates),
+      top3: pickedTop3,
       activeCount: eligibleProfiles.length,
     };
   }

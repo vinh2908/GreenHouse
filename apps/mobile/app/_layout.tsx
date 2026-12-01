@@ -279,8 +279,11 @@ function ToastCard() {
   );
 }
 
-function AuthenticatedServices() {
-  console.warn('[Startup] 2a. AuthenticatedServices mounting hooks...');
+const AuthenticatedServices = React.memo(function AuthenticatedServices() {
+  useEffect(() => {
+    console.warn('[Startup] 2a. AuthenticatedServices mounting hooks...');
+    console.warn('[Startup] 2b. AuthenticatedServices hooks mounted cleanly');
+  }, []);
   useSocketConnection();
   useNotificationSocket();
   useLiveGps();
@@ -288,9 +291,8 @@ function AuthenticatedServices() {
   useIncomingCallListener(); // Feature 6: lắng nghe cuộc gọi thoại đến
   useCallKeep(); // VoIP/CallKeep: chỉ kích hoạt sau đăng nhập, an toàn với cold start
   useSosBackupListener(); // SOS Backup: popup quyết định cho khách + popup backup cho thợ
-  console.warn('[Startup] 2b. AuthenticatedServices hooks mounted cleanly');
   return null;
-}
+});
 
 function SocketManager() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);

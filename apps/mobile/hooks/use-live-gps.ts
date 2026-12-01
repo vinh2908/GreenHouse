@@ -7,7 +7,11 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useOfflineStore } from '@/stores/offline.store';
 import apiClient from '@/services/api-client';
 import { socketService, SOCKET_EVENTS } from '@/services/socket.service';
-import { TrackingPoint, validCoordinate } from '@/services/tracking';
+import {
+  createHeartbeatTrackingPoint,
+  TrackingPoint,
+  validCoordinate,
+} from '@/services/tracking';
 
 export const useLiveGpsStore = create<{
   point: TrackingPoint | null;
@@ -27,13 +31,14 @@ export function useLiveGps() {
   const { data: jobs } = useQuery<{ _id: string }[]>({
     queryKey: ['jobs', 'live-travel', userId],
     enabled: !!isHelper && foreground,
-    queryFn: async () =>
-      (
-        await apiClient.get('/jobs/helper/my', {
-          params: { status: 'helper_on_the_way' },
-        })
-      ).data.data,
-    staleTime: 0,
+    queryFn: async () => {
+      const res = await apiClient.get('/jobs/helper/my', {
+        params: { status: 'helper_on_the_way' },
+      });
+      const payload = res.data?.data;
+      return Array.isArray(payload) ? payload : (payload?.items ?? []);
+    },
+    staleTime: 5_000,
     refetchInterval: 15_000,
   });
   const jobIds = isHelper
@@ -62,19 +67,28 @@ export function useLiveGps() {
     if (!jobIds || !foreground) return;
     let disposed = false;
     let removeWatch: (() => void) | undefined;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
     let lastSent = 0;
+    let lastRealFixAt = 0;
+    let lastEmittedAt = 0;
     let latest: TrackingPoint | null = null;
-    const send = () => {
-      if (!latest || Date.now() - latest.recorded_at > 30_000) return;
+    const send = (fromHeartbeat = false) => {
+      if (!latest) return;
+      const pointToSend = fromHeartbeat
+        ? createHeartbeatTrackingPoint(latest, lastEmittedAt, Date.now())
+        : latest.recorded_at <= lastEmittedAt
+          ? createHeartbeatTrackingPoint(latest, lastEmittedAt, Date.now())
+          : latest;
+      if (!pointToSend) return;
       let sentAny = false;
       for (const id of jobIds.split(',')) {
         if (
           socketService.updateLocation(
             id,
-            latest.lat,
-            latest.lng,
-            latest.recorded_at,
-            latest.accuracy,
+            pointToSend.lat,
+            pointToSend.lng,
+            pointToSend.recorded_at,
+            pointToSend.accuracy,
           )
         ) {
           sentAny = true;
@@ -82,6 +96,7 @@ export function useLiveGps() {
       }
       if (sentAny) {
         lastSent = Date.now();
+        lastEmittedAt = pointToSend.recorded_at;
         useLiveGpsStore.setState({ error: null });
       } else if (!socketService.isConnected) {
         useLiveGpsStore.setState({
@@ -105,7 +120,8 @@ export function useLiveGps() {
         useLiveGpsStore.setState({ error: 'GPS chưa đủ chính xác. Hãy bật vị trí chính xác.' });
         return;
       }
-      if (latest && position.timestamp <= latest.recorded_at) return;
+      if (latest && position.timestamp <= lastRealFixAt) return;
+      lastRealFixAt = position.timestamp;
       latest = {
         lat: latitude,
         lng: longitude,
@@ -113,7 +129,7 @@ export function useLiveGps() {
         recorded_at: position.timestamp,
       };
       useLiveGpsStore.setState({ point: latest, error: null });
-      if (Date.now() - lastSent >= 2000) send();
+      if (Date.now() - lastSent >= 2000) send(false);
     };
     const fail = () => {
       if (!disposed)
@@ -124,7 +140,7 @@ export function useLiveGps() {
     const unsubSocket = socketService.onStatusChange(st => {
       if (disposed) return;
       if (st.status === 'connected') {
-        send();
+        send(true);
       } else if (st.status === 'disconnected' && st.error) {
         useLiveGpsStore.setState({
           error: 'Mất kết nối máy chủ khi gửi vị trí, đang tự nối lại…',
@@ -141,7 +157,7 @@ export function useLiveGps() {
           }
           geo.getCurrentPosition(receive, () => undefined, {
             enableHighAccuracy: true,
-            maximumAge: 5_000,
+            maximumAge: 0,
             timeout: 10_000,
           });
           const watch = geo.watchPosition(receive, fail, {
@@ -151,9 +167,12 @@ export function useLiveGps() {
           });
           removeWatch = () => geo.clearWatch(watch);
         } else {
-          const permission = await Location.requestForegroundPermissionsAsync();
+          let perm = await Location.getForegroundPermissionsAsync();
+          if (perm.status !== 'granted') {
+            perm = await Location.requestForegroundPermissionsAsync();
+          }
           if (disposed) return;
-          if (permission.status !== 'granted') {
+          if (perm.status !== 'granted') {
             fail();
             return;
           }
@@ -162,6 +181,14 @@ export function useLiveGps() {
               if (!disposed && pos) receive(pos as any);
             })
             .catch(() => undefined);
+          fallbackTimer = setTimeout(() => {
+            if (disposed || latest) return;
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })
+              .then(pos => {
+                if (!disposed && pos) receive(pos as any);
+              })
+              .catch(() => undefined);
+          }, 3000);
           const watcher = await Location.watchPositionAsync(
             {
               accuracy: Location.Accuracy.High,
@@ -178,12 +205,13 @@ export function useLiveGps() {
         fail();
       }
     })();
-    // Re-send only a still-fresh sample, including after a socket reconnect.
-    const heartbeat = setInterval(send, 5000);
+    // Khi thợ đứng yên không có fix GPS mới: heartbeat 5s phát lại tọa độ thực cuối với recorded_at mới.
+    const heartbeat = setInterval(() => send(true), 5000);
     return () => {
       disposed = true;
       unsubSocket();
       removeWatch?.();
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       clearInterval(heartbeat);
       useLiveGpsStore.setState({ point: null, error: null });
     };
