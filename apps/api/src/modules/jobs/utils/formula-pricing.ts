@@ -212,35 +212,36 @@ export interface TierRankedCandidate {
   accepted_at?: Date | string | null;
 }
 
-/** Chọn tối đa 3 thợ (đúng 1 thợ điểm cao nhất cho mỗi hạng Premium / Plus / Thường). */
+const RELATIVE_TIER_ORDER: HelperTierKey[] = ['standard', 'plus', 'premium'];
+
+/**
+ * Chọn tối đa 3 thợ điểm cao nhất (giữ nguyên thứ tự tie-break), gán hạng tương đối
+ * từ dưới lên (Thường → Plus → Premium) và trả về theo thứ tự rẻ-nhất-trước.
+ */
 export function pickTop3ByTier<T extends TierRankedCandidate>(candidates: T[]): T[] {
-  const tierOrder: HelperTierKey[] = ['premium', 'plus', 'standard'];
-  const picked: T[] = [];
+  if (candidates.length === 0) return [];
 
-  for (const tierKey of tierOrder) {
-    const group = candidates.filter(c => c.tier === tierKey);
-    if (group.length === 0) continue;
+  const sortedDesc = [...candidates].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const da =
+      a.distance_km !== null && Number.isFinite(a.distance_km)
+        ? a.distance_km
+        : Number.POSITIVE_INFINITY;
+    const db =
+      b.distance_km !== null && Number.isFinite(b.distance_km)
+        ? b.distance_km
+        : Number.POSITIVE_INFINITY;
+    if (da !== db) return da - db;
+    if (b.rating !== a.rating) return b.rating - a.rating;
+    if (b.completed_jobs !== a.completed_jobs) return b.completed_jobs - a.completed_jobs;
+    const ta = a.accepted_at ? new Date(a.accepted_at).getTime() : 0;
+    const tb = b.accepted_at ? new Date(b.accepted_at).getTime() : 0;
+    return ta - tb;
+  });
 
-    group.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      const da =
-        a.distance_km !== null && Number.isFinite(a.distance_km)
-          ? a.distance_km
-          : Number.POSITIVE_INFINITY;
-      const db =
-        b.distance_km !== null && Number.isFinite(b.distance_km)
-          ? b.distance_km
-          : Number.POSITIVE_INFINITY;
-      if (da !== db) return da - db;
-      if (b.rating !== a.rating) return b.rating - a.rating;
-      if (b.completed_jobs !== a.completed_jobs) return b.completed_jobs - a.completed_jobs;
-      const ta = a.accepted_at ? new Date(a.accepted_at).getTime() : 0;
-      const tb = b.accepted_at ? new Date(b.accepted_at).getTime() : 0;
-      return ta - tb;
-    });
-
-    picked.push(group[0]);
-  }
-
-  return picked;
+  const topAsc = sortedDesc.slice(0, 3).reverse();
+  return topAsc.map((candidate, idx) => ({
+    ...candidate,
+    tier: RELATIVE_TIER_ORDER[idx] ?? 'premium',
+  }));
 }

@@ -146,17 +146,29 @@ async function readQueue(): Promise<QueuedAction[]> {
   }
 }
 
+function syncQueueStoreState(queue: QueuedAction[]): void {
+  const store = useOfflineStore.getState();
+  if (store.pendingCount !== queue.length) {
+    store.setPendingCount(queue.length);
+  }
+  const nextIds = Array.from(
+    new Set(queue.filter(a => a.kind === 'on_the_way').map(a => a.job_id)),
+  );
+  const prevIds = store.pendingOnTheWayJobIds;
+  const changed =
+    prevIds.length !== nextIds.length || nextIds.some((id, idx) => prevIds[idx] !== id);
+  if (changed) {
+    store.setPendingOnTheWayJobIds(nextIds);
+  }
+}
+
 async function writeQueue(queue: QueuedAction[]): Promise<void> {
   try {
     await AsyncStorage.setItem(KEY_ACTION_QUEUE, JSON.stringify(queue));
   } catch {
     /* bỏ qua */
   }
-  const store = useOfflineStore.getState();
-  store.setPendingCount(queue.length);
-  store.setPendingOnTheWayJobIds(
-    Array.from(new Set(queue.filter(a => a.kind === 'on_the_way').map(a => a.job_id))),
-  );
+  syncQueueStoreState(queue);
 }
 
 export async function enqueueAction(
@@ -422,11 +434,7 @@ export async function clearPreOptimisticStatus(jobId: string): Promise<void> {
 
 export async function loadPendingCount(): Promise<number> {
   const queue = await readQueue();
-  const store = useOfflineStore.getState();
-  store.setPendingCount(queue.length);
-  store.setPendingOnTheWayJobIds(
-    Array.from(new Set(queue.filter(a => a.kind === 'on_the_way').map(a => a.job_id))),
-  );
+  syncQueueStoreState(queue);
   return queue.length;
 }
 

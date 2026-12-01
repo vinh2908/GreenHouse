@@ -108,46 +108,97 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
     });
   });
 
-  describe('pickTop3ByTier', () => {
-    it('selects strictly 1 highest-score helper per tier and omits empty tiers', () => {
+  describe('pickTop3ByTier (R30 relative ranking, cheapest-first display)', () => {
+    it('1 helper (71đ, absolute Plus) -> [standard] (Thường, x1.0)', () => {
       const top3 = pickTop3ByTier([
         {
-          helper_id: 'p1',
-          tier: 'premium',
-          score: 85,
-          distance_km: 3,
-          rating: 4.8,
-          completed_jobs: 10,
+          helper_id: 'vinh',
+          tier: 'plus',
+          score: 71,
+          distance_km: 0.5,
+          rating: 5.0,
+          completed_jobs: 22,
+        },
+      ]);
+      expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
+        { id: 'vinh', tier: 'standard' },
+      ]);
+    });
+
+    it('2 helpers (71đ + 65đ, same absolute Plus) -> cheapest-first [65đ=standard, 71đ=plus]', () => {
+      const top3 = pickTop3ByTier([
+        {
+          helper_id: 'vinh',
+          tier: 'plus',
+          score: 71,
+          distance_km: 0.5,
+          rating: 5.0,
+          completed_jobs: 22,
         },
         {
-          helper_id: 'p2',
+          helper_id: 'minh',
+          tier: 'plus',
+          score: 65,
+          distance_km: 0.8,
+          rating: 4.8,
+          completed_jobs: 5,
+        },
+      ]);
+      expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
+        { id: 'minh', tier: 'standard' },
+        { id: 'vinh', tier: 'plus' },
+      ]);
+    });
+
+    it('3 helpers (85, 71, 65) -> cheapest-first [65=standard, 71=plus, 85=premium]', () => {
+      const top3 = pickTop3ByTier([
+        {
+          helper_id: 'h85',
           tier: 'premium',
-          score: 92,
-          distance_km: 1.2,
+          score: 85,
+          distance_km: 1,
           rating: 5,
           completed_jobs: 20,
         },
         {
-          helper_id: 's1',
-          tier: 'standard',
-          score: 45,
-          distance_km: 8,
-          rating: 4.0,
-          completed_jobs: 2,
-        },
-        {
-          helper_id: 's2',
-          tier: 'standard',
-          score: 55,
-          distance_km: 4,
-          rating: 4.2,
+          helper_id: 'h65',
+          tier: 'plus',
+          score: 65,
+          distance_km: 2,
+          rating: 4.5,
           completed_jobs: 5,
         },
+        {
+          helper_id: 'h71',
+          tier: 'plus',
+          score: 71,
+          distance_km: 1.5,
+          rating: 4.9,
+          completed_jobs: 10,
+        },
       ]);
-      expect(top3.map(h => h.helper_id)).toEqual(['p2', 's2']);
+      expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
+        { id: 'h65', tier: 'standard' },
+        { id: 'h71', tier: 'plus' },
+        { id: 'h85', tier: 'premium' },
+      ]);
     });
 
-    it('breaks identical scores deterministically by distance then rating then completed_jobs', () => {
+    it('4+ helpers -> takes top 3 by score only, drops 4th+, returns [3rd=standard, 2nd=plus, 1st=premium]', () => {
+      const top3 = pickTop3ByTier([
+        { helper_id: 'h50', tier: 'standard', score: 50, distance_km: 5, rating: 4.0, completed_jobs: 1 },
+        { helper_id: 'h92', tier: 'premium', score: 92, distance_km: 1, rating: 5.0, completed_jobs: 20 },
+        { helper_id: 'h71', tier: 'plus', score: 71, distance_km: 2, rating: 4.8, completed_jobs: 10 },
+        { helper_id: 'h85', tier: 'premium', score: 85, distance_km: 1.5, rating: 4.9, completed_jobs: 15 },
+      ]);
+      expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
+        { id: 'h71', tier: 'standard' },
+        { id: 'h85', tier: 'plus' },
+        { id: 'h92', tier: 'premium' },
+      ]);
+    });
+
+    it('breaks identical scores deterministically by distance then rating then completed_jobs (both shown, cheapest-first: farther=standard, closer=plus)', () => {
       const top3 = pickTop3ByTier([
         {
           helper_id: 'pl1',
@@ -166,7 +217,10 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
           completed_jobs: 10,
         },
       ]);
-      expect(top3.map(h => h.helper_id)).toEqual(['pl2']);
+      expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
+        { id: 'pl1', tier: 'standard' },
+        { id: 'pl2', tier: 'plus' },
+      ]);
     });
   });
 
@@ -305,9 +359,138 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       expect(top.helpers).toHaveLength(1);
       expect(top.helpers[0].distance_km).toBe(4.7);
       expect(top.helpers[0].distance_estimated).toBe(true);
-      expect(top.helpers[0].tier).toBe('premium');
-      // 75,000 * 1.3 * 2 + (4.7 - 2) * 2,000 = 195,000 + 5,400 = 200,400
-      expect(top.helpers[0].total_price).toBe(200400);
+      expect(top.helpers[0].tier).toBe('standard');
+      // R30: 1 ứng viên duy nhất luôn xếp Thường (x1.0): 75,000 * 1.0 * 2 + (4.7 - 2) * 2,000 = 150,000 + 5,400 = 155,400
+      expect(top.helpers[0].total_price).toBe(155400);
+    });
+
+    it('R30 handyman 200k/h x 3h (0.5km -> 0đ surcharge): verifies 1/2/3/4 helpers relative pricing & contract claim', async () => {
+      const customerId = new Types.ObjectId();
+      const jobId = new Types.ObjectId();
+      const svcId = new Types.ObjectId();
+      const h1 = new Types.ObjectId();
+      const h2 = new Types.ObjectId();
+      const h3 = new Types.ObjectId();
+      const h4 = new Types.ObjectId();
+      const serviceDoc: any = {
+        _id: svcId,
+        name: 'Bốc hàng / Vận chuyển',
+        base_price: 200000,
+        pricing_unit: 'hour',
+        platform_fee_percent: 15,
+      };
+      const mkProfile = (uid: Types.ObjectId, name: string, rating: number, completed: number) => ({
+        user_id: { _id: uid, full_name: name, status: 'active', is_verified: true },
+        verification_status: VerificationStatus.APPROVED,
+        status: 'online',
+        rating,
+        completed_jobs: completed,
+        years_experience: 2,
+        service_ids: [svcId],
+        location: { coordinates: [108.183, 16.055] },
+        cancellation_timestamps: [],
+      });
+      const mkSvc = (acceptIds: Types.ObjectId[], profiles: any[], distById: Record<string, number>) => {
+        const jobDoc: any = {
+          _id: jobId,
+          customer_id: customerId,
+          service_id: serviceDoc,
+          status: JobStatus.RECEIVING_QUOTES,
+          preferred_time_start: '09:00',
+          estimated_duration: 3,
+          address: { location: { coordinates: [108.185, 16.056] } },
+          acceptances: acceptIds.map(id => ({ helper_id: id, status: 'active', accepted_at: new Date() })),
+          save: jest.fn().mockResolvedValue(undefined),
+        };
+        const svc: any = Object.create(JobsService.prototype);
+        svc.jobModel = {
+          findById: jest.fn(() => q(jobDoc)),
+          findOne: jest.fn(() => q(null)),
+          findOneAndUpdate: jest.fn(() => q({ ...jobDoc, status: JobStatus.CONFIRMED, helper_id: h2, events: [], save: jest.fn().mockResolvedValue(undefined) })),
+          updateOne: jest.fn(() => q({ modifiedCount: 1 })),
+        };
+        svc.userModel = { findById: jest.fn(() => q({ is_verified: true })) };
+        svc.helperModel = {
+          find: jest.fn(() => q(profiles)),
+          findOne: jest.fn(() => q(profiles[1] ?? profiles[0])),
+          updateOne: jest.fn(() => q({})),
+        };
+        svc.serviceModel = { findById: jest.fn(() => q(serviceDoc)) };
+        svc.contractModel = {
+          create: jest.fn(async (d: any) => ({ _id: new Types.ObjectId(), ...d })),
+        };
+        svc.chatService = {
+          getOrCreateConversation: jest.fn().mockResolvedValue({}),
+        };
+        svc.routingService = {
+          getRoutesBatch: jest.fn().mockResolvedValue(
+            new Map(Object.entries(distById).map(([id, d]) => [id, { distance_km: d, estimated_minutes: 3 }])),
+          ),
+        };
+        svc.haversineKm = jest.fn(() => 0.5);
+        svc.checkHelperScheduleConflict = jest.fn().mockResolvedValue(undefined);
+        svc.setHelperBusy = jest.fn().mockResolvedValue(undefined);
+        svc.invalidateMatchingCache = jest.fn().mockResolvedValue(undefined);
+        svc.notificationsService = {
+          create: jest.fn().mockResolvedValue({}),
+          notifyQuoteAccepted: jest.fn().mockResolvedValue({}),
+        };
+        svc.gateway = { emitToJob: jest.fn(), emitToUser: jest.fn() };
+        svc.emitJobStatusChange = jest.fn();
+        return { svc, jobDoc };
+      };
+
+      // 1 helper (Vinh ~71đ): Thường 600.000đ
+      const s1 = mkSvc(
+        [h1],
+        [mkProfile(h1, 'Nguyễn Văn Vinh', 5.0, 22)],
+        { [String(h1)]: 0.5 },
+      );
+      const r1 = await s1.svc.getTopHelpersForJob(String(jobId), String(customerId), 'customer');
+      expect(r1.helpers.map((h: any) => [h.full_name, h.tier, h.total_price])).toEqual([
+        ['Nguyễn Văn Vinh', 'standard', 600000],
+      ]);
+
+      // 2 helpers (Vinh score cao hơn Minh): [Minh Thường 600k, Vinh Plus 690k]
+      const s2 = mkSvc(
+        [h1, h2],
+        [mkProfile(h1, 'Nguyễn Văn Vinh', 5.0, 22), mkProfile(h2, 'Lê Hồng Minh', 0, 1)],
+        { [String(h1)]: 0.5, [String(h2)]: 0.5 },
+      );
+      const r2 = await s2.svc.getTopHelpersForJob(String(jobId), String(customerId), 'customer');
+      expect(r2.helpers.map((h: any) => [h.full_name, h.tier, h.total_price])).toEqual([
+        ['Lê Hồng Minh', 'standard', 600000],
+        ['Nguyễn Văn Vinh', 'plus', 690000],
+      ]);
+
+      // Select standard helper Minh -> contract total_price = 600,000, pricing_tier = standard
+      const selected = await s2.svc.selectHelperFromTop3(String(customerId), String(jobId), {
+        helper_id: String(h2),
+      });
+      expect(selected.contract?.total_price).toBe(600000);
+      expect(s2.svc.jobModel.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ $set: expect.objectContaining({ pricing_tier: 'standard' }) }),
+        expect.anything(),
+      );
+
+      // 4 helpers -> only top 3 shown, 4th dropped, cheapest-first [Thường 600k, Plus 690k, Premium 780k]
+      const p4 = [
+        mkProfile(h1, 'H-Mid', 4.5, 10), // score higher than h2
+        mkProfile(h2, 'H-Low', 3.0, 2),
+        mkProfile(h3, 'H-Top', 5.0, 30),
+        mkProfile(h4, 'H-4th', 1.0, 0),
+      ];
+      const s4 = mkSvc(
+        [h1, h2, h3, h4],
+        p4,
+        { [String(h1)]: 1.0, [String(h2)]: 2.0, [String(h3)]: 0.5, [String(h4)]: 12.0 },
+      );
+      const r4 = await s4.svc.getTopHelpersForJob(String(jobId), String(customerId), 'customer');
+      expect(r4.helpers).toHaveLength(3);
+      expect(r4.helpers.map((h: any) => h.tier)).toEqual(['standard', 'plus', 'premium']);
+      expect(r4.helpers.map((h: any) => h.total_price)).toEqual([600000, 690000, 780000]);
+      expect(r4.helpers.find((h: any) => h.full_name === 'H-4th')).toBeUndefined();
     });
 
     it('AdminService.adminAssignHelper computes formula price without requiring target_price', async () => {
