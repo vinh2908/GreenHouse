@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
@@ -254,8 +254,97 @@ export function calculateDistanceKm(
   return R * c;
 }
 
+export type GpsPermissionState = 'unknown' | 'granted' | 'denied';
+
 class LocationService {
   private cachedCoords: { latitude: number; longitude: number } | null = null;
+  private permissionState: GpsPermissionState = 'unknown';
+  private hasLoggedDeniedWarn = false;
+  private permissionListeners = new Set<(state: GpsPermissionState) => void>();
+
+  private setPermissionState(next: GpsPermissionState): void {
+    if (next === 'granted') {
+      this.hasLoggedDeniedWarn = false;
+    }
+    if (this.permissionState !== next) {
+      this.permissionState = next;
+      for (const cb of this.permissionListeners) {
+        try {
+          cb(next);
+        } catch {}
+      }
+    }
+  }
+
+  private logDeniedOnce(reason: string): void {
+    if (!this.hasLoggedDeniedWarn) {
+      this.hasLoggedDeniedWarn = true;
+      console.warn(reason);
+    }
+  }
+
+  getPermissionState(): GpsPermissionState {
+    return this.permissionState;
+  }
+
+  subscribePermissionState(cb: (state: GpsPermissionState) => void): () => void {
+    this.permissionListeners.add(cb);
+    return () => {
+      this.permissionListeners.delete(cb);
+    };
+  }
+
+  /** Kiểm tra nhẹ trạng thái quyền mà KHÔNG bật popup (vd khi app từ Settings quay lại). */
+  async refreshPermissionStatus(): Promise<GpsPermissionState> {
+    if (Platform.OS === 'web') {
+      this.setPermissionState('granted');
+      return 'granted';
+    }
+    try {
+      const current = await Location.getForegroundPermissionsAsync();
+      if (current.status === 'granted') {
+        this.setPermissionState('granted');
+        return 'granted';
+      }
+      if (this.permissionState === 'denied' || current.canAskAgain === false) {
+        this.setPermissionState('denied');
+        return 'denied';
+      }
+    } catch {}
+    return this.permissionState;
+  }
+
+  /** Chỉ gọi khi user chủ động bấm cấp quyền / mở Cài đặt từ UI. */
+  async requestPermissionExplicitly(): Promise<'granted' | 'denied'> {
+    if (Platform.OS === 'web') {
+      this.setPermissionState('granted');
+      return 'granted';
+    }
+    try {
+      const current = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (current?.status === 'granted') {
+        this.setPermissionState('granted');
+        return 'granted';
+      }
+      if (current && current.canAskAgain === false) {
+        await Linking.openSettings().catch(() => undefined);
+        return 'denied';
+      }
+      const req = await Location.requestForegroundPermissionsAsync();
+      if (req.status === 'granted') {
+        this.setPermissionState('granted');
+        return 'granted';
+      }
+      this.setPermissionState('denied');
+      if (req.canAskAgain === false) {
+        await Linking.openSettings().catch(() => undefined);
+      }
+      return 'denied';
+    } catch {
+      this.setPermissionState('denied');
+      return 'denied';
+    }
+  }
 
   /** Cập nhật thủ công tọa độ gần nhất (ví dụ khi user ghim vị trí hoặc chọn địa chỉ) */
   setCachedCoordinates(coords: { latitude: number; longitude: number } | null): void {
@@ -312,13 +401,30 @@ class LocationService {
 
     // 2. Môi trường Native (Android/iOS APK): Dùng Expo Location
     try {
-      const permissionPromise = Location.requestForegroundPermissionsAsync();
-      const permTimeoutPromise = new Promise<{ status: string }>(resolve =>
-        setTimeout(() => resolve({ status: 'timeout' }), 2500),
-      );
-      const permRes = await Promise.race([permissionPromise, permTimeoutPromise]).catch(() => null);
-      if (permRes && permRes.status !== 'granted') {
-        console.warn('Location permission denied or timed out');
+      const currentPerm = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (currentPerm?.status === 'granted') {
+        this.setPermissionState('granted');
+      } else if (
+        this.permissionState === 'denied' ||
+        (currentPerm != null && currentPerm.canAskAgain === false)
+      ) {
+        this.setPermissionState('denied');
+        this.logDeniedOnce('Location permission denied — skipping GPS request until granted');
+        return null;
+      } else {
+        const permissionPromise = Location.requestForegroundPermissionsAsync();
+        const permTimeoutPromise = new Promise<{ status: string }>(resolve =>
+          setTimeout(() => resolve({ status: 'timeout' }), 2500),
+        );
+        const permRes = await Promise.race([permissionPromise, permTimeoutPromise]).catch(() => null);
+        if (!permRes || permRes.status !== 'granted') {
+          if (permRes?.status !== 'timeout') {
+            this.setPermissionState('denied');
+          }
+          this.logDeniedOnce('Location permission denied or timed out');
+          return null;
+        }
+        this.setPermissionState('granted');
       }
 
       // Thử lấy ngay vị trí gần nhất đã lưu trong hệ điều hành (OPPO/Samsung/Pixel cache ~5ms)

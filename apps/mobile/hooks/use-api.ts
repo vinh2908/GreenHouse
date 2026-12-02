@@ -1,5 +1,11 @@
 // hooks/use-api.ts — TanStack Query hooks cho toàn bộ app
-import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useQuery,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  keepPreviousData,
+} from '@tanstack/react-query';
 import apiClient from '@/services/api-client';
 import { uploadFile, uploadFiles } from '@/services/upload.service';
 import { syncHelperLocation } from '@/hooks/use-helper-location-sync';
@@ -13,6 +19,7 @@ import {
   getCachedJobDetail,
   isNetworkError,
   isRateLimitError,
+  resolveListFallbackOnError,
   shouldFallbackToOfflineCache,
   QUEUED_OFFLINE,
   toastQueuedOffline,
@@ -324,8 +331,11 @@ export function useServices() {
 
 export function useMyJobs(status?: string, page?: number, limit?: number) {
   const isAuth = useAuthStore(s => s.isAuthenticated);
+  const qc = useQueryClient();
+  const queryKey = ['jobs', 'my', status, page, limit] as const;
   return useQuery({
-    queryKey: ['jobs', 'my', status, page, limit],
+    queryKey,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const t0 = Date.now();
       try {
@@ -340,12 +350,13 @@ export function useMyJobs(status?: string, page?: number, limit?: number) {
       } catch (err) {
         const ms = Date.now() - t0;
         if (__DEV__) console.warn(`[API Timing] GET /jobs/my FAILED after ${ms}ms`, err);
-        // R15-1c: Mất mạng hoặc bị 429 rate limit → fallback về cache danh sách đơn đã lưu trong máy
         if (shouldFallbackToOfflineCache(err)) {
+          const prev = qc.getQueryData(queryKey);
           const cached = await getCachedCustomerJobs<any>();
-          if (cached) {
+          const fallback = resolveListFallbackOnError(err, prev, cached);
+          if (fallback) {
             useOfflineStore.getState().setFromCache(true);
-            return cached;
+            return fallback;
           }
         }
         throw err;
@@ -908,19 +919,32 @@ export function useAvailableJobs(
   enabled = true,
   coords?: { lat?: number; lng?: number } | null,
 ) {
+  const qc = useQueryClient();
+  const queryKey = ['jobs', 'available', serviceId, page, coords?.lat, coords?.lng] as const;
   return useQuery({
     enabled,
-    queryKey: ['jobs', 'available', serviceId, page, coords?.lat, coords?.lng],
+    queryKey,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const { data } = await apiClient.get('/jobs/available', {
-        params: {
-          service_id: serviceId,
-          page,
-          lat: coords?.lat,
-          lng: coords?.lng,
-        },
-      });
-      return data.data;
+      try {
+        const { data } = await apiClient.get('/jobs/available', {
+          params: {
+            service_id: serviceId,
+            page,
+            lat: coords?.lat,
+            lng: coords?.lng,
+          },
+        });
+        return data.data;
+      } catch (err) {
+        const prev = qc.getQueryData(queryKey);
+        const fallback = resolveListFallbackOnError(err, prev, null);
+        if (fallback) {
+          useOfflineStore.getState().setFromCache(true);
+          return fallback;
+        }
+        throw err;
+      }
     },
     refetchInterval: 30000,
   });
@@ -950,8 +974,11 @@ export function useDemandMap() {
 }
 
 export function useHelperJobs(status?: string, page?: number, limit?: number) {
+  const qc = useQueryClient();
+  const queryKey = ['jobs', 'helper', status, page, limit] as const;
   return useQuery({
-    queryKey: ['jobs', 'helper', status, page, limit],
+    queryKey,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       try {
         const params: Record<string, any> = {};
@@ -962,20 +989,20 @@ export function useHelperJobs(status?: string, page?: number, limit?: number) {
         const payload = data.data;
         const items = Array.isArray(payload) ? payload : (payload?.items ?? []);
         // Feature 16: snapshot danh sách đơn đang làm (tab "Đang thực hiện")
-        // làm cache offline chính của thợ.
+        // làm cache offline chính của thợ (chỉ lưu khi danh sách khác rỗng).
         if (!status || status.includes('confirmed')) {
           void cacheActiveJobs(items);
         }
         useOfflineStore.getState().setFromCache(false);
         return payload;
       } catch (err) {
-        // R15-1c: Mất mạng hoặc bị 429 rate limit → fallback danh sách đơn đã cache (đơn đang làm)
-        if (shouldFallbackToOfflineCache(err) && (!status || status.includes('confirmed'))) {
-          const cached = await getCachedActiveJobs();
-          if (cached) {
-            useOfflineStore.getState().setFromCache(true);
-            return cached;
-          }
+        const prev = qc.getQueryData(queryKey);
+        const cached =
+          !status || status.includes('confirmed') ? await getCachedActiveJobs() : null;
+        const fallback = resolveListFallbackOnError(err, prev, cached);
+        if (fallback) {
+          useOfflineStore.getState().setFromCache(true);
+          return fallback;
         }
         throw err;
       }

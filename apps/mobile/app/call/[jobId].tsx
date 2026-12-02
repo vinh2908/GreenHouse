@@ -366,6 +366,8 @@ export default function CallScreen() {
       if (!s || (payload?.sessionId && payload.sessionId !== s.session_id)) return;
       if (endedRef.current) return;
       endedRef.current = true;
+      stringeeService.hangupCurrent();
+      stringeeService.rejectPending();
       // B112: lý do kết thúc dùng chung một enum — hiển thị cùng một lý do ở cả hai bên
       const reason = normalizeCallEndReason(payload?.reason);
       const reasonText: Record<string, string> =

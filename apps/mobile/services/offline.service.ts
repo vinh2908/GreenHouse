@@ -18,6 +18,25 @@ import apiClient from '@/services/api-client';
 import { queryClient } from '@/services/query-client';
 import { useOfflineStore } from '@/stores/offline.store';
 import { useSettingsStore } from '@/stores/settings.store';
+import {
+  isNetworkError,
+  isRateLimitError,
+  shouldFallbackToOfflineCache,
+  hasNonEmptyJobList,
+  shouldRetryRateLimit,
+  getRateLimitRetryDelayMs,
+  resolveListFallbackOnError,
+} from '@/utils/rate-limit-cache';
+
+export {
+  isNetworkError,
+  isRateLimitError,
+  shouldFallbackToOfflineCache,
+  hasNonEmptyJobList,
+  shouldRetryRateLimit,
+  getRateLimitRetryDelayMs,
+  resolveListFallbackOnError,
+};
 
 const KEY_ACTIVE_JOBS = 'gh_offline_active_jobs_v1';
 const KEY_JOB_DETAIL = 'gh_offline_job_detail_v1';
@@ -38,12 +57,6 @@ export interface QueuedAction {
 /** Sentinel trả về từ mutationFn khi thao tác đã được xếp hàng offline. */
 export const QUEUED_OFFLINE = { queued_offline: true } as const;
 
-/** Lỗi "mất mạng" = axios error không có response (network error / timeout). */
-export function isNetworkError(err: unknown): boolean {
-  const e = err as { response?: unknown; request?: unknown } | null;
-  return !!e && typeof e === 'object' && !e.response;
-}
-
 /** H14 & K6: Phân biệt timeout (mạng chậm/quá giờ, gồm ECONNABORTED & ETIMEDOUT) vs mất mạng thật */
 export function isTimeoutError(err: unknown): boolean {
   const e = err as { code?: string; message?: string } | null;
@@ -58,20 +71,10 @@ export function isNetworkLostError(err: unknown): boolean {
   return isNetworkError(err) && !isTimeoutError(err);
 }
 
-/** R15-1c: Nhận diện lỗi HTTP 429 Too Many Requests */
-export function isRateLimitError(err: unknown): boolean {
-  const e = err as { response?: { status?: number } } | null;
-  return e?.response?.status === 429;
-}
-
-/** R15-1c: Khi mất mạng HOẶC bị rate-limit 429 → fallback về cache dữ liệu đã lưu */
-export function shouldFallbackToOfflineCache(err: unknown): boolean {
-  return isNetworkError(err) || isRateLimitError(err);
-}
-
 // ─── Cache đơn của thợ ────────────────────────────────────────────────────────
 
 export async function cacheActiveJobs(jobs: unknown): Promise<void> {
+  if (!hasNonEmptyJobList(jobs)) return;
   try {
     await AsyncStorage.setItem(
       KEY_ACTIVE_JOBS,
@@ -117,6 +120,7 @@ export async function getCachedJobDetail<T = unknown>(jobId: string): Promise<T 
 }
 
 export async function cacheCustomerJobs(jobs: unknown): Promise<void> {
+  if (!hasNonEmptyJobList(jobs)) return;
   try {
     await AsyncStorage.setItem(KEY_CUSTOMER_JOBS, JSON.stringify(jobs));
   } catch {

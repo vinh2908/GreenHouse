@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  stringee-react-native@1.5.8:
+    hash: fff2be0f23e122731aedecc3340bb58b7b4c9eb048e90c30c5202b3bff98a8b4
+    path: patches/stringee-react-native@1.5.8.patch
+
 importers:
 
   .:
@@ -408,7 +413,7 @@ importers:
         version: 4.8.3
       stringee-react-native:
         specifier: ^1.5.8
-        version: 1.5.8
+        version: 1.5.8(patch_hash=fff2be0f23e122731aedecc3340bb58b7b4c9eb048e90c30c5202b3bff98a8b4)
       zustand:
         specifier: ^5.0.3
         version: 5.0.15(@types/react@19.2.18)(react@19.2.3)(use-sync-external-store@1.6.0(react@19.2.3))
@@ -16299,7 +16304,7 @@ snapshots:
     dependencies:
       safe-buffer: 5.2.1
 
-  stringee-react-native@1.5.8:
+  stringee-react-native@1.5.8(patch_hash=fff2be0f23e122731aedecc3340bb58b7b4c9eb048e90c30c5202b3bff98a8b4):
     dependencies:
       deprecated-react-native-prop-types: 2.3.0
       underscore: 1.13.8

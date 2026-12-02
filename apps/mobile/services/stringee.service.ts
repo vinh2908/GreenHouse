@@ -90,6 +90,10 @@ class StringeeService {
   private pendingAnswer: { events: StringeeCallEvents } | null = null;
   /** Optional callback to refresh Stringee token when SDK requests it. */
   private tokenRefresher: (() => Promise<string | null>) | null = null;
+  /** Listener registered by StringeeHost to remount <StringeeCall> cleanly between calls. */
+  private callSessionResetListener: (() => void) | null = null;
+  /** Guard so remote + local hangup for the same callId only invokes native hangup once. */
+  private lastHungUpCallId: string | null = null;
   /** Event handlers of the single active call (outgoing or answered). */
   private activeEvents: StringeeCallEvents | null = null;
   /**
@@ -186,6 +190,28 @@ class StringeeService {
     this.tokenRefresher = refresher;
   }
 
+  setCallSessionResetListener(listener: (() => void) | null): void {
+    this.callSessionResetListener = listener;
+  }
+
+  private scheduleCallSessionReset(): void {
+    if (Platform.OS === 'web') return;
+    this.callSessionResetListener?.();
+  }
+
+  private safeHangupNative(callId: string | null): boolean {
+    if (!callId || !this.callRef || this.lastHungUpCallId === callId) {
+      return false;
+    }
+    this.lastHungUpCallId = callId;
+    try {
+      this.callRef.hangup(callId, noopCallback);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   getDiagnostics() {
     return {
       clientReady: this.clientReady,
@@ -224,15 +250,14 @@ class StringeeService {
       this.resetCallState();
     }
 
-    // Already connected as this user with this exact token: nothing to do.
-    if (
-      this.clientReady &&
-      this.connectedUserId === myUserId &&
-      this.pendingToken === accessToken
-    ) {
+    // Already connected as this user: reuse the live StringeeClient session instead of
+    // tearing down & re-connecting just because /calls/token issued a fresh JWT.
+    if (this.clientReady && this.connectedUserId === myUserId) {
+      this.pendingToken = accessToken;
       return true;
     }
 
+    this.clientReady = false;
     this.connectedUserId = myUserId;
     this.pendingToken = accessToken;
     this.bufferedConnect = { token: accessToken, userId: myUserId };
@@ -407,9 +432,11 @@ class StringeeService {
     const pending = this.pendingIncoming;
     if (!pending) return false;
     this.pendingIncoming = null;
+    this.pendingAnswer = null;
     if (!this.callRef) return false;
     try {
       this.callRef.reject(pending.callId, noopCallback);
+      this.scheduleCallSessionReset();
       return true;
     } catch {
       return false;
@@ -426,16 +453,18 @@ class StringeeService {
       this.pendingOutgoing = null;
       acted = true;
     }
+    if (this.pendingAnswer) {
+      this.pendingAnswer = null;
+      acted = true;
+    }
     const callId = this.activeCallId;
     this.activeCallId = null;
     this.activeEvents = null;
-    if (callId && this.callRef) {
-      try {
-        this.callRef.hangup(callId, noopCallback);
-        acted = true;
-      } catch {
-        // ignore
-      }
+    if (this.safeHangupNative(callId)) {
+      acted = true;
+    }
+    if (acted) {
+      this.scheduleCallSessionReset();
     }
     return acted;
   }
@@ -588,10 +617,13 @@ class StringeeService {
       this.activeEvents?.onConnected?.();
     } else if (data.code === 3) {
       // Bên kia từ chối hoặc bận (Busy / Rejected by remote)
+      const endedCallId = this.activeCallId;
       const events = this.activeEvents;
       this.activeCallId = null;
       this.activeEvents = null;
       this.pendingOutgoing = null;
+      this.safeHangupNative(endedCallId);
+      this.scheduleCallSessionReset();
       events?.onBusyOrRejected?.('Người kia đã từ chối cuộc gọi');
       events?.onEnded?.();
     } else if (data.code === 4) {
@@ -848,10 +880,17 @@ class StringeeService {
   }
 
   private finishActiveCall(): void {
+    const endedCallId = this.activeCallId;
     const events = this.activeEvents;
     this.activeCallId = null;
     this.activeEvents = null;
     this.pendingOutgoing = null;
+    if (Platform.OS !== 'web') {
+      // Remote hung up first: still call native hangup() so Utils.stopAudioManager() runs
+      // and remount <StringeeCall> so call 2+ starts with a clean audio/session state.
+      this.safeHangupNative(endedCallId);
+      this.scheduleCallSessionReset();
+    }
     events?.onEnded?.();
   }
 }

@@ -25,12 +25,13 @@ export function IncomingCallModal() {
     if (!incoming?.session_id) return;
     let cancelled = false;
     apiClient
-      .post<{ token: string; my_user_id: string }>(
+      .post<{ data?: { token?: string; my_user_id?: string }; token?: string; my_user_id?: string }>(
         `/calls/sessions/${incoming.session_id}/join-token`,
       )
       .then(res => {
-        if (cancelled || !res.data?.token) return;
-        stringeeService.ensureConnected(res.data.token, res.data.my_user_id);
+        const payload = res.data?.data ?? res.data;
+        if (cancelled || !payload?.token || !payload?.my_user_id) return;
+        stringeeService.ensureConnected(payload.token, payload.my_user_id);
       })
       .catch(() => undefined);
     return () => {
@@ -62,6 +63,11 @@ export function IncomingCallModal() {
     ringtoneService.stop();
     const { job_id, session_id } = incoming;
     clearIncoming();
+    if (Platform.OS === 'android') {
+      // Clear pending Telecom ringing connection when answering via in-app UI so CallKeep
+      // doesn't hold AUDIOFOCUS / force EARPIECE mode over StringeeAudioManager.
+      callkeepService.reportSessionEnded(session_id);
+    }
     router.push({
       pathname: '/call/[jobId]',
       params: { jobId: job_id, sessionId: session_id, mode: 'answer' },

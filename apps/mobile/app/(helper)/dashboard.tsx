@@ -8,6 +8,7 @@ import {
   RefreshControl,
   Modal,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -31,6 +32,7 @@ import { formatRelativeTime } from '@/utils/date-format';
 import { formatCurrency } from '@/services/i18n';
 import { Alert } from '@/components/common/app-alert';
 import { useAuthStore } from '@/stores/auth.store';
+import { useOfflineStore } from '@/stores/offline.store';
 import {
   useHelperProfile,
   useMyProfile,
@@ -44,7 +46,7 @@ import {
 } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { lightImpact } from '@/services/haptics';
-import { locationService } from '@/services/location.service';
+import { locationService, type GpsPermissionState } from '@/services/location.service';
 import { socketService, SOCKET_EVENTS } from '@/services/socket.service';
 import {
   Card,
@@ -82,9 +84,28 @@ export default function HelperDashboardScreen() {
     const c = locationService.getCachedCoordinates();
     return c ? { lat: c.latitude, lng: c.longitude } : null;
   });
+  const [gpsPermission, setGpsPermission] = useState<GpsPermissionState>(() =>
+    locationService.getPermissionState(),
+  );
+  const rateLimited = useOfflineStore(s => s.rateLimited);
+  const fromCache = useOfflineStore(s => s.fromCache);
 
   useEffect(() => {
     let mounted = true;
+    const unsubPerm = locationService.subscribePermissionState(st => {
+      if (mounted) setGpsPermission(st);
+    });
+    const subApp = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        void locationService.refreshPermissionStatus().then(perm => {
+          if (mounted && perm === 'granted') {
+            void locationService.getCurrentCoordinates().then(c => {
+              if (mounted && c) setDeviceCoords({ lat: c.latitude, lng: c.longitude });
+            });
+          }
+        });
+      }
+    });
     locationService
       .getCurrentCoordinates()
       .then(c => {
@@ -95,6 +116,8 @@ export default function HelperDashboardScreen() {
       .catch(() => {});
     return () => {
       mounted = false;
+      unsubPerm();
+      subApp.remove();
     };
   }, []);
 
@@ -141,9 +164,15 @@ export default function HelperDashboardScreen() {
     return t('common_service');
   };
 
+  const myJobsList: any[] = Array.isArray(myJobs)
+    ? myJobs
+    : Array.isArray((myJobs as any)?.items)
+      ? (myJobs as any).items
+      : [];
+
   const isWorking =
     profile?.status === 'busy' ||
-    myJobs?.some((j: any) =>
+    myJobsList.some((j: any) =>
       ['confirmed', 'helper_on_the_way', 'helper_arrived', 'in_progress'].includes(j.status),
     );
   const isOnline = profile?.status === 'online' || isWorking;
@@ -255,9 +284,9 @@ export default function HelperDashboardScreen() {
     });
   };
 
-  const activeJob = myJobs?.[0];
+  const activeJob = myJobsList[0];
   const insets = useSafeAreaInsets();
-  const completedFromJobs = (myJobs ?? []).filter((j: any) => j.status === 'completed').length;
+  const completedFromJobs = myJobsList.filter((j: any) => j.status === 'completed').length;
   const totalCompleted = Math.max(
     profile?.total_completed ?? profile?.completed_jobs ?? 0,
     completedFromJobs,
@@ -437,6 +466,67 @@ export default function HelperDashboardScreen() {
                 {profile?.verification_status === 'pending'
                   ? t('dash_kyc_view')
                   : t('dash_kyc_verify')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── Banner Nhắc quyền GPS khi bị từ chối ───────────────────────── */}
+        {gpsPermission === 'denied' && (
+          <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                void locationService.requestPermissionExplicitly().then(res => {
+                  if (res === 'granted') {
+                    void locationService.getCurrentCoordinates().then(c => {
+                      if (c) setDeviceCoords({ lat: c.latitude, lng: c.longitude });
+                    });
+                  }
+                });
+              }}
+              style={{
+                backgroundColor: '#FFFBEB',
+                borderRadius: 14,
+                padding: 14,
+                borderWidth: 1.5,
+                borderColor: '#FDE68A',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 14,
+                  backgroundColor: '#FEF3C7',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <MapPin size={20} color="#D97706" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: fs(14), fontWeight: '800', color: '#92400E' }}>
+                  {lang === 'en' ? 'GPS location permission is off' : 'Quyền vị trí GPS đang tắt'}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: fs(12),
+                    color: '#B45309',
+                    marginTop: 2,
+                    lineHeight: Math.round(fs(16)),
+                  }}
+                >
+                  {lang === 'en'
+                    ? 'Please choose "Only while using the app" or "Always allow" in Settings to receive nearby jobs and share live travel location.'
+                    : 'Vui lòng cấp quyền vị trí: chọn "Chỉ cho phép khi dùng ứng dụng" hoặc "Luôn cho phép" để nhận đơn gần đây và chia sẻ vị trí di chuyển.'}
+                </Text>
+              </View>
+              <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#D97706' }}>
+                {lang === 'en' ? 'Settings' : 'Cài đặt'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -848,7 +938,31 @@ export default function HelperDashboardScreen() {
             onAction={() => router.push('/(helper)/jobs')}
           />
 
-          {aError ? (
+          {(rateLimited || fromCache || (aError && !!availableJobs?.jobs?.length)) && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                backgroundColor: '#EFF6FF',
+                borderColor: '#BFDBFE',
+                borderWidth: 1,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                marginBottom: 10,
+              }}
+            >
+              <ActivityIndicator size="small" color="#1D4ED8" />
+              <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
+                {lang === 'en'
+                  ? 'Updating latest nearby jobs...'
+                  : 'Đang cập nhật dữ liệu...'}
+              </Text>
+            </View>
+          )}
+
+          {aError && !availableJobs?.jobs?.length ? (
             <Card style={{ alignItems: 'center', paddingVertical: 20 }}>
               {(() => {
                 const is401 =
