@@ -1223,6 +1223,12 @@ export class SosBackupService implements OnModuleInit, OnModuleDestroy {
         : Promise.resolve(null),
     ]);
     const newHelperName = (newHelperUser as { full_name?: string } | null)?.full_name;
+    // R31: Nếu đơn lúc SOS đang HELPER_ON_THE_WAY, đưa về CONFIRMED trong cùng lần
+    // swap atomic để thợ thay thế BẮT BUỘC bấm "Bắt đầu di chuyển" trước khi map phát GPS.
+    const resetToConfirmed = jobBefore?.status === JobStatus.HELPER_ON_THE_WAY;
+    const nextEventStatus = resetToConfirmed
+      ? JobStatus.CONFIRMED
+      : (jobBefore?.status ?? JobStatus.CONFIRMED);
     const swapped = await this.jobModel
       .findOneAndUpdate(
         {
@@ -1233,6 +1239,7 @@ export class SosBackupService implements OnModuleInit, OnModuleDestroy {
         {
           $set: {
             helper_id: new Types.ObjectId(helperId),
+            ...(resetToConfirmed ? { status: JobStatus.CONFIRMED } : {}),
             sos_backup_searching: false,
             sos_backup_replacement: {
               sos_request_id: sos._id,
@@ -1247,7 +1254,7 @@ export class SosBackupService implements OnModuleInit, OnModuleDestroy {
           $inc: { sos_backup_count: 1 },
           $push: {
             events: {
-              status: jobBefore?.status ?? JobStatus.CONFIRMED,
+              status: nextEventStatus,
               note: `SOS Backup: thay người giúp việc do sự cố (${sos.reason}) — khách đã đồng ý đổi người`,
               actor_id: new Types.ObjectId(helperId),
               actor_role: 'helper',

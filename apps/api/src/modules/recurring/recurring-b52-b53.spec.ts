@@ -94,15 +94,18 @@ describe('RecurringService (B52/B53)', () => {
   describe('B52: createPlan tôn trọng end_date', () => {
     it('end_date trước start_date → 400 với lý do rõ ràng', async () => {
       const { service } = makeService();
+      const startDate = dateKey(new Date(Date.now() + 10 * 86_400_000));
+      const endDate = dateKey(new Date(Date.now() + 5 * 86_400_000));
       await expect(
-        service.createPlan(customerId, dto({ start_date: '2026-12-01', end_date: '2026-11-01' })),
+        service.createPlan(customerId, dto({ start_date: startDate, end_date: endDate })),
       ).rejects.toThrow('Ngày kết thúc');
     });
 
     it('end_date bằng start_date → 400', async () => {
       const { service } = makeService();
+      const sameDate = dateKey(new Date(Date.now() + 5 * 86_400_000));
       await expect(
-        service.createPlan(customerId, dto({ start_date: '2026-11-15', end_date: '2026-11-15' })),
+        service.createPlan(customerId, dto({ start_date: sameDate, end_date: sameDate })),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
