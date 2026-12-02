@@ -294,10 +294,10 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       expect(sheetNames).toEqual([...EXCEL_SHEET_NAMES]);
 
       const jobSheet = wb.getWorksheet('Đơn hàng')!;
-      expect(jobSheet.getRow(2).getCell(3).value).toBe('Dọn dẹp nhà cửa định kỳ');
-      expect(typeof jobSheet.getRow(2).getCell(8).value).toBe('number');
-      expect(jobSheet.getRow(2).getCell(8).value).toBe(292500);
-      expect(jobSheet.getRow(2).getCell(8).numFmt).toBe('#,##0');
+      expect(jobSheet.getRow(4).getCell(3).value).toBe('Dọn dẹp nhà cửa định kỳ');
+      expect(typeof jobSheet.getRow(4).getCell(8).value).toBe('number');
+      expect(jobSheet.getRow(4).getCell(8).value).toBe(292500);
+      expect(jobSheet.getRow(4).getCell(8).numFmt).toBe('#,##0');
     });
   });
 

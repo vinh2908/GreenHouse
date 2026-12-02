@@ -18,6 +18,12 @@ import {
 } from '../sos-backup/schemas/sos-backup.schema';
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
 import { UserRole } from '@homemate/types';
+import {
+  computeHelperScore,
+  countCancellationsInWindow,
+  helperScoreConfigFromEnv,
+  helperScoreInputFromProfile,
+} from '../helpers/utils/helper-score';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -227,6 +233,7 @@ export interface SummarySheetMeta {
   revenue6MonthsRange: SummaryChartRange | null;
   sectionRows: number[];
   currencyRows: number[];
+  revenueLast6Months?: Array<{ month: string; total: number }>;
 }
 
 export interface SheetValuesMatrix {
@@ -443,6 +450,72 @@ function getLast6MonthsKeys(now = new Date()): string[] {
   return res;
 }
 
+function countAdminHelperCancellations(
+  hp: any,
+  windowDays: number,
+): number {
+  if (Array.isArray(hp?.cancellation_timestamps)) {
+    return countCancellationsInWindow(
+      hp.cancellation_timestamps,
+      new Date(),
+      windowDays,
+    );
+  }
+  return Number(hp?.cancellations_last_7_days ?? 0);
+}
+
+function computeAdminHelperScore(hp: any): number {
+  const hasPrecomputedOnly =
+    typeof hp?.score === 'number' &&
+    Number.isFinite(hp.score) &&
+    hp?.service_ids === undefined &&
+    hp?.verification_status === undefined &&
+    hp?.rating === undefined;
+  if (hasPrecomputedOnly) {
+    return hp.score;
+  }
+  const cfg = helperScoreConfigFromEnv(key => process.env[key]);
+  const cancels = countAdminHelperCancellations(hp, cfg.windowDays);
+  const input = helperScoreInputFromProfile(hp, cancels);
+  return computeHelperScore(input, cfg).total;
+}
+
+function getStatusFillArgb(viStatus: string): string | null {
+  if (!viStatus) return null;
+  if (
+    viStatus === 'Hoàn thành' ||
+    viStatus === 'Đã thanh toán' ||
+    viStatus === 'Thành công' ||
+    viStatus === 'Đã duyệt' ||
+    viStatus === 'Đang kích hoạt' ||
+    viStatus === 'Đang hoạt động' ||
+    viStatus === 'Hoạt động'
+  ) {
+    return 'FFDCFCE7';
+  }
+  if (
+    viStatus === 'Đã hủy' ||
+    viStatus === 'Tranh chấp' ||
+    viStatus === 'Từ chối' ||
+    viStatus === 'Đã từ chối' ||
+    viStatus === 'Thất bại' ||
+    viStatus === 'Tạm tắt' ||
+    viStatus === 'Ngừng hoạt động' ||
+    viStatus === 'Tạm khóa'
+  ) {
+    return 'FFFEE2E2';
+  }
+  if (
+    viStatus.startsWith('Chờ') ||
+    viStatus.startsWith('Đang') ||
+    viStatus === 'Nháp' ||
+    viStatus === 'Mở'
+  ) {
+    return 'FFFEF9C3';
+  }
+  return null;
+}
+
 export function computeExportSummary(datasets: AdminExportDatasets): AdminExportSummary {
   if (datasets.summary) return datasets.summary;
 
@@ -560,7 +633,7 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
         rank: idx + 1,
         name: (!isRawObjectId && rawName) || rawPhone || 'Thợ chưa đặt tên',
         completed_jobs: Number(h.completed_jobs ?? 0),
-        score: Number(h.score ?? 0),
+        score: computeAdminHelperScore(h),
       };
     });
 
@@ -598,7 +671,6 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
 interface SummaryRowEntry {
   label: string;
   value: string | number;
-  note?: string;
   isSection?: boolean;
   isCurrency?: boolean;
 }
@@ -608,22 +680,21 @@ function buildSummaryEntries(summary: AdminExportSummary): {
   meta: SummarySheetMeta;
 } {
   const entries: SummaryRowEntry[] = [
-    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', note: '', isSection: true },
-    { label: 'Tổng số đơn', value: summary.totalJobs, note: 'đơn' },
-    { label: 'Đơn hoàn thành', value: summary.completedJobs, note: 'đơn' },
-    { label: 'Đơn đang mở', value: summary.openJobs, note: 'đơn' },
-    { label: 'Đơn tranh chấp', value: summary.disputedJobs, note: 'đơn' },
-    { label: 'Đơn đã hủy', value: summary.cancelledJobs, note: 'đơn' },
-    { label: 'DOANH THU & TÀI CHÍNH', value: '', note: '', isSection: true },
-    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, note: 'VNĐ', isCurrency: true },
-    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, note: 'VNĐ', isCurrency: true },
+    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', isSection: true },
+    { label: 'Tổng số đơn', value: summary.totalJobs },
+    { label: 'Đơn hoàn thành', value: summary.completedJobs },
+    { label: 'Đơn đang mở', value: summary.openJobs },
+    { label: 'Đơn tranh chấp', value: summary.disputedJobs },
+    { label: 'Đơn đã hủy', value: summary.cancelledJobs },
+    { label: 'DOANH THU & TÀI CHÍNH', value: '', isSection: true },
+    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, isCurrency: true },
+    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, isCurrency: true },
     {
       label: 'Tổng tiền thợ nhận (VNĐ)',
       value: summary.totalHelperReceives,
-      note: 'VNĐ',
       isCurrency: true,
     },
-    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', note: '', isSection: true },
+    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', isSection: true },
     { label: 'Tổng khách hàng', value: summary.totalCustomers },
     { label: 'Tổng thợ', value: summary.totalHelpers },
     { label: 'Thợ đã duyệt', value: summary.approvedHelpers },
@@ -636,41 +707,38 @@ function buildSummaryEntries(summary: AdminExportSummary): {
     { label: 'Số khiếu nại đang mở', value: summary.openDisputesCount },
     { label: 'Số voucher đang kích hoạt', value: summary.activeVouchersCount },
     { label: 'Số hợp đồng tháng đang hoạt động', value: summary.activeMonthlyContractsCount },
-    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', note: '', isSection: true },
+    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', isSection: true },
   ];
 
-  // Header sits at sheet row index 0, so entries[idx] sits at sheet row index (idx + 1).
-  const statusRange: SummaryChartRange = { startRow: 3, endRow: 7 };
+  // Banner sits in rows 0-1, header sits at row index 2, so entries[idx] sits at row index (idx + 3).
+  const statusRange: SummaryChartRange = { startRow: 5, endRow: 9 };
 
   let top5HelpersRange: SummaryChartRange | null = null;
   if (summary.top5Helpers.length === 0) {
-    entries.push({ label: 'Chưa có dữ liệu thợ', value: 0, note: '' });
+    entries.push({ label: 'Chưa có dữ liệu thợ', value: 0 });
   } else {
-    const startRow = entries.length + 1;
+    const startRow = entries.length + 3;
     for (const h of summary.top5Helpers) {
       entries.push({
-        label: `Hạng ${h.rank} — ${h.name}`,
+        label: `Hạng ${h.rank} — ${h.name} (${h.score} điểm, ${h.completed_jobs} đơn)`,
         value: h.completed_jobs,
-        note: `đơn · ${h.score} điểm`,
       });
     }
-    top5HelpersRange = { startRow, endRow: entries.length + 1 };
+    top5HelpersRange = { startRow, endRow: entries.length + 3 };
   }
 
-  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', note: '', isSection: true });
-  const revStart = entries.length + 1;
+  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', isSection: true });
+  const revStart = entries.length + 3;
   for (const m of summary.revenueLast6Months) {
-    entries.push({ label: m.month, value: m.total, note: 'VNĐ', isCurrency: true });
+    entries.push({ label: m.month, value: m.total, isCurrency: true });
   }
   const revenue6MonthsRange: SummaryChartRange | null =
-    summary.revenueLast6Months.length > 0 ? { startRow: revStart, endRow: entries.length + 1 } : null;
-
-  entries.push({ label: 'Xuất lúc', value: formatVnTimestamp(summary.exportedAt) });
+    summary.revenueLast6Months.length > 0 ? { startRow: revStart, endRow: entries.length + 3 } : null;
 
   const sectionRows: number[] = [];
   const currencyRows: number[] = [];
   entries.forEach((e, idx) => {
-    const rowIdx = idx + 1;
+    const rowIdx = idx + 3;
     if (e.isSection) sectionRows.push(rowIdx);
     if (e.isCurrency) currencyRows.push(rowIdx);
   });
@@ -683,6 +751,7 @@ function buildSummaryEntries(summary: AdminExportSummary): {
       revenue6MonthsRange,
       sectionRows,
       currencyRows,
+      revenueLast6Months: summary.revenueLast6Months,
     },
   };
 }
@@ -693,8 +762,12 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
   const matrices: SheetValuesMatrix[] = [
     {
       sheetName: 'Tổng kết',
-      headers: ['Chỉ số', 'Giá trị', 'Ghi chú'],
-      rows: summaryEntries.map(e => [e.label, e.value, e.note ?? '']),
+      headers: ['Chỉ số', 'Giá trị'],
+      rows: summaryEntries.map(e => [e.label, e.value]),
+      columns: [
+        { header: 'Chỉ số', key: 'label', width: 52, wrapText: true },
+        { header: 'Giá trị', key: 'value', width: 24 },
+      ],
       summaryMeta,
     },
   ];
@@ -721,12 +794,17 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
 
     const hasTotalRow = totalSet.size > 0;
     if (hasTotalRow) {
-      const endRowNum = Math.max(2, rawRows.length + 1);
+      const endRowNum = 3 + rawRows.length;
       const totalRow = fullColumns.map((col, colIdx) => {
         if (colIdx === 0) return 'TỔNG CỘNG';
         if (totalSet.has(col.key)) {
+          if (spec.name === 'Doanh thu') {
+            if (col.key === 'amount') return summary.totalRevenue;
+            if (col.key === 'platform_fee') return summary.totalPlatformFee;
+          }
+          if (rawRows.length === 0) return 0;
           const letter = columnIndexToLetter(colIdx + 1);
-          return `=SUM(${letter}2:${letter}${endRowNum})`;
+          return `=SUM(${letter}4:${letter}${endRowNum})`;
         }
         return '';
       });
@@ -880,9 +958,11 @@ export class AdminExportService {
       };
     });
 
+    const scoreCfg = helperScoreConfigFromEnv(key => process.env[key]);
     const formattedHelpers = helperProfiles.map((hp: any) => {
       const usr = userMap.get(String(hp.user_id));
       const wal = walletByUserMap.get(String(hp.user_id));
+      const cancels = countAdminHelperCancellations(hp, scoreCfg.windowDays);
       return {
         id: String(hp.user_id),
         full_name: usr?.full_name || '',
@@ -890,7 +970,12 @@ export class AdminExportService {
         status: hp.status || '',
         verification_status: hp.verification_status || '',
         rating: Number(hp.rating ?? 0),
-        score: Number(hp.helper_score_snapshot ?? hp.score ?? 0),
+        service_ids: Array.isArray(hp.service_ids) ? hp.service_ids : [],
+        cancellations_last_7_days: cancels,
+        score: computeAdminHelperScore({
+          ...hp,
+          cancellations_last_7_days: cancels,
+        }),
         completed_jobs: Number(hp.completed_jobs ?? 0),
         balance: Number(wal?.balance ?? 0),
         created_at: hp.created_at || usr?.created_at || null,
@@ -1078,24 +1163,31 @@ export class AdminExportService {
 
     const summary = computeExportSummary(datasets);
     const { entries: summaryEntries } = buildSummaryEntries(summary);
+    const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(summary.exportedAt)}`;
 
     // Sheet 1 (index 0): Tổng kết
     const summarySheet = workbook.addWorksheet('Tổng kết', {
-      views: [{ state: 'frozen', ySplit: 1 }],
+      views: [{ state: 'frozen', ySplit: 3 }],
       pageSetup: {
         orientation: 'landscape',
         fitToPage: true,
         fitToWidth: 1,
         fitToHeight: 0,
-        printTitlesRow: '1:1',
+        printTitlesRow: '1:3',
       },
     });
     summarySheet.columns = [
-      { header: 'Chỉ số', key: 'label', width: 42 },
-      { header: 'Giá trị', key: 'value', width: 22 },
-      { header: 'Ghi chú', key: 'note', width: 20 },
+      { key: 'label', width: 52 },
+      { key: 'value', width: 24 },
     ];
-    const sumHeader = summarySheet.getRow(1);
+    const sumTitleRow = summarySheet.addRow(['Báo cáo tổng hợp GreenHouse']);
+    sumTitleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
+    sumTitleRow.height = 26;
+    const sumSyncRow = summarySheet.addRow([syncedLine]);
+    sumSyncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
+    sumSyncRow.height = 18;
+
+    const sumHeader = summarySheet.addRow(['Chỉ số', 'Giá trị']);
     sumHeader.font = { bold: true, color: { argb: 'FFFFFFFF' } };
     sumHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
     sumHeader.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -1104,15 +1196,14 @@ export class AdminExportService {
       cell.border = THIN_BORDER;
     });
     summarySheet.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: 1, column: 3 },
+      from: { row: 3, column: 1 },
+      to: { row: 3, column: 2 },
     };
 
     summaryEntries.forEach((entry, idx) => {
       const row = summarySheet.addRow({
         label: entry.label,
         value: entry.value,
-        note: entry.note ?? '',
       });
       if (entry.isSection) {
         row.font = { bold: true, color: { argb: 'FF065F46' } };
@@ -1137,23 +1228,29 @@ export class AdminExportService {
       const totalSet = new Set(spec.totalColKeys ?? []);
 
       const sheet = workbook.addWorksheet(spec.name, {
-        views: [{ state: 'frozen', ySplit: 1 }],
+        views: [{ state: 'frozen', ySplit: 3 }],
         pageSetup: {
           orientation: 'landscape',
           fitToPage: true,
           fitToWidth: 1,
           fitToHeight: 0,
-          printTitlesRow: '1:1',
+          printTitlesRow: '1:3',
         },
       });
 
       sheet.columns = fullColumns.map(c => ({
-        header: c.header,
         key: c.key,
         width: c.width ?? Math.max(16, c.header.length + 6),
       }));
 
-      const headerRow = sheet.getRow(1);
+      const titleRow = sheet.addRow([spec.name]);
+      titleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
+      titleRow.height = 26;
+      const syncRow = sheet.addRow([syncedLine]);
+      syncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
+      syncRow.height = 18;
+
+      const headerRow = sheet.addRow(fullColumns.map(c => c.header));
       headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
       headerRow.fill = {
         type: 'pattern',
@@ -1167,8 +1264,8 @@ export class AdminExportService {
       });
 
       sheet.autoFilter = {
-        from: { row: 1, column: 1 },
-        to: { row: 1, column: fullColumns.length },
+        from: { row: 3, column: 1 },
+        to: { row: 3, column: fullColumns.length },
       };
 
       rows.forEach((rawRow, rowIdx) => {
@@ -1190,7 +1287,13 @@ export class AdminExportService {
         fullColumns.forEach((col, colIdx) => {
           const cell = addedRow.getCell(colIdx + 1);
           cell.border = THIN_BORDER;
-          if (isZebra) {
+          const statusArgb =
+            col.statusKind && col.statusKind !== 'tx_type'
+              ? getStatusFillArgb(String(mappedRow[col.key] ?? ''))
+              : null;
+          if (statusArgb) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusArgb } };
+          } else if (isZebra) {
             cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
           }
           if (col.wrapText) {
@@ -1209,14 +1312,28 @@ export class AdminExportService {
       });
 
       if (totalSet.size > 0) {
-        const endRowNum = Math.max(2, rows.length + 1);
+        const endRowNum = 3 + rows.length;
         const totalRowObj: Record<string, any> = {};
         fullColumns.forEach((col, colIdx) => {
           if (colIdx === 0) {
             totalRowObj[col.key] = 'TỔNG CỘNG';
           } else if (totalSet.has(col.key)) {
-            const letter = columnIndexToLetter(colIdx + 1);
-            totalRowObj[col.key] = { formula: `SUM(${letter}2:${letter}${endRowNum})` };
+            if (spec.name === 'Doanh thu') {
+              if (col.key === 'amount') {
+                totalRowObj[col.key] = summary.totalRevenue;
+                return;
+              }
+              if (col.key === 'platform_fee') {
+                totalRowObj[col.key] = summary.totalPlatformFee;
+                return;
+              }
+            }
+            if (rows.length === 0) {
+              totalRowObj[col.key] = 0;
+            } else {
+              const letter = columnIndexToLetter(colIdx + 1);
+              totalRowObj[col.key] = { formula: `SUM(${letter}4:${letter}${endRowNum})` };
+            }
           } else {
             totalRowObj[col.key] = '';
           }

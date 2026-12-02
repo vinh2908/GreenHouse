@@ -208,18 +208,18 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect([...summaryPairs.keys()].some(k => k.includes('Anh Minh'))).toBe(true);
     expect([...summaryPairs.keys()].some(k => k.includes('11/2026'))).toBe(true);
 
-    // Check Đơn hàng formatting: STT col, autoFilter, Vietnamese status, real Date, SUM formula
+    // Check Đơn hàng formatting: STT col, autoFilter, Vietnamese status, real Date, SUM formula (R33: banner rows 1-2, header row 3, data row 4+)
     const jobsSheet = wb.getWorksheet('Đơn hàng')!;
     expect(jobsSheet.autoFilter).toBeTruthy();
-    expect(jobsSheet.getRow(1).getCell(1).value).toBe('STT');
-    expect(jobsSheet.getRow(2).getCell(1).value).toBe(1);
-    expect(jobsSheet.getRow(2).getCell(10).value).toBe('Hoàn thành');
-    expect(jobsSheet.getRow(2).getCell(11).value).toBe('Đã thanh toán');
-    expect(jobsSheet.getRow(3).getCell(10).value).toBe('Đang nhận thợ');
-    expect(jobsSheet.getRow(2).getCell(12).value).toBeInstanceOf(Date);
-    expect(jobsSheet.getRow(2).getCell(12).numFmt).toBe('dd/mm/yyyy hh:mm');
+    expect(jobsSheet.getRow(3).getCell(1).value).toBe('STT');
+    expect(jobsSheet.getRow(4).getCell(1).value).toBe(1);
+    expect(jobsSheet.getRow(4).getCell(10).value).toBe('Hoàn thành');
+    expect(jobsSheet.getRow(4).getCell(11).value).toBe('Đã thanh toán');
+    expect(jobsSheet.getRow(5).getCell(10).value).toBe('Đang nhận thợ');
+    expect(jobsSheet.getRow(4).getCell(12).value).toBeInstanceOf(Date);
+    expect(jobsSheet.getRow(4).getCell(12).numFmt).toBe('dd/mm/yyyy hh:mm');
 
-    const totalRow = jobsSheet.getRow(4);
+    const totalRow = jobsSheet.getRow(6);
     expect(totalRow.getCell(1).value).toBe('TỔNG CỘNG');
     expect((totalRow.getCell(8).value as any)?.formula).toMatch(/^SUM\(/);
     expect((totalRow.getCell(9).value as any)?.formula).toMatch(/^SUM\(/);
@@ -227,7 +227,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     // Check SOS & Đánh giá sheets have autoFilter and NO TỔNG CỘNG row (no currency cols)
     const sosSheet = wb.getWorksheet('SOS Backup')!;
     expect(sosSheet.autoFilter).toBeTruthy();
-    expect(sosSheet.rowCount).toBe(2);
+    expect(sosSheet.rowCount).toBe(4);
   });
 
   it('maps all known statuses to Vietnamese and preserves unknown codes', () => {
@@ -344,7 +344,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(allBatchRequests.filter((r: any) => r.updateBorders).length).toBeGreaterThanOrEqual(11);
     expect(
       allBatchRequests.filter(
-        (r: any) => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 1,
+        (r: any) => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 3,
       ).length,
     ).toBeGreaterThanOrEqual(11);
     expect(

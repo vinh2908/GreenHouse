@@ -5,6 +5,7 @@ import type { sheets_v4 } from 'googleapis/build/src/apis/sheets/v4';
 import {
   AdminExportService,
   buildSheetValuesMatrix,
+  formatVnTimestamp,
   SheetValuesMatrix,
   SummaryChartRange,
 } from './admin-export.service';
@@ -79,7 +80,42 @@ export class AdminSheetsSyncService {
     range: SummaryChartRange,
     anchorRow: number,
     anchorCol: number,
+    options?: {
+      leftAxisMax?: number;
+      showDataLabels?: boolean;
+    },
   ): sheets_v4.Schema$Request {
+    const leftAxis: sheets_v4.Schema$BasicChartAxis = {
+      position: 'LEFT_AXIS',
+      title: yAxisTitle,
+      ...(options?.leftAxisMax !== undefined
+        ? {
+            viewWindowOptions: {
+              viewWindowMode: 'EXPLICIT',
+              viewWindowMin: 0,
+              viewWindowMax: options.leftAxisMax,
+            },
+          }
+        : {}),
+    };
+    const chartSeries: sheets_v4.Schema$BasicChartSeries = {
+      series: {
+        sourceRange: {
+          sources: [
+            {
+              sheetId,
+              startRowIndex: range.startRow,
+              endRowIndex: range.endRow,
+              startColumnIndex: 1,
+              endColumnIndex: 2,
+            },
+          ],
+        },
+      },
+      targetAxis: 'LEFT_AXIS',
+      ...(options?.showDataLabels ? { dataLabel: { type: 'DATA' } } : {}),
+    };
+
     return {
       addChart: {
         chart: {
@@ -90,7 +126,7 @@ export class AdminSheetsSyncService {
               legendPosition: 'NO_LEGEND',
               axis: [
                 { position: 'BOTTOM_AXIS', title: xAxisTitle },
-                { position: 'LEFT_AXIS', title: yAxisTitle },
+                leftAxis,
               ],
               domains: [
                 {
@@ -109,24 +145,7 @@ export class AdminSheetsSyncService {
                   },
                 },
               ],
-              series: [
-                {
-                  series: {
-                    sourceRange: {
-                      sources: [
-                        {
-                          sheetId,
-                          startRowIndex: range.startRow,
-                          endRowIndex: range.endRow,
-                          startColumnIndex: 1,
-                          endColumnIndex: 2,
-                        },
-                      ],
-                    },
-                  },
-                  targetAxis: 'LEFT_AXIS',
-                },
-              ],
+              series: [chartSeries],
               headerCount: 0,
             },
           },
@@ -200,25 +219,51 @@ export class AdminSheetsSyncService {
     sheetId: number,
     mat: SheetValuesMatrix,
     existingChartIds: number[],
+    existingBandedRangeIds: number[] = [],
   ): sheets_v4.Schema$Request[] {
     const requests: sheets_v4.Schema$Request[] = [];
-    const totalRows = Math.max(1, 1 + mat.rows.length);
+    const totalRows = Math.max(3, 3 + mat.rows.length);
     const totalCols = Math.max(1, mat.headers.length);
+    const dataEndRow = mat.hasTotalRow ? totalRows - 1 : totalRows;
 
-    // 1. Freeze row 1
+    // 0. Remove previous banded ranges before re-applying zebra striping
+    for (const bandedRangeId of existingBandedRangeIds) {
+      requests.push({ deleteBanding: { bandedRangeId } });
+    }
+
+    // 1. Freeze banner + header rows (rows 1-3)
     requests.push({
       updateSheetProperties: {
-        properties: { sheetId, gridProperties: { frozenRowCount: 1 } },
+        properties: { sheetId, gridProperties: { frozenRowCount: 3 } },
         fields: 'gridProperties.frozenRowCount',
       },
     });
 
-    // 2. Thin borders around entire populated table
+    // 1b. Set readable column widths from column specs (>= 60px)
+    for (let colIdx = 0; colIdx < totalCols; colIdx++) {
+      const col = mat.columns?.[colIdx];
+      const charWidth = col?.width ?? Math.max(16, (mat.headers[colIdx]?.length ?? 10) + 6);
+      const pixelSize = Math.max(60, Math.round(charWidth * 8 + 16));
+      requests.push({
+        updateDimensionProperties: {
+          range: {
+            sheetId,
+            dimension: 'COLUMNS',
+            startIndex: colIdx,
+            endIndex: colIdx + 1,
+          },
+          properties: { pixelSize },
+          fields: 'pixelSize',
+        },
+      });
+    }
+
+    // 2. Thin borders around header (row 3) + populated body
     requests.push({
       updateBorders: {
         range: {
           sheetId,
-          startRowIndex: 0,
+          startRowIndex: 2,
           endRowIndex: totalRows,
           startColumnIndex: 0,
           endColumnIndex: totalCols,
@@ -232,20 +277,19 @@ export class AdminSheetsSyncService {
       },
     });
 
-    // 3. Clear stale body bold/background formatting before applying clean rules
-    if (totalRows > 1) {
+    // 3. Clear stale body bold/background formatting before applying banding & highlights
+    if (totalRows > 3) {
       requests.push({
         repeatCell: {
           range: {
             sheetId,
-            startRowIndex: 1,
+            startRowIndex: 3,
             endRowIndex: totalRows,
             startColumnIndex: 0,
             endColumnIndex: totalCols,
           },
           cell: {
             userEnteredFormat: {
-              backgroundColor: { red: 1, green: 1, blue: 1 },
               textFormat: { bold: false, foregroundColor: { red: 0.059, green: 0.09, blue: 0.165 } },
             },
           },
@@ -254,13 +298,78 @@ export class AdminSheetsSyncService {
       });
     }
 
-    // 4. Bold emerald header row
+    // 3b. Zebra striping on data body (rows 4..dataEndRow, excluding TỔNG CỘNG)
+    if (dataEndRow > 3) {
+      requests.push({
+        addBanding: {
+          bandedRange: {
+            range: {
+              sheetId,
+              startRowIndex: 3,
+              endRowIndex: dataEndRow,
+              startColumnIndex: 0,
+              endColumnIndex: totalCols,
+            },
+            rowProperties: {
+              firstBandColor: { red: 1, green: 1, blue: 1 },
+              secondBandColor: { red: 0.973, green: 0.98, blue: 0.988 },
+            },
+          },
+        },
+      });
+    }
+
+    // 4. Title (row 1), Sync timestamp (row 2), and Bold emerald header (row 3)
     requests.push({
       repeatCell: {
         range: {
           sheetId,
           startRowIndex: 0,
           endRowIndex: 1,
+          startColumnIndex: 0,
+          endColumnIndex: totalCols,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 1, green: 1, blue: 1 },
+            textFormat: { bold: true, fontSize: 13, foregroundColor: SECTION_TEXT },
+            horizontalAlignment: 'LEFT',
+            verticalAlignment: 'MIDDLE',
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
+      },
+    });
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          endRowIndex: 2,
+          startColumnIndex: 0,
+          endColumnIndex: totalCols,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: { red: 1, green: 1, blue: 1 },
+            textFormat: {
+              italic: true,
+              fontSize: 10,
+              foregroundColor: { red: 0.278, green: 0.333, blue: 0.412 },
+            },
+            horizontalAlignment: 'LEFT',
+            verticalAlignment: 'MIDDLE',
+          },
+        },
+        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
+      },
+    });
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 2,
+          endRowIndex: 3,
           startColumnIndex: 0,
           endColumnIndex: totalCols,
         },
@@ -276,16 +385,15 @@ export class AdminSheetsSyncService {
       },
     });
 
-    // 5. Data-sheet currency (#,##0), date (dd/mm/yyyy hh:mm), and TỔNG CỘNG bold row
+    // 5. Data-sheet currency (#,##0), date (dd/mm/yyyy hh:mm), wrap text, and TỔNG CỘNG bold row
     if (mat.columns && mat.rows.length > 0) {
-      const dateEndRow = mat.hasTotalRow ? totalRows - 1 : totalRows;
       mat.columns.forEach((col, colIdx) => {
         if (col.isCurrency) {
           requests.push({
             repeatCell: {
               range: {
                 sheetId,
-                startRowIndex: 1,
+                startRowIndex: 3,
                 endRowIndex: totalRows,
                 startColumnIndex: colIdx,
                 endColumnIndex: colIdx + 1,
@@ -298,13 +406,13 @@ export class AdminSheetsSyncService {
               fields: 'userEnteredFormat.numberFormat',
             },
           });
-        } else if (col.isDate && dateEndRow > 1) {
+        } else if (col.isDate && dataEndRow > 3) {
           requests.push({
             repeatCell: {
               range: {
                 sheetId,
-                startRowIndex: 1,
-                endRowIndex: dateEndRow,
+                startRowIndex: 3,
+                endRowIndex: dataEndRow,
                 startColumnIndex: colIdx,
                 endColumnIndex: colIdx + 1,
               },
@@ -317,9 +425,29 @@ export class AdminSheetsSyncService {
             },
           });
         }
+        if (col.wrapText && dataEndRow > 3) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: 3,
+                endRowIndex: dataEndRow,
+                startColumnIndex: colIdx,
+                endColumnIndex: colIdx + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  wrapStrategy: 'WRAP',
+                  verticalAlignment: 'MIDDLE',
+                },
+              },
+              fields: 'userEnteredFormat(wrapStrategy,verticalAlignment)',
+            },
+          });
+        }
       });
 
-      if (mat.hasTotalRow && totalRows >= 2) {
+      if (mat.hasTotalRow && totalRows >= 4) {
         requests.push({
           repeatCell: {
             range: {
@@ -331,10 +459,11 @@ export class AdminSheetsSyncService {
             },
             cell: {
               userEnteredFormat: {
+                backgroundColor: { red: 0.945, green: 0.961, blue: 0.976 },
                 textFormat: { bold: true },
               },
             },
-            fields: 'userEnteredFormat.textFormat.bold',
+            fields: 'userEnteredFormat(backgroundColor,textFormat.bold)',
           },
         });
       }
@@ -388,6 +517,17 @@ export class AdminSheetsSyncService {
       }
 
       if (mat.summaryMeta.revenue6MonthsRange) {
+        const sortedRev = (mat.summaryMeta.revenueLast6Months ?? [])
+          .map(m => Number(m.total ?? 0))
+          .filter(v => Number.isFinite(v) && v >= 0)
+          .sort((a, b) => b - a);
+        const maxRev = sortedRev[0] ?? 0;
+        const secondRev = sortedRev[1] ?? 0;
+        const hasOutlier = secondRev > 0 && maxRev > secondRev * 5;
+        const leftAxisMax = hasOutlier
+          ? Math.ceil((secondRev * 1.4) / 100_000) * 100_000
+          : undefined;
+
         requests.push(
           this.buildColumnChartRequest(
             sheetId,
@@ -395,14 +535,15 @@ export class AdminSheetsSyncService {
             'Tháng',
             'Doanh thu (VNĐ)',
             mat.summaryMeta.revenue6MonthsRange,
-            1,
+            3,
             4,
+            hasOutlier ? { leftAxisMax, showDataLabels: true } : undefined,
           ),
         );
       }
 
       requests.push(
-        this.buildPieChartRequest(sheetId, 'Phân bố trạng thái đơn hàng', mat.summaryMeta.statusRange, 18, 4),
+        this.buildPieChartRequest(sheetId, 'Phân bố trạng thái đơn hàng', mat.summaryMeta.statusRange, 20, 4),
       );
 
       if (mat.summaryMeta.top5HelpersRange) {
@@ -413,7 +554,7 @@ export class AdminSheetsSyncService {
             'Thợ',
             'Đơn hoàn thành',
             mat.summaryMeta.top5HelpersRange,
-            35,
+            37,
             4,
           ),
         );
@@ -458,9 +599,10 @@ export class AdminSheetsSyncService {
       const matrices: SheetValuesMatrix[] = buildSheetValuesMatrix(datasets);
 
       const sheetsApi = this.createSheetsClient(cfg.clientEmail, cfg.privateKey);
+      const sheetGetFields = 'sheets(properties(sheetId,title),charts(chartId),bandedRanges(bandedRangeId))';
       const initialMeta = await sheetsApi.spreadsheets.get({
         spreadsheetId: cfg.spreadsheetId,
-        fields: 'sheets(properties(sheetId,title),charts(chartId))',
+        fields: sheetGetFields,
       });
       const existingTitles = new Set(
         (initialMeta.data.sheets ?? [])
@@ -486,11 +628,14 @@ export class AdminSheetsSyncService {
         missingTitles.length > 0
           ? await sheetsApi.spreadsheets.get({
               spreadsheetId: cfg.spreadsheetId,
-              fields: 'sheets(properties(sheetId,title),charts(chartId))',
+              fields: sheetGetFields,
             })
           : initialMeta;
 
-      const sheetMetaByTitle = new Map<string, { sheetId: number; chartIds: number[] }>();
+      const sheetMetaByTitle = new Map<
+        string,
+        { sheetId: number; chartIds: number[]; bandedRangeIds: number[] }
+      >();
       for (const s of fullMeta.data.sheets ?? []) {
         const title = s.properties?.title;
         const sheetId = s.properties?.sheetId;
@@ -498,9 +643,14 @@ export class AdminSheetsSyncService {
           const chartIds = (s.charts ?? [])
             .map(c => c.chartId)
             .filter((id): id is number => typeof id === 'number');
-          sheetMetaByTitle.set(title, { sheetId, chartIds });
+          const bandedRangeIds = (s.bandedRanges ?? [])
+            .map(b => b.bandedRangeId)
+            .filter((id): id is number => typeof id === 'number');
+          sheetMetaByTitle.set(title, { sheetId, chartIds, bandedRangeIds });
         }
       }
+
+      const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(syncedAt)}`;
 
       for (const mat of matrices) {
         try {
@@ -510,7 +660,9 @@ export class AdminSheetsSyncService {
             range: `'${escapedTitle}'!A:ZZ`,
           });
 
-          const values = [mat.headers, ...mat.rows];
+          const titleText =
+            mat.sheetName === 'Tổng kết' ? 'Báo cáo tổng hợp GreenHouse' : mat.sheetName;
+          const values = [[titleText], [syncedLine], mat.headers, ...mat.rows];
           await sheetsApi.spreadsheets.values.batchUpdate({
             spreadsheetId: cfg.spreadsheetId,
             requestBody: {
@@ -530,6 +682,7 @@ export class AdminSheetsSyncService {
               tabMeta.sheetId,
               mat,
               tabMeta.chartIds,
+              tabMeta.bandedRangeIds,
             );
             if (formatRequests.length > 0) {
               await sheetsApi.spreadsheets.batchUpdate({
