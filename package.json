@@ -52,6 +52,9 @@
     "onlyBuiltDependencies": [
       "mongodb-memory-server",
       "turbo"
-    ]
+    ],
+    "patchedDependencies": {
+      "stringee-react-native@1.5.8": "patches/stringee-react-native@1.5.8.patch"
+    }
   }
 }

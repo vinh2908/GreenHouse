@@ -1,0 +1,142 @@
+diff --git a/android/src/main/java/com/stringeereactnative/RNStringeeCallModule.java b/android/src/main/java/com/stringeereactnative/RNStringeeCallModule.java
+index 2b23f9160b3535f37a66bc134431c21eb2526576..56a33e49d043d118e2c53d703b6603f0c7915695 100644
+--- a/android/src/main/java/com/stringeereactnative/RNStringeeCallModule.java
++++ b/android/src/main/java/com/stringeereactnative/RNStringeeCallModule.java
+@@ -37,6 +37,17 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+     private Callback mCallback;
+     private ArrayList<String> jsEvents = new ArrayList<String>();
+ 
++    private void invokeMakeCallCallbackOnce(boolean status, int code, String message, String callId, String customData) {
++        Callback cb;
++        synchronized (this) {
++            cb = mCallback;
++            mCallback = null;
++        }
++        if (cb != null) {
++            cb.invoke(status, code, message, callId, customData);
++        }
++    }
++
+     public RNStringeeCallModule(ReactApplicationContext reactContext) {
+         super(reactContext);
+     }
+@@ -171,6 +182,7 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+             }
+         });
+ 
++        StringeeManager.getInstance().getCallsMap().remove(callId);
+         Utils.stopAudioManager();
+ 
+         callback.invoke(true, 0, "Success");
+@@ -185,6 +197,8 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+ 
+         StringeeCall call = StringeeManager.getInstance().getCallsMap().get(callId);
+         if (call == null) {
++            // Even if remote signaling already removed the call from map, still ensure AudioManager stops cleanly.
++            Utils.stopAudioManager();
+             callback.invoke(false, -3, "The call is not found.");
+             return;
+         }
+@@ -196,6 +210,7 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+             }
+         });
+ 
++        StringeeManager.getInstance().getCallsMap().remove(callId);
+         Utils.stopAudioManager();
+ 
+         callback.invoke(true, 0, "Success");
+@@ -384,14 +399,22 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+ 
+     @Override
+     public void onSignalingStateChange(StringeeCall stringeeCall, SignalingState signalingState, String reason, int sipCode, String sipReason) {
+-        if (contains(jsEvents, "onSignalingStateChange")) {
+-            if (signalingState == SignalingState.CALLING) {
+-                StringeeManager.getInstance().getCallsMap().put(stringeeCall.getCallId(), stringeeCall);
+-                mCallback.invoke(true, 0, "Success", stringeeCall.getCallId(), stringeeCall.getCustomDataFromYourServer());
++        String callId = stringeeCall != null ? stringeeCall.getCallId() : "";
++        String customData = stringeeCall != null ? stringeeCall.getCustomDataFromYourServer() : "";
++        if (signalingState == SignalingState.CALLING && stringeeCall != null) {
++            StringeeManager.getInstance().getCallsMap().put(callId, stringeeCall);
++            invokeMakeCallCallbackOnce(true, 0, "Success", callId, customData);
++        } else if (signalingState == SignalingState.ENDED || signalingState == SignalingState.BUSY) {
++            invokeMakeCallCallbackOnce(false, sipCode != 0 ? sipCode : -5, reason != null ? reason : "Call ended", callId, customData);
++            if (callId != null && callId.length() > 0) {
++                StringeeManager.getInstance().getCallsMap().remove(callId);
+             }
++            Utils.stopAudioManager();
++        }
+ 
++        if (contains(jsEvents, "onSignalingStateChange")) {
+             WritableMap params = Arguments.createMap();
+-            params.putString("callId", stringeeCall.getCallId());
++            params.putString("callId", callId);
+             params.putInt("code", signalingState.getValue());
+             params.putString("reason", reason);
+             params.putInt("sipCode", sipCode);
+@@ -403,7 +426,13 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+ 
+     @Override
+     public void onError(StringeeCall stringeeCall, int code, String desc) {
+-        mCallback.invoke(false, code, desc, stringeeCall.getCallId(), stringeeCall.getCustomDataFromYourServer());
++        String callId = stringeeCall != null ? stringeeCall.getCallId() : "";
++        String customData = stringeeCall != null ? stringeeCall.getCustomDataFromYourServer() : "";
++        invokeMakeCallCallbackOnce(false, code, desc, callId, customData);
++        if (callId != null && callId.length() > 0) {
++            StringeeManager.getInstance().getCallsMap().remove(callId);
++        }
++        Utils.stopAudioManager();
+     }
+ 
+     @Override
+@@ -419,6 +448,9 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+ 
+     @Override
+     public void onMediaStateChange(StringeeCall stringeeCall, MediaState mediaState) {
++        if (mediaState == MediaState.DISCONNECTED) {
++            Utils.stopAudioManager();
++        }
+         if (contains(jsEvents, "onMediaStateChange")) {
+             WritableMap params = Arguments.createMap();
+             params.putString("callId", stringeeCall.getCallId());
+@@ -491,7 +523,9 @@ public class RNStringeeCallModule extends ReactContextBaseJavaModule implements
+ 
+     @ReactMethod
+     public void setNativeEvent(String event) {
+-        jsEvents.add(event);
++        if (!contains(jsEvents, event)) {
++            jsEvents.add(event);
++        }
+     }
+ 
+     @ReactMethod
+diff --git a/android/src/main/java/com/stringeereactnative/Utils.java b/android/src/main/java/com/stringeereactnative/Utils.java
+index e486509d909099e1388e81ff9eabed612f0abaed..f37dec08775ce99183d0de39bf838cb301ebc93c 100644
+--- a/android/src/main/java/com/stringeereactnative/Utils.java
++++ b/android/src/main/java/com/stringeereactnative/Utils.java
+@@ -264,6 +264,14 @@ public class Utils {
+         runOnUiThread(new Runnable() {
+             @Override
+             public void run() {
++                StringeeAudioManager existing = StringeeManager.getInstance().getAudioManager();
++                if (existing != null) {
++                    try {
++                        existing.stop();
++                    } catch (Exception ignored) {
++                    }
++                    StringeeManager.getInstance().setAudioManager(null);
++                }
+                 StringeeAudioManager audioManager = StringeeAudioManager.create(context);
+                 audioManager.start(events);
+                 StringeeManager.getInstance().setAudioManager(audioManager);
+@@ -277,7 +285,10 @@ public class Utils {
+             public void run() {
+                 StringeeAudioManager audioManager = StringeeManager.getInstance().getAudioManager();
+                 if (audioManager != null) {
+-                    audioManager.stop();
++                    try {
++                        audioManager.stop();
++                    } catch (Exception ignored) {
++                    }
+                     StringeeManager.getInstance().setAudioManager(null);
+                 }
+             }

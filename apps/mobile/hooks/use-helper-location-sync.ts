@@ -15,6 +15,12 @@ export async function syncHelperLocation(force = false): Promise<void> {
   if (!force && lastSyncTimestamp > 0 && now - lastSyncTimestamp < 30 * 1000) {
     return;
   }
+  if (locationService.getPermissionState() === 'denied') {
+    const refreshed = await locationService.refreshPermissionStatus();
+    if (refreshed === 'denied') {
+      return;
+    }
+  }
   const coords = await locationService.getCurrentCoordinates();
   if (!coords) return;
 
@@ -48,7 +54,13 @@ export function useHelperLocationSync() {
     syncHelperLocation();
     const interval = setInterval(syncHelperLocation, SYNC_INTERVAL_MS);
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'active') syncHelperLocation();
+      if (state === 'active') {
+        void locationService.refreshPermissionStatus().then(perm => {
+          if (perm !== 'denied') {
+            void syncHelperLocation();
+          }
+        });
+      }
     });
     return () => {
       clearInterval(interval);

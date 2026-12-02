@@ -4,7 +4,9 @@ import Constants from 'expo-constants';
 import Toast from 'react-native-toast-message';
 import { usableEndpoint } from '@/services/endpoint-config';
 import { useSettingsStore } from '@/stores/settings.store';
+import { useOfflineStore } from '@/stores/offline.store';
 import { mapServerErrorMessage } from '@/services/i18n';
+import { getRateLimitRetryDelayMs, shouldRetryRateLimit } from '@/utils/rate-limit-cache';
 
 const getBaseApiUrl = () => {
   // 1. URL cố định (tunnel / server thật): đặt EXPO_PUBLIC_API_URL trong apps/mobile/.env.
@@ -212,9 +214,26 @@ const TOAST_THROTTLE_MS = 30000;
 
 // Response interceptor
 apiClient.interceptors.response.use(
-  response => response,
+  response => {
+    if (useOfflineStore.getState().rateLimited) {
+      useOfflineStore.getState().setRateLimited(false);
+    }
+    return response;
+  },
   async (error: AxiosError<{ message?: string | string[]; statusCode?: number }>) => {
     const originalRequest = error.config as any;
+
+    // ── 0. Xử lý HTTP 429 Rate Limit: tự retry GET/HEAD có backoff + jitter ─
+    if (error.response?.status === 429) {
+      useOfflineStore.getState().setRateLimited(true);
+      if (shouldRetryRateLimit(originalRequest, error)) {
+        const attempt = originalRequest._rateLimitRetryCount ?? 0;
+        originalRequest._rateLimitRetryCount = attempt + 1;
+        const delayMs = getRateLimitRetryDelayMs(error, attempt);
+        await new Promise<void>(resolve => setTimeout(resolve, delayMs));
+        return apiClient(originalRequest);
+      }
+    }
 
     // ── 1. Xử lý lỗi Token 401 Unauthorized (Refresh token) ─────────────────
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {

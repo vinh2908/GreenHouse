@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import { ChevronRight, Plus, Clock, MapPin, ClipboardList } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import { useAuthStore } from '@/stores/auth.store';
+import { useOfflineStore } from '@/stores/offline.store';
 import { useMyJobs, useMyProfile, useRebroadcastJob } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { OverdueJobBanner } from '@/components/common/overdue-job-banner';
@@ -103,6 +104,8 @@ export default function CustomerJobsScreen() {
         ? jobs
         : (jobs?.items ?? [])
       : accumulatedJobs;
+  const rateLimited = useOfflineStore(s => s.rateLimited);
+  const fromCache = useOfflineStore(s => s.fromCache);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -302,6 +305,26 @@ export default function CustomerJobsScreen() {
           />
         }
       >
+        {(rateLimited || fromCache || (isError && jobList && jobList.length > 0)) && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#EFF6FF',
+              borderColor: '#BFDBFE',
+              borderWidth: 1,
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
+            <ActivityIndicator size="small" color="#1D4ED8" />
+            <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
+              {lang === 'en' ? 'Updating latest orders...' : 'Đang cập nhật dữ liệu mới nhất...'}
+            </Text>
+          </View>
+        )}
         {isError && isAuth && (!jobList || jobList.length === 0) ? (
           <Card style={{ alignItems: 'center', paddingVertical: 20 }}>
             <ErrorState

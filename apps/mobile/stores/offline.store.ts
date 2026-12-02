@@ -8,10 +8,12 @@ interface OfflineState {
   pendingCount: number;
   pendingOnTheWayJobIds: string[];
   fromCache: boolean;
+  rateLimited: boolean;
   setOnline: (v: boolean) => void;
   setPendingCount: (n: number) => void;
   setPendingOnTheWayJobIds: (ids: string[]) => void;
   setFromCache: (v: boolean) => void;
+  setRateLimited: (v: boolean) => void;
 }
 
 export const useOfflineStore = create<OfflineState>(set => ({
@@ -19,8 +21,10 @@ export const useOfflineStore = create<OfflineState>(set => ({
   pendingCount: 0,
   pendingOnTheWayJobIds: [],
   fromCache: false,
+  rateLimited: false,
   setOnline: v => set({ isOnline: v }),
   setPendingCount: n => set({ pendingCount: n }),
   setPendingOnTheWayJobIds: ids => set({ pendingOnTheWayJobIds: ids }),
   setFromCache: v => set({ fromCache: v }),
+  setRateLimited: v => set({ rateLimited: v }),
 }));

@@ -31,6 +31,7 @@ import Toast from 'react-native-toast-message';
 import { formatTime, formatRelativeTime } from '@/utils/date-format';
 import { formatCurrency } from '@/services/i18n';
 import { useAuthStore } from '@/stores/auth.store';
+import { useOfflineStore } from '@/stores/offline.store';
 import { locationService } from '@/services/location.service';
 import {
   useAvailableJobs,
@@ -279,6 +280,8 @@ export default function HelperJobsScreen() {
   const user = useAuthStore(s => s.user);
   const isAuthLoading = useAuthStore(s => s.isLoading);
   const isSwitchingRole = useAuthStore(s => s.isSwitchingRole);
+  const rateLimited = useOfflineStore(s => s.rateLimited);
+  const fromCache = useOfflineStore(s => s.fromCache);
 
   useEffect(() => {
     if (!isAuthLoading && !isSwitchingRole && user && user.active_role === 'customer') {
@@ -537,6 +540,28 @@ export default function HelperJobsScreen() {
             )}
           </View>
         )}
+        {(rateLimited || fromCache || (ds.isError && ds.data && ds.data.length > 0)) && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: '#EFF6FF',
+              borderColor: '#BFDBFE',
+              borderWidth: 1,
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            }}
+          >
+            <ActivityIndicator size="small" color="#1D4ED8" />
+            <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
+              {lang === 'en'
+                ? 'Updating latest jobs...'
+                : 'Đang cập nhật dữ liệu mới nhất...'}
+            </Text>
+          </View>
+        )}
         {tabIndex === 0 && (pLoading || (aLoading && !available)) ? (
           <Card style={{ alignItems: 'center', paddingVertical: 40, gap: 12 }}>
             <ActivityIndicator size="small" color={COLORS.primary} />
@@ -594,7 +619,7 @@ export default function HelperJobsScreen() {
               </TouchableOpacity>
             )}
           </Card>
-        ) : ds.isError ? (
+        ) : ds.isError && (!ds.data || ds.data.length === 0) ? (
           (() => {
             const errObj = (ds as any).error;
             const is401 =

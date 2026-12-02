@@ -16,7 +16,7 @@
 //
 // When the SDK is unavailable (web / Expo Go / native module not linked) the
 // host renders null and the app behaves exactly as before.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { StringeeCallEventHandlers, StringeeClientEventHandlers } from 'stringee-react-native';
 import { stringeeService } from '@/services/stringee.service';
 import { useAuthStore } from '@/stores/auth.store';
@@ -46,6 +46,16 @@ export function StringeeHost() {
   // clientId = StringeeClient.getId(); known synchronously once the client
   // component instance exists (its constructor generates the uuid).
   const [clientId, setClientId] = useState<string | null>(null);
+  const [callKey, setCallKey] = useState(0);
+
+  useEffect(() => {
+    stringeeService.setCallSessionResetListener(() => {
+      setCallKey(prev => prev + 1);
+    });
+    return () => {
+      stringeeService.setCallSessionResetListener(null);
+    };
+  }, []);
 
   const handleClientRef = useCallback((instance: StringeeClientInstance | null) => {
     stringeeService._registerClient(instance);
@@ -67,7 +77,12 @@ export function StringeeHost() {
     <>
       <StringeeClient ref={handleClientRef} eventHandlers={clientEventHandlers} />
       {clientId ? (
-        <StringeeCall ref={handleCallRef} clientId={clientId} eventHandlers={callEventHandlers} />
+        <StringeeCall
+          key={callKey}
+          ref={handleCallRef}
+          clientId={clientId}
+          eventHandlers={callEventHandlers}
+        />
       ) : null}
     </>
   );

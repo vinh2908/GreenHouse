@@ -196,6 +196,18 @@ dependencies {
     }
 }
 
+def gsEnvFile = System.getenv("GOOGLE_SERVICES_JSON")
+def gsLocalFile = file("google-services.json")
+if (gsEnvFile != null && !gsEnvFile.trim().isEmpty()) {
+    def srcFile = file(gsEnvFile)
+    if (srcFile.exists() && !gsLocalFile.exists()) {
+        gsLocalFile.bytes = srcFile.bytes
+    }
+}
+if (gsLocalFile.exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 tasks.configureEach { task ->
     if (task.name.toLowerCase().contains("lintvital")) {
         task.enabled = false
