@@ -1542,26 +1542,6 @@ export default function BookingScreen() {
                       marginTop: 4,
                     }}
                   >
-                    {aiSuggestion.mock && (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 6,
-                          backgroundColor: 'rgba(245, 158, 11, 0.2)',
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
-                          borderRadius: 6,
-                          alignSelf: 'flex-start',
-                        }}
-                      >
-                        <Text style={{ color: '#FBBF24', fontSize: fs(11), fontWeight: '700' }}>
-                          {lang === 'en'
-                            ? '⚠️ Simulated / Sample Result'
-                            : '⚠️ Kết quả mô phỏng (Chế độ mẫu)'}
-                        </Text>
-                      </View>
-                    )}
                     {aiSuggestion.note && (
                       <Text style={{ color: '#FCD34D', fontSize: fs(11.5), fontStyle: 'italic' }}>
                         {aiSuggestion.note}

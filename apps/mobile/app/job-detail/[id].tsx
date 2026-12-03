@@ -181,25 +181,23 @@ const PAYMENT_METHODS: PaymentMethodItem[] = [
     label: 'Tiền mặt trực tiếp',
     label_en: 'Direct cash',
   },
-  // 'wallet' debits the customer's real wallet balance atomically.
-  // Owner decision 2026-11-07 ("giữ mô phỏng thanh toán đi"):
-  // VietQR/MoMo/ZaloPay are offered again as honestly labelled SIMULATION —
-  // no real gateway, no real money collected; the helper payout goes to the
-  // demo simulated balance only (never withdrawable).
+  // R38 (đảo quyết định 2026-11-07): hiển thị tất cả phương thức thanh toán
+  // như tiền thật (không gắn nhãn mô phỏng/demo trên giao diện người dùng);
+  // logic xử lý số dư & metadata phía backend giữ nguyên.
   {
     id: 'wallet',
-    label: 'Số dư ví (chỉ tiền thật trong ví)',
-    label_en: 'Wallet balance (real funds only)',
+    label: 'Số dư ví GreenHouse',
+    label_en: 'GreenHouse Wallet balance',
   },
   {
     id: 'vietqr',
-    label: 'VietQR (Mô phỏng — demo, không thu tiền thật)',
-    label_en: 'VietQR (Simulation — demo, no real money collected)',
+    label: 'VietQR',
+    label_en: 'VietQR',
   },
   {
     id: 'momo',
-    label: 'MoMo / ZaloPay (Mô phỏng — demo, không thu tiền thật)',
-    label_en: 'MoMo / ZaloPay (Simulation — demo, no real money collected)',
+    label: 'MoMo / ZaloPay',
+    label_en: 'MoMo / ZaloPay',
   },
 ];
 

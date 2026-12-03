@@ -3337,12 +3337,16 @@ export function formatTransactionDescription(
   const incomeMatch = d.match(/^Thu nhập từ công việc\s*#([a-zA-Z0-9]+)$/i);
   if (incomeMatch) return `Income from job #${incomeMatch[1]}`;
 
-  const topupMatch = d.match(/^Nạp tiền ví ký quỹ qua\s*([a-zA-Z0-9_]+)$/i);
-  if (topupMatch) return `Deposit wallet top-up via ${topupMatch[1]}`;
+  const topupMatch = d.match(/^Nạp tiền(?:\s+ví ký quỹ)?\s+qua\s+([a-zA-Z0-9_ ]+)$/i);
+  if (topupMatch) return `Wallet top-up via ${topupMatch[1].trim()}`;
 
-  const payMatch = d.match(/^Thanh toán cho công việc\s*#([a-zA-Z0-9]+)\s*\(([^)]+)\)(.*)$/i);
+  const payMatch = d.match(
+    /^Thanh toán(?:\s+bổ sung phụ lục)?\s+cho công việc\s*#([a-zA-Z0-9]+)\s*(?:\(([^)]+)\)|qua\s+([a-zA-Z0-9_ À-ỹ]+?))(\s*(?:—.*)?)$/i,
+  );
   if (payMatch) {
-    let suffix = payMatch[3] || '';
+    const methodText = (payMatch[2] || payMatch[3] || '').trim();
+    const isSup = /bổ sung phụ lục/i.test(d);
+    let suffix = payMatch[4] || '';
     suffix = suffix.replace(
       /—\s*đã áp mã\s*(\S+)\s*giảm\s*([^—]+)/gi,
       '— applied voucher $1 discount $2',
@@ -3351,7 +3355,7 @@ export function formatTransactionDescription(
       /—\s*đổi\s*(\d+)\s*điểm\s*giảm\s*([^—]+)/gi,
       '— redeemed $1 points discount $2',
     );
-    return `Payment for job #${payMatch[1]} (${payMatch[2]})${suffix}`;
+    return `${isSup ? 'Supplemental payment' : 'Payment'} for job #${payMatch[1]} via ${methodText}${suffix}`;
   }
 
   const disputeRefund = d.match(/^Hoàn tiền khiếu nại công việc\s*#([a-zA-Z0-9]+):\s*(.*)$/i);

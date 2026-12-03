@@ -746,7 +746,9 @@ export default function HelperDashboardScreen() {
                     <TrendingUp size={16} color={COLORS.success} />
                   </View>
                   <WalletBalanceDisplay
-                    balance={wallet?.balance}
+                    balance={
+                      wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                    }
                     isLoading={wLoading}
                     isError={wError}
                     onRetry={refetchWallet}

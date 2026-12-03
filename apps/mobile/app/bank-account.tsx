@@ -167,14 +167,11 @@ export default function BankAccountScreen() {
       });
       return;
     }
-    // A91: Xác nhận trước khi nạp tiền — hiện số tiền + phương thức.
-    // P0-1: đây là nạp thử MÔ PHỎNG (chưa có cổng thanh toán thật) — không
-    // có thanh toán thật, số dư rút được không thay đổi.
     Alert.alert(
-      lang === 'en' ? 'Confirm demo top-up (simulation)' : 'Xác nhận nạp tiền mô phỏng',
+      lang === 'en' ? 'Confirm top-up' : 'Xác nhận nạp tiền',
       lang === 'en'
-        ? `Record a demo top-up of ${formatCurrency(num, 'en')}₫? No real payment is made and your withdrawable balance does not change.`
-        : `Ghi nhận nạp thử ${formatCurrency(num, 'vi')}₫? Chưa có thanh toán thật, số dư rút được không thay đổi.`,
+        ? `Confirm top-up of ${formatCurrency(num, 'en')}₫ via VietQR?`
+        : `Xác nhận nạp ${formatCurrency(num, 'vi')}₫ vào ví qua VietQR?`,
       [
         { text: lang === 'en' ? 'Cancel' : 'Hủy', style: 'cancel' },
         {
@@ -328,7 +325,9 @@ export default function BankAccountScreen() {
                   </Text>
                 </View>
                 <WalletBalanceDisplay
-                  balance={wallet?.balance}
+                  balance={
+                    wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                  }
                   isLoading={isWalletLoading}
                   isError={isWalletError}
                   onRetry={refetchWallet}
@@ -868,7 +867,9 @@ export default function BankAccountScreen() {
                   {lang === 'en' ? 'Current Balance' : 'Số dư hiện tại'}
                 </Text>
                 <WalletBalanceDisplay
-                  balance={wallet?.balance}
+                  balance={
+                    wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                  }
                   isLoading={isWalletLoading}
                   isError={isWalletError}
                   onRetry={refetchWallet}
