@@ -429,22 +429,26 @@ export default function HelperJobDetailScreen() {
   const hasAcceptedJob = !isRejectedByMe && Boolean((job as any)?.has_accepted);
   const formulaPreview = (job as any)?.formula_price_preview as
     | {
-        tier: string;
-        tier_label: string;
-        tier_multiplier: number;
-        base_price: number;
-        hours: number | null;
-        unit_quantity: number;
-        labor_cost: number;
+        min_price: number;
+        max_price: number;
         distance_km: number | null;
         distance_estimated: boolean;
-        km_surcharge: number;
-        total_price: number;
-        platform_fee_percent: number;
-        platform_fee: number;
-        helper_receives: number;
       }
     | undefined;
+  const formulaRangeCard = formulaPreview ? (
+    <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 4 }}>
+      <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+        {lang === 'en'
+          ? `Estimated ${formatCurrency(formulaPreview.min_price, 'en')}₫ – ${formatCurrency(formulaPreview.max_price, 'en')}₫`
+          : `Ước tính ${formatCurrency(formulaPreview.min_price, 'vi')}₫ – ${formatCurrency(formulaPreview.max_price, 'vi')}₫`}
+      </Text>
+      <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 18 }}>
+        {lang === 'en'
+          ? 'Final price is locked by Top 3 ranking when the customer selects a helper.'
+          : 'Giá thật chốt theo Top 3 khi khách chọn thợ'}
+      </Text>
+    </Card>
+  ) : null;
 
   const handleAcceptJob = async () => {
     if (helperProfile?.verification_status !== 'approved') {
@@ -1826,33 +1830,7 @@ export default function HelperJobDetailScreen() {
               </Card>
             ) : hasAcceptedJob ? (
               <View style={{ gap: 10 }}>
-                {formulaPreview && (
-                  <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 6 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(14), color: tc.text }}>
-                      {lang === 'en'
-                        ? `Estimated Formula Price (${formulaPreview.tier_label} ×${formulaPreview.tier_multiplier})`
-                        : `Chi phí công thức (${formulaPreview.tier_label} ×${formulaPreview.tier_multiplier})`}
-                    </Text>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                        {lang === 'en' ? 'Total customer pays' : 'Tổng khách thanh toán'}
-                      </Text>
-                      <PriceText amount={formulaPreview.total_price} size={15} />
-                    </View>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                        {lang === 'en'
-                          ? `Net payout (-${formulaPreview.platform_fee_percent}% fee)`
-                          : `Thực nhận về ví (sau phí ${formulaPreview.platform_fee_percent}%)`}
-                      </Text>
-                      <PriceText
-                        amount={formulaPreview.helper_receives}
-                        size={15}
-                        color={COLORS.success}
-                      />
-                    </View>
-                  </Card>
-                )}
+                {formulaRangeCard}
                 <Card
                   style={{
                     backgroundColor: '#ECFDF5',
@@ -1891,68 +1869,7 @@ export default function HelperJobDetailScreen() {
               </View>
             ) : (
               <View style={{ gap: 10 }}>
-                {formulaPreview && (
-                  <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 6 }}>
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <Text style={{ fontWeight: '800', fontSize: fs(14), color: tc.text }}>
-                        {lang === 'en'
-                          ? 'Formula Price Estimate'
-                          : 'Thu nhập dự kiến theo công thức'}
-                      </Text>
-                      <Badge
-                        label={`${formulaPreview.tier_label} ×${formulaPreview.tier_multiplier}`}
-                        color="#E0F2FE"
-                        textColor="#0369A1"
-                        size="sm"
-                      />
-                    </View>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                        {lang === 'en' ? 'Labor' : 'Tiền công theo hạng'}
-                      </Text>
-                      <PriceText
-                        amount={formulaPreview.labor_cost}
-                        size={14}
-                        bold={false}
-                        color={tc.text}
-                      />
-                    </View>
-                    {formulaPreview.km_surcharge > 0 && (
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                          {lang === 'en'
-                            ? `Distance surcharge (${formulaPreview.distance_km}km)`
-                            : `Phụ thu khoảng cách (${formulaPreview.distance_km}km)`}
-                        </Text>
-                        <PriceText
-                          amount={formulaPreview.km_surcharge}
-                          size={14}
-                          bold={false}
-                          color={tc.text}
-                        />
-                      </View>
-                    )}
-                    <Separator my={2} />
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: fs(13.5), fontWeight: '700', color: tc.text }}>
-                        {lang === 'en'
-                          ? `Net payout (-${formulaPreview.platform_fee_percent}% fee)`
-                          : `Thực nhận về ví (sau phí ${formulaPreview.platform_fee_percent}%)`}
-                      </Text>
-                      <PriceText
-                        amount={formulaPreview.helper_receives}
-                        size={16}
-                        color={COLORS.success}
-                      />
-                    </View>
-                  </Card>
-                )}
+                {formulaRangeCard}
                 <Button
                   title={lang === 'en' ? 'Accept job' : 'Nhận đơn'}
                   loading={acceptJob.isPending}
