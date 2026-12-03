@@ -190,13 +190,18 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(names[0]).toBe('Tổng kết');
     expect(names).toEqual([...EXCEL_SHEET_NAMES]);
 
-    // Check Tổng kết summary values
+    // Check Tổng kết summary formulas + cached results
     const summarySheet = wb.getWorksheet('Tổng kết')!;
     const summaryPairs = new Map<string, any>();
-    summarySheet.eachRow(row => {
+    summarySheet.eachRow((row, rowNum) => {
+      if (rowNum <= 3) return;
       const k = String(row.getCell(1).value ?? '');
-      const v = row.getCell(2).value;
-      if (k) summaryPairs.set(k, v);
+      const v = row.getCell(2).value as any;
+      if (k && v && typeof v === 'object' && 'formula' in v) {
+        summaryPairs.set(k, v.result);
+      } else if (k) {
+        summaryPairs.set(k, v);
+      }
     });
     expect(summaryPairs.get('Tổng số đơn')).toBe(2);
     expect(summaryPairs.get('Đơn hoàn thành')).toBe(1);
