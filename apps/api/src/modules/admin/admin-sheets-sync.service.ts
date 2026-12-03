@@ -25,11 +25,126 @@ const SECTION_FILL: sheets_v4.Schema$Color = { red: 0.925, green: 0.992, blue: 0
 const SECTION_TEXT: sheets_v4.Schema$Color = { red: 0.024, green: 0.373, blue: 0.275 };
 const WHITE_TEXT: sheets_v4.Schema$Color = { red: 1, green: 1, blue: 1 };
 
+const SEMICOLON_FORMULA_LANGS = new Set([
+  'af',
+  'az',
+  'be',
+  'bg',
+  'ca',
+  'cs',
+  'da',
+  'de',
+  'el',
+  'es',
+  'et',
+  'eu',
+  'fi',
+  'fr',
+  'gl',
+  'hr',
+  'hu',
+  'hy',
+  'id',
+  'is',
+  'it',
+  'ka',
+  'kk',
+  'ky',
+  'lt',
+  'lv',
+  'mk',
+  'nb',
+  'nl',
+  'nn',
+  'no',
+  'pl',
+  'pt',
+  'ro',
+  'ru',
+  'sk',
+  'sl',
+  'sq',
+  'sr',
+  'sv',
+  'tr',
+  'uk',
+  'uz',
+  'vi',
+]);
+
+const COMMA_FORMULA_LOCALE_OVERRIDES = new Set([
+  'es_419',
+  'es_do',
+  'es_gt',
+  'es_hn',
+  'es_mx',
+  'es_ni',
+  'es_pa',
+  'es_pe',
+  'es_sv',
+]);
+
+/** Resolve Google Sheets formula argument separator (';' vs ',') from spreadsheet properties.locale. */
+export function getSheetsFormulaSeparator(locale?: string | null): ',' | ';' {
+  if (!locale) return ',';
+  const normalized = String(locale).trim().replace(/-/g, '_').toLowerCase();
+  if (!normalized) return ',';
+  if (COMMA_FORMULA_LOCALE_OVERRIDES.has(normalized)) return ',';
+  const primaryLang = normalized.split('_')[0];
+  return SEMICOLON_FORMULA_LANGS.has(primaryLang) ? ';' : ',';
+}
+
+/** Convert unquoted comma argument separators in a Sheets formula for semicolon-locale spreadsheets. */
+export function localizeFormulaForSheets(
+  cellValue: string | number,
+  locale?: string | null,
+): string | number {
+  if (typeof cellValue !== 'string' || !cellValue.startsWith('=')) {
+    return cellValue;
+  }
+  if (getSheetsFormulaSeparator(locale) !== ';') {
+    return cellValue;
+  }
+
+  let out = '';
+  let inDoubleQuote = false;
+  let inSingleQuote = false;
+
+  for (let i = 0; i < cellValue.length; i += 1) {
+    const ch = cellValue[i];
+    if (ch === '"' && !inSingleQuote) {
+      if (inDoubleQuote && cellValue[i + 1] === '"') {
+        out += '""';
+        i += 1;
+        continue;
+      }
+      inDoubleQuote = !inDoubleQuote;
+      out += ch;
+    } else if (ch === "'" && !inDoubleQuote) {
+      if (inSingleQuote && cellValue[i + 1] === "'") {
+        out += "''";
+        i += 1;
+        continue;
+      }
+      inSingleQuote = !inSingleQuote;
+      out += ch;
+    } else if (ch === ',' && !inDoubleQuote && !inSingleQuote) {
+      out += ';';
+    } else {
+      out += ch;
+    }
+  }
+
+  return out;
+}
+
 export interface SheetsSyncResult {
   spreadsheet_url: string;
   sheets_synced: number;
   total_rows: number;
   synced_at: string;
+  spreadsheet_locale?: string;
+  formula_separator?: ',' | ';';
   tab_errors?: Array<{ sheet: string; error: string }>;
 }
 
@@ -124,10 +239,7 @@ export class AdminSheetsSyncService {
             basicChart: {
               chartType: 'COLUMN',
               legendPosition: 'NO_LEGEND',
-              axis: [
-                { position: 'BOTTOM_AXIS', title: xAxisTitle },
-                leftAxis,
-              ],
+              axis: [{ position: 'BOTTOM_AXIS', title: xAxisTitle }, leftAxis],
               domains: [
                 {
                   domain: {
@@ -290,7 +402,10 @@ export class AdminSheetsSyncService {
           },
           cell: {
             userEnteredFormat: {
-              textFormat: { bold: false, foregroundColor: { red: 0.059, green: 0.09, blue: 0.165 } },
+              textFormat: {
+                bold: false,
+                foregroundColor: { red: 0.059, green: 0.09, blue: 0.165 },
+              },
             },
           },
           fields: 'userEnteredFormat(backgroundColor,textFormat)',
@@ -337,7 +452,8 @@ export class AdminSheetsSyncService {
             verticalAlignment: 'MIDDLE',
           },
         },
-        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
+        fields:
+          'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
       },
     });
     requests.push({
@@ -361,7 +477,8 @@ export class AdminSheetsSyncService {
             verticalAlignment: 'MIDDLE',
           },
         },
-        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
+        fields:
+          'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
       },
     });
     requests.push({
@@ -381,7 +498,8 @@ export class AdminSheetsSyncService {
             verticalAlignment: 'MIDDLE',
           },
         },
-        fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
+        fields:
+          'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)',
       },
     });
 
@@ -543,7 +661,13 @@ export class AdminSheetsSyncService {
       }
 
       requests.push(
-        this.buildPieChartRequest(sheetId, 'Phân bố trạng thái đơn hàng', mat.summaryMeta.statusRange, 20, 4),
+        this.buildPieChartRequest(
+          sheetId,
+          'Phân bố trạng thái đơn hàng',
+          mat.summaryMeta.statusRange,
+          20,
+          4,
+        ),
       );
 
       if (mat.summaryMeta.top5HelpersRange) {
@@ -599,11 +723,14 @@ export class AdminSheetsSyncService {
       const matrices: SheetValuesMatrix[] = buildSheetValuesMatrix(datasets);
 
       const sheetsApi = this.createSheetsClient(cfg.clientEmail, cfg.privateKey);
-      const sheetGetFields = 'sheets(properties(sheetId,title),charts(chartId),bandedRanges(bandedRangeId))';
+      const sheetGetFields =
+        'properties(locale),sheets(properties(sheetId,title),charts(chartId),bandedRanges(bandedRangeId))';
       const initialMeta = await sheetsApi.spreadsheets.get({
         spreadsheetId: cfg.spreadsheetId,
         fields: sheetGetFields,
       });
+      const spreadsheetLocale = initialMeta.data.properties?.locale ?? undefined;
+      const formulaSeparator = getSheetsFormulaSeparator(spreadsheetLocale);
       const existingTitles = new Set(
         (initialMeta.data.sheets ?? [])
           .map(s => s.properties?.title)
@@ -662,7 +789,13 @@ export class AdminSheetsSyncService {
 
           const titleText =
             mat.sheetName === 'Tổng kết' ? 'Báo cáo tổng hợp GreenHouse' : mat.sheetName;
-          const values = [[titleText], [syncedLine], mat.headers, ...mat.rows];
+          const localizedRows =
+            formulaSeparator === ';'
+              ? mat.rows.map(row =>
+                  row.map(cell => localizeFormulaForSheets(cell, spreadsheetLocale)),
+                )
+              : mat.rows;
+          const values = [[titleText], [syncedLine], mat.headers, ...localizedRows];
           await sheetsApi.spreadsheets.values.batchUpdate({
             spreadsheetId: cfg.spreadsheetId,
             requestBody: {
@@ -729,6 +862,8 @@ export class AdminSheetsSyncService {
         sheets_synced: sheetsSynced,
         total_rows: totalRows,
         synced_at: syncedAt.toISOString(),
+        ...(spreadsheetLocale ? { spreadsheet_locale: spreadsheetLocale } : {}),
+        formula_separator: formulaSeparator,
         ...(tabErrors.length > 0 ? { tab_errors: tabErrors } : {}),
       };
     } catch (err: any) {
