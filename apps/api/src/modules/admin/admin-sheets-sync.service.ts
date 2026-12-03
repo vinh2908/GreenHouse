@@ -17,7 +17,7 @@ const MISSING_GOOGLE_CONFIG_MSG =
 const THIN_BORDER_SIDE: sheets_v4.Schema$Border = {
   style: 'SOLID',
   width: 1,
-  color: { red: 0.851, green: 0.871, blue: 0.89 },
+  color: { red: 0.58, green: 0.639, blue: 0.722 },
 };
 
 const HEADER_FILL: sheets_v4.Schema$Color = { red: 0.063, green: 0.725, blue: 0.506 };

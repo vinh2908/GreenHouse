@@ -438,6 +438,15 @@ function columnIndexToLetter(colIndex1Based: number): string {
   return s;
 }
 
+function getSheetColLetter(sheetName: string, key: string): string {
+  const spec = DATA_SHEET_SPECS.find(s => s.name === sheetName);
+  if (!spec) throw new Error(`Unknown sheet spec: ${sheetName}`);
+  const idx = spec.columns.findIndex(c => c.key === key);
+  if (idx === -1) throw new Error(`Unknown column key ${key} in sheet ${sheetName}`);
+  // Cột A (1) là STT nên các cột dữ liệu bắt đầu từ B (2)
+  return columnIndexToLetter(idx + 2);
+}
+
 function getLast6MonthsKeys(now = new Date()): string[] {
   const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
   const res: string[] = [];
@@ -671,42 +680,155 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
 interface SummaryRowEntry {
   label: string;
   value: string | number;
+  formula?: string;
   isSection?: boolean;
   isCurrency?: boolean;
 }
 
-function buildSummaryEntries(summary: AdminExportSummary): {
+function buildSummaryEntries(
+  summary: AdminExportSummary,
+  datasets?: AdminExportDatasets,
+): {
   entries: SummaryRowEntry[];
   meta: SummarySheetMeta;
 } {
+  const endRow = (arr?: any[]) => Math.max(4, 3 + (arr?.length ?? 0));
+  const endJobs = endRow(datasets?.jobs);
+  const endRev = endRow(datasets?.revenueTransactions);
+  const endHelpers = endRow(datasets?.helpers);
+  const endCustomers = endRow(datasets?.customers);
+  const endDisputes = endRow(datasets?.disputes);
+  const endMonthly = endRow(datasets?.monthlyContracts);
+  const endVouchers = endRow(datasets?.vouchers);
+  const endSos = endRow(datasets?.sosRequests);
+  const endReviews = endRow(datasets?.reviews);
+
+  const jobStatusCol = getSheetColLetter('Đơn hàng', 'status');
+  const revAmtCol = getSheetColLetter('Doanh thu', 'amount');
+  const revFeeCol = getSheetColLetter('Doanh thu', 'platform_fee');
+  const revDateCol = getSheetColLetter('Doanh thu', 'created_at');
+  const helperKycCol = getSheetColLetter('Thợ', 'verification_status');
+  const helperJobsCol = getSheetColLetter('Thợ', 'completed_jobs');
+  const reviewRatingCol = getSheetColLetter('Đánh giá', 'rating');
+  const sosStatusCol = getSheetColLetter('SOS Backup', 'status');
+  const disputeStatusCol = getSheetColLetter('Khiếu nại', 'status');
+  const voucherActiveCol = getSheetColLetter('Voucher', 'is_active');
+  const mcStatusCol = getSheetColLetter('Hợp đồng tháng', 'status');
+
+  // Tính tổng thô trên sheet Doanh thu (cùng định nghĩa với =SUM ở Doanh thu TỔNG CỘNG)
+  const rawTxs = datasets?.revenueTransactions ?? [];
+  let rawRevTotal = 0;
+  let rawFeeTotal = 0;
+  const rawMonthRevMap = new Map<string, number>();
+  for (const tx of rawTxs) {
+    const amt = Number(tx.amount ?? 0);
+    const fee = Number(tx.platform_fee ?? 0);
+    rawRevTotal += amt;
+    rawFeeTotal += fee;
+    const vnDate = toVnDate(tx.created_at);
+    if (vnDate) {
+      const key = `${String(vnDate.getUTCMonth() + 1).padStart(2, '0')}/${vnDate.getUTCFullYear()}`;
+      rawMonthRevMap.set(key, (rawMonthRevMap.get(key) ?? 0) + amt);
+    }
+  }
+  const hasDatasets = Boolean(datasets);
+  const cachedRevTotal = hasDatasets && !datasets?.summary ? rawRevTotal : summary.totalRevenue;
+  const cachedFeeTotal = hasDatasets && !datasets?.summary ? rawFeeTotal : summary.totalPlatformFee;
+  const cachedHelperReceives =
+    hasDatasets && !datasets?.summary ? rawRevTotal - rawFeeTotal : summary.totalHelperReceives;
+
   const entries: SummaryRowEntry[] = [
     { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', isSection: true },
-    { label: 'Tổng số đơn', value: summary.totalJobs },
-    { label: 'Đơn hoàn thành', value: summary.completedJobs },
-    { label: 'Đơn đang mở', value: summary.openJobs },
-    { label: 'Đơn tranh chấp', value: summary.disputedJobs },
-    { label: 'Đơn đã hủy', value: summary.cancelledJobs },
+    {
+      label: 'Tổng số đơn',
+      value: summary.totalJobs,
+      formula: `COUNT('Đơn hàng'!A4:A${endJobs})`,
+    },
+    {
+      label: 'Đơn hoàn thành',
+      value: summary.completedJobs,
+      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
+    },
+    {
+      label: 'Đơn đang mở',
+      value: summary.openJobs,
+      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Mở")+COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đang nhận thợ")`,
+    },
+    {
+      label: 'Đơn tranh chấp',
+      value: summary.disputedJobs,
+      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Tranh chấp")`,
+    },
+    {
+      label: 'Đơn đã hủy',
+      value: summary.cancelledJobs,
+      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đã hủy")`,
+    },
     { label: 'DOANH THU & TÀI CHÍNH', value: '', isSection: true },
-    { label: 'Tổng doanh thu (VNĐ)', value: summary.totalRevenue, isCurrency: true },
-    { label: 'Tổng phí sàn (VNĐ)', value: summary.totalPlatformFee, isCurrency: true },
+    {
+      label: 'Tổng doanh thu (VNĐ)',
+      value: cachedRevTotal,
+      formula: `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})`,
+      isCurrency: true,
+    },
+    {
+      label: 'Tổng phí sàn (VNĐ)',
+      value: cachedFeeTotal,
+      formula: `SUM('Doanh thu'!${revFeeCol}4:${revFeeCol}${endRev})`,
+      isCurrency: true,
+    },
     {
       label: 'Tổng tiền thợ nhận (VNĐ)',
-      value: summary.totalHelperReceives,
+      value: cachedHelperReceives,
+      formula: `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})-SUM('Doanh thu'!${revFeeCol}4:${revFeeCol}${endRev})`,
       isCurrency: true,
     },
     { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', isSection: true },
-    { label: 'Tổng khách hàng', value: summary.totalCustomers },
-    { label: 'Tổng thợ', value: summary.totalHelpers },
-    { label: 'Thợ đã duyệt', value: summary.approvedHelpers },
-    { label: 'Thợ chờ e-KYC', value: summary.pendingKycHelpers },
-    { label: 'Điểm đánh giá trung bình', value: summary.avgRating },
+    {
+      label: 'Tổng khách hàng',
+      value: summary.totalCustomers,
+      formula: `COUNT('Khách hàng'!A4:A${endCustomers})`,
+    },
+    {
+      label: 'Tổng thợ',
+      value: summary.totalHelpers,
+      formula: `COUNT('Thợ'!A4:A${endHelpers})`,
+    },
+    {
+      label: 'Thợ đã duyệt',
+      value: summary.approvedHelpers,
+      formula: `COUNTIF('Thợ'!${helperKycCol}4:${helperKycCol}${endHelpers},"Đã duyệt")`,
+    },
+    {
+      label: 'Thợ chờ e-KYC',
+      value: summary.pendingKycHelpers,
+      formula: `COUNTIF('Thợ'!${helperKycCol}4:${helperKycCol}${endHelpers},"Chờ duyệt")`,
+    },
+    {
+      label: 'Điểm đánh giá trung bình',
+      value: summary.avgRating,
+      formula: `IFERROR(ROUND(AVERAGEIF('Đánh giá'!${reviewRatingCol}4:${reviewRatingCol}${endReviews},">0"),2),0)`,
+    },
     {
       label: 'Số SOS (đang mở / đã xử lý)',
       value: `${summary.sosOpenCount} / ${summary.sosResolvedCount}`,
+      formula: `(COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Chờ khách quyết định")+COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Đang tìm thợ thay"))&" / "&(COUNT('SOS Backup'!A4:A${endSos})-COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Chờ khách quyết định")-COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Đang tìm thợ thay"))`,
     },
-    { label: 'Số khiếu nại đang mở', value: summary.openDisputesCount },
-    { label: 'Số voucher đang kích hoạt', value: summary.activeVouchersCount },
-    { label: 'Số hợp đồng tháng đang hoạt động', value: summary.activeMonthlyContractsCount },
+    {
+      label: 'Số khiếu nại đang mở',
+      value: summary.openDisputesCount,
+      formula: `COUNTIF('Khiếu nại'!${disputeStatusCol}4:${disputeStatusCol}${endDisputes},"Đang mở")+COUNTIF('Khiếu nại'!${disputeStatusCol}4:${disputeStatusCol}${endDisputes},"Đang xem xét")`,
+    },
+    {
+      label: 'Số voucher đang kích hoạt',
+      value: summary.activeVouchersCount,
+      formula: `COUNTIF('Voucher'!${voucherActiveCol}4:${voucherActiveCol}${endVouchers},"Đang kích hoạt")`,
+    },
+    {
+      label: 'Số hợp đồng tháng đang hoạt động',
+      value: summary.activeMonthlyContractsCount,
+      formula: `COUNTIF('Hợp đồng tháng'!${mcStatusCol}4:${mcStatusCol}${endMonthly},"Đang hoạt động")`,
+    },
     { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', isSection: true },
   ];
 
@@ -715,22 +837,51 @@ function buildSummaryEntries(summary: AdminExportSummary): {
 
   let top5HelpersRange: SummaryChartRange | null = null;
   if (summary.top5Helpers.length === 0) {
-    entries.push({ label: 'Chưa có dữ liệu thợ', value: 0 });
+    entries.push({
+      label: 'Chưa có dữ liệu thợ',
+      value: 0,
+      formula: "COUNT('Thợ'!A4:A4)",
+    });
   } else {
+    const rankedHelperRows = (datasets?.helpers ?? [])
+      .map((h, idx) => ({ h, idx }))
+      .sort((a, b) => Number(b.h.completed_jobs ?? 0) - Number(a.h.completed_jobs ?? 0))
+      .slice(0, 5);
     const startRow = entries.length + 3;
-    for (const h of summary.top5Helpers) {
+    summary.top5Helpers.forEach((h, i) => {
+      const matched = rankedHelperRows[i];
+      const formula = matched
+        ? `'Thợ'!${helperJobsCol}${4 + matched.idx}`
+        : `LARGE('Thợ'!${helperJobsCol}4:${helperJobsCol}${endHelpers},${h.rank})`;
       entries.push({
         label: `Hạng ${h.rank} — ${h.name} (${h.score} điểm, ${h.completed_jobs} đơn)`,
         value: h.completed_jobs,
+        formula,
       });
-    }
+    });
     top5HelpersRange = { startRow, endRow: entries.length + 3 };
   }
 
   entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', isSection: true });
   const revStart = entries.length + 3;
   for (const m of summary.revenueLast6Months) {
-    entries.push({ label: m.month, value: m.total, isCurrency: true });
+    const [mmStr, yyyyStr] = String(m.month).split('/');
+    const mm = Number(mmStr);
+    const yyyy = Number(yyyyStr);
+    const nextMm = mm === 12 ? 1 : mm + 1;
+    const nextYyyy = mm === 12 ? yyyy + 1 : yyyy;
+    const monthFormula =
+      Number.isFinite(mm) && Number.isFinite(yyyy) && mm >= 1 && mm <= 12
+        ? `SUMIFS('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev},'Doanh thu'!${revDateCol}4:${revDateCol}${endRev},">="&DATE(${yyyy},${mm},1),'Doanh thu'!${revDateCol}4:${revDateCol}${endRev},"<"&DATE(${nextYyyy},${nextMm},1))`
+        : `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})`;
+    const monthVal =
+      hasDatasets && !datasets?.summary ? (rawMonthRevMap.get(m.month) ?? 0) : m.total;
+    entries.push({
+      label: m.month,
+      value: monthVal,
+      formula: monthFormula,
+      isCurrency: true,
+    });
   }
   const revenue6MonthsRange: SummaryChartRange | null =
     summary.revenueLast6Months.length > 0 ? { startRow: revStart, endRow: entries.length + 3 } : null;
@@ -758,12 +909,12 @@ function buildSummaryEntries(summary: AdminExportSummary): {
 
 export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValuesMatrix[] {
   const summary = computeExportSummary(datasets);
-  const { entries: summaryEntries, meta: summaryMeta } = buildSummaryEntries(summary);
+  const { entries: summaryEntries, meta: summaryMeta } = buildSummaryEntries(summary, datasets);
   const matrices: SheetValuesMatrix[] = [
     {
       sheetName: 'Tổng kết',
       headers: ['Chỉ số', 'Giá trị'],
-      rows: summaryEntries.map(e => [e.label, e.value]),
+      rows: summaryEntries.map(e => [e.label, e.formula ? `=${e.formula}` : e.value]),
       columns: [
         { header: 'Chỉ số', key: 'label', width: 52, wrapText: true },
         { header: 'Giá trị', key: 'value', width: 24 },
@@ -798,10 +949,6 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
       const totalRow = fullColumns.map((col, colIdx) => {
         if (colIdx === 0) return 'TỔNG CỘNG';
         if (totalSet.has(col.key)) {
-          if (spec.name === 'Doanh thu') {
-            if (col.key === 'amount') return summary.totalRevenue;
-            if (col.key === 'platform_fee') return summary.totalPlatformFee;
-          }
           if (rawRows.length === 0) return 0;
           const letter = columnIndexToLetter(colIdx + 1);
           return `=SUM(${letter}4:${letter}${endRowNum})`;
@@ -824,10 +971,10 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
 }
 
 const THIN_BORDER: Partial<ExcelJS.Borders> = {
-  top: { style: 'thin', color: { argb: 'FFD9DEE3' } },
-  left: { style: 'thin', color: { argb: 'FFD9DEE3' } },
-  bottom: { style: 'thin', color: { argb: 'FFD9DEE3' } },
-  right: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  right: { style: 'thin', color: { argb: 'FF94A3B8' } },
 };
 
 const TOTAL_TOP_BORDER: Partial<ExcelJS.Borders> = {
@@ -1162,7 +1309,7 @@ export class AdminExportService {
     workbook.created = new Date();
 
     const summary = computeExportSummary(datasets);
-    const { entries: summaryEntries } = buildSummaryEntries(summary);
+    const { entries: summaryEntries } = buildSummaryEntries(summary, datasets);
     const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(summary.exportedAt)}`;
 
     // Sheet 1 (index 0): Tổng kết
@@ -1203,7 +1350,7 @@ export class AdminExportService {
     summaryEntries.forEach((entry, idx) => {
       const row = summarySheet.addRow({
         label: entry.label,
-        value: entry.value,
+        value: entry.formula ? { formula: entry.formula, result: entry.value } : entry.value,
       });
       if (entry.isSection) {
         row.font = { bold: true, color: { argb: 'FF065F46' } };
@@ -1318,21 +1465,15 @@ export class AdminExportService {
           if (colIdx === 0) {
             totalRowObj[col.key] = 'TỔNG CỘNG';
           } else if (totalSet.has(col.key)) {
-            if (spec.name === 'Doanh thu') {
-              if (col.key === 'amount') {
-                totalRowObj[col.key] = summary.totalRevenue;
-                return;
-              }
-              if (col.key === 'platform_fee') {
-                totalRowObj[col.key] = summary.totalPlatformFee;
-                return;
-              }
-            }
             if (rows.length === 0) {
               totalRowObj[col.key] = 0;
             } else {
               const letter = columnIndexToLetter(colIdx + 1);
-              totalRowObj[col.key] = { formula: `SUM(${letter}4:${letter}${endRowNum})` };
+              const colSum = rows.reduce((acc, r) => acc + Number(r[col.key] ?? 0), 0);
+              totalRowObj[col.key] = {
+                formula: `SUM(${letter}4:${letter}${endRowNum})`,
+                result: colSum,
+              };
             }
           } else {
             totalRowObj[col.key] = '';

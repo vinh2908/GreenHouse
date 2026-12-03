@@ -91,8 +91,16 @@ describe('R33 — Admin export Excel & Google Sheets format and accuracy (A1–A
     expect(revMat).toBeDefined();
     const totalRow = revMat!.rows[revMat!.rows.length - 1];
     expect(totalRow[0]).toBe('TỔNG CỘNG');
-    expect(totalRow[5]).toBe(summary.totalRevenue);
-    expect(totalRow[6]).toBe(summary.totalPlatformFee);
+    expect(totalRow[5]).toBe('=SUM(F4:F6)');
+    expect(totalRow[6]).toBe('=SUM(G4:G6)');
+
+    const summaryMat = matrices.find(m => m.sheetName === 'Tổng kết')!;
+    expect(summaryMat.rows.find(r => r[0] === 'Tổng doanh thu (VNĐ)')?.[1]).toBe(
+      "=SUM('Doanh thu'!F4:F6)",
+    );
+    expect(summaryMat.rows.find(r => r[0] === 'Tổng phí sàn (VNĐ)')?.[1]).toBe(
+      "=SUM('Doanh thu'!G4:G6)",
+    );
 
     const svc = makeDummyModels();
     const buffer = await svc.buildWorkbookBuffer(datasets);
@@ -103,8 +111,10 @@ describe('R33 — Admin export Excel & Google Sheets format and accuracy (A1–A
     // Row 1 title, Row 2 synced timestamp, Row 3 header, Rows 4-6 data (3 txs), Row 7 TỔNG CỘNG
     const excelTotalRow = revSheet!.getRow(7);
     expect(excelTotalRow.getCell(1).value).toBe('TỔNG CỘNG');
-    expect(excelTotalRow.getCell(6).value).toBe(summary.totalRevenue);
-    expect(excelTotalRow.getCell(7).value).toBe(summary.totalPlatformFee);
+    expect((excelTotalRow.getCell(6).value as any)?.formula).toBe('SUM(F4:F6)');
+    expect((excelTotalRow.getCell(6).value as any)?.result).toBe(850_000);
+    expect((excelTotalRow.getCell(7).value as any)?.formula).toBe('SUM(G4:G6)');
+    expect((excelTotalRow.getCell(7).value as any)?.result).toBe(127_500);
   });
 
   it('A2: Top 5 helper score uses computeHelperScore (5.0★ + approved + service_ids + 0 cancels => 60)', () => {
@@ -188,7 +198,7 @@ describe('R33 — Admin export Excel & Google Sheets format and accuracy (A1–A
     const top1Row = summaryMat!.rows.find(r => String(r[0]).startsWith('Hạng 1 — '));
     expect(top1Row).toBeDefined();
     expect(top1Row![0]).toBe('Hạng 1 — Vinh Top 1 (60 điểm, 15 đơn)');
-    expect(top1Row![1]).toBe(15);
+    expect(top1Row![1]).toBe("='Thợ'!I4");
 
     // Other sheets in matrix keep headers separate from banner, and SUM shifts to row 4
     const jobMat = matrices.find(m => m.sheetName === 'Đơn hàng');
