@@ -367,7 +367,9 @@ export default function CustomerProfileScreen() {
                 </TouchableOpacity>
               </View>
               <WalletBalanceDisplay
-                balance={wallet?.balance}
+                balance={
+                  wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                }
                 isLoading={isWalletLoading}
                 isError={isWalletError}
                 onRetry={refetchWallet}

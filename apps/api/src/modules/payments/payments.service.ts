@@ -88,6 +88,24 @@ export class PaymentsService {
     return this.getOrCreateWallet(userId);
   }
 
+  /** R38: Tên hiển thị chuẩn của phương thức thanh toán trên mô tả giao dịch. */
+  private formatPaymentMethodDisplay(method?: string | null): string {
+    switch (method) {
+      case 'vietqr':
+        return 'VietQR';
+      case 'momo':
+        return 'MoMo';
+      case 'zalopay':
+        return 'ZaloPay';
+      case 'wallet':
+        return 'Ví GreenHouse';
+      case 'cash':
+        return 'Tiền mặt';
+      default:
+        return method ? method.toUpperCase() : 'VietQR';
+    }
+  }
+
   /** B96: thông báo xác nhận tiền đã vào/ra — chỉ gửi khi giao dịch THÀNH CÔNG, 1 lần. */
   private async notifyTopupSuccess(
     userId: string,
@@ -95,12 +113,13 @@ export class PaymentsService {
     balanceAfter: number,
     simulatedAfter = 0,
   ) {
+    const totalBalance = balanceAfter + (simulatedAfter ?? 0);
     await this.notificationsService
       .create({
         userId,
         type: NOTIFICATION_TYPES.PAYMENT_SUCCESS,
-        title: 'Đã ghi nhận nạp tiền mô phỏng (Demo)',
-        body: `Đã ghi nhận nạp thử ${amount.toLocaleString('vi-VN')}₫ (mô phỏng — chưa có thanh toán thật, số dư rút được không đổi: ${balanceAfter.toLocaleString('vi-VN')}₫; số dư mô phỏng: ${simulatedAfter.toLocaleString('vi-VN')}₫)`,
+        title: 'Nạp tiền thành công',
+        body: `Đã nạp ${amount.toLocaleString('vi-VN')}₫ vào ví. Số dư ví: ${totalBalance.toLocaleString('vi-VN')}₫`,
         payload: {
           amount,
           balance: balanceAfter,
@@ -325,7 +344,7 @@ export class PaymentsService {
             // Withdrawable balance is untouched by a simulated top-up.
             balance_before: walletBefore.balance,
             balance_after: walletBefore.balance,
-            description: `Nạp tiền MÔ PHỎNG (demo — chưa có thanh toán thật) qua ${paymentMethod.toUpperCase()}; số dư rút được không thay đổi`,
+            description: `Nạp tiền qua ${this.formatPaymentMethodDisplay(paymentMethod)}`,
             reference: `SIM-TOPUP-${Date.now()}`,
             metadata: {
               payment_method: paymentMethod,
@@ -628,13 +647,13 @@ export class PaymentsService {
               balance_after: walletDebit?.balanceAfter ?? wallet.balance,
               description:
                 (isSupplemental
-                  ? `Thanh toán bổ sung phụ lục cho công việc #${jobId.slice(-6)} (${paymentMethod.toUpperCase()})`
-                  : `Thanh toán cho công việc #${jobId.slice(-6)} (${paymentMethod.toUpperCase()})`) +
+                  ? `Thanh toán bổ sung phụ lục cho công việc #${jobId.slice(-6)} `
+                  : `Thanh toán cho công việc #${jobId.slice(-6)} `) +
+                (isSimulatedOnline
+                  ? `qua ${this.formatPaymentMethodDisplay(paymentMethod)}`
+                  : `(${paymentMethod.toUpperCase()})`) +
                 (paymentMethod === 'cash'
                   ? ' — tiền mặt trực tiếp, thợ nhận tiền mặt (không qua ví)'
-                  : '') +
-                (isSimulatedOnline
-                  ? ' — MÔ PHỎNG (demo, chưa có cổng thanh toán thật: không thu tiền thật, không trừ ví)'
                   : '') +
                 (discountAmount > 0
                   ? ` — đã áp mã ${appliedVoucherCode} giảm ${discountAmount.toLocaleString('vi-VN')}₫`
@@ -744,12 +763,12 @@ export class PaymentsService {
         balance_before: walletDebit?.balanceBefore ?? wallet.balance,
         balance_after: walletDebit?.balanceAfter ?? wallet.balance,
         description:
-          `Thanh toán cho công việc #${jobId.slice(-6)} (${paymentMethod.toUpperCase()})` +
+          `Thanh toán cho công việc #${jobId.slice(-6)} ` +
+          (isSimulatedOnline
+            ? `qua ${this.formatPaymentMethodDisplay(paymentMethod)}`
+            : `(${paymentMethod.toUpperCase()})`) +
           (paymentMethod === 'cash'
             ? ' — tiền mặt trực tiếp, thợ nhận tiền mặt (không qua ví)'
-            : '') +
-          (isSimulatedOnline
-            ? ' — MÔ PHỎNG (demo, chưa có cổng thanh toán thật: không thu tiền thật, không trừ ví)'
             : ''),
         reference: `PAY-${Date.now()}`,
         metadata: {
@@ -943,7 +962,7 @@ export class PaymentsService {
           amount,
           balance_before: wallet.balance,
           balance_after: wallet.balance,
-          description: `Thu nhập MÔ PHỎNG từ công việc #${jobId.slice(-6)} (demo — chưa có cổng thanh toán thật, không rút được)`,
+          description: `Thu nhập từ công việc #${jobId.slice(-6)}`,
           reference: `SIM-PAYOUT-${Date.now()}`,
           metadata: { simulated: true, simulated_balance_after: simulatedAfter },
         },
@@ -1101,7 +1120,7 @@ export class PaymentsService {
     session?: ClientSession | null,
   ): Promise<TransactionDocument> {
     if (!Number.isFinite(amount) || amount <= 0) {
-      throw new BadRequestException('Số tiền trừ ví mô phỏng phải lớn hơn 0');
+      throw new BadRequestException('Số tiền trừ ví phải lớn hơn 0');
     }
     const wallet = await this.getOrCreateWallet(userId, session);
 
@@ -1114,7 +1133,7 @@ export class PaymentsService {
       .exec();
     if (!updatedWallet) {
       throw new BadRequestException(
-        `Số dư mô phỏng không đủ để trừ ${amount.toLocaleString('vi-VN')}₫. Hiện có: ${(wallet.simulated_balance ?? 0).toLocaleString('vi-VN')}₫`,
+        `Số dư ví không đủ để trừ ${amount.toLocaleString('vi-VN')}₫. Hiện có: ${(wallet.simulated_balance ?? 0).toLocaleString('vi-VN')}₫`,
       );
     }
     const simulatedAfter = updatedWallet.simulated_balance;
@@ -1420,11 +1439,7 @@ export class PaymentsService {
             amount: refundAmount,
             balance_before: balanceBefore,
             balance_after: balanceAfter,
-            description:
-              `Hoàn tiền khiếu nại công việc #${jobId.slice(-6)}: ${reason}` +
-              (simulatedRefund
-                ? ' (MÔ PHỎNG — hoàn vào số dư mô phỏng, không phải tiền thật)'
-                : ''),
+            description: `Hoàn tiền khiếu nại công việc #${jobId.slice(-6)}: ${reason}`,
             ...(simulatedRefund
               ? { metadata: { simulated: true, simulated_balance_after: simulatedAfter } }
               : {}),

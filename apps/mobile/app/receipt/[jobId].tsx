@@ -77,8 +77,7 @@ export default function ReceiptScreen() {
     baseLabor + materialsCost + sosSurcharge;
   const netPaid = Math.max(0, basePrice - discountAmount - loyaltyDiscount);
 
-  // R12-18: VietQR/MoMo/ZaloPay are simulations (no real gateway) — the
-  // receipt must say so, matching the wallet history ("MÔ PHỎNG").
+  // R12-18 + R38: payment-method label for the job receipt.
   const paymentMethodLabel = receiptPaymentMethodLabel(job.payment_method, lang);
 
   // R13-B4: badge + số tiền theo chứng cứ quyết toán thật, không theo

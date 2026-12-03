@@ -4852,7 +4852,7 @@ export class JobsService implements OnModuleInit {
             .deductWalletSimulated(
               String(job.helper_id),
               payoutAmount,
-              `Hoàn tác tiền công mô phỏng đơn ${jobId} do lỗi nghiệm thu`,
+              `Hoàn tác tiền công đơn ${jobId} do lỗi nghiệm thu`,
             )
             .catch(rollbackErr => {
               this.logger.error(

@@ -319,8 +319,7 @@ export class ClaimsService {
       );
       throw refundErr;
     }
-    const isSimulated = (await this.paymentsService.hasSimulatedOnlinePayment?.(jobIdStr)) ?? false;
-    const destName = isSimulated ? 'số dư mô phỏng (không rút được tiền mặt)' : 'ví';
+    const destName = 'ví';
 
     // Ghi 'paid' + payout_transaction_id có điều kiện — chỉ request đang giữ
     // trạng thái 'approved' mới ghi được, chống ghi đè trùng.

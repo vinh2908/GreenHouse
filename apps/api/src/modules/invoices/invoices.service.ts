@@ -69,10 +69,10 @@ export function paymentMethodLabel(method?: string): string {
     case 'cash':
       return 'Tiền mặt';
     case 'vietqr':
-      return 'Chuyển khoản VietQR (MÔ PHỎNG)';
+      return 'Chuyển khoản VietQR';
     case 'momo':
     case 'zalopay':
-      return 'Ví GreenHouse (MÔ PHỎNG)';
+      return 'Ví GreenHouse';
     case 'wallet':
       return 'Ví GreenHouse';
     default:

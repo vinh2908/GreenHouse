@@ -137,7 +137,8 @@ describe('PaymentsService - B41/B42/B43/B44 validation', () => {
       expect(result.success).toBe(true);
       expect((createdTx[0] as any).metadata.simulated).toBe(true);
       expect((createdTx[0] as any).metadata.payment_method).toBe('vietqr');
-      expect((createdTx[0] as any).description).toContain('MÔ PHỎNG');
+      expect((createdTx[0] as any).description).toContain('qua VietQR');
+      expect((createdTx[0] as any).description).not.toMatch(/MÔ PHỎNG|demo/i);
       expect((createdTx[0] as any).balance_before).toBe(1_000_000);
       expect((createdTx[0] as any).balance_after).toBe(1_000_000);
     });

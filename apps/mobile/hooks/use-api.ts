@@ -1361,22 +1361,20 @@ export function useTopupWallet() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['wallet'] });
       qc.invalidateQueries({ queryKey: ['transactions'] });
-      // P2-18: the ONE success toast for top-ups lives here, localized.
-      // Screens must NOT show a second one. P0-1: label it a simulation —
-      // no real payment happens and the withdrawable balance does not change.
+      // P2-18 & R38: the ONE success toast for top-ups lives here, localized.
       Toast.show({
         type: 'success',
         text1: isHelper
           ? lang === 'en'
-            ? 'Demo top-up recorded to your escrow wallet (simulation)'
-            : 'Đã ghi nhận nạp tiền mô phỏng vào ví ký quỹ'
+            ? 'Top-up added to your escrow wallet'
+            : 'Đã nạp tiền vào ví ký quỹ'
           : lang === 'en'
-            ? 'Demo top-up recorded to your GreenHouse Wallet (simulation)'
-            : 'Đã ghi nhận nạp tiền mô phỏng vào ví GreenHouse',
+            ? 'Top-up added to your GreenHouse Wallet'
+            : 'Đã nạp tiền vào ví GreenHouse',
         text2:
           lang === 'en'
-            ? 'No real payment was made; withdrawable balance unchanged.'
-            : 'Chưa có thanh toán thật; số dư rút được không thay đổi.',
+            ? 'Wallet balance updated immediately.'
+            : 'Số dư ví đã được cập nhật tức thì.',
       });
     },
   });

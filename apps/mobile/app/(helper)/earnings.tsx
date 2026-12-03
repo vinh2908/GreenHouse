@@ -212,14 +212,11 @@ export default function HelperEarningsScreen() {
       });
       return;
     }
-    // A91: Xác nhận trước khi nạp tiền — hiện số tiền + phương thức.
-    // P0-1: đây là nạp thử MÔ PHỎNG (chưa có cổng thanh toán thật) — không
-    // có thanh toán thật, số dư rút được không thay đổi.
     Alert.alert(
-      lang === 'en' ? 'Confirm demo top-up (simulation)' : 'Xác nhận nạp tiền mô phỏng',
+      lang === 'en' ? 'Confirm top-up' : 'Xác nhận nạp tiền',
       lang === 'en'
-        ? `Record a demo top-up of ${fmt(amt)}₫? No real payment is made and your withdrawable balance does not change.`
-        : `Ghi nhận nạp thử ${fmt(amt)}₫? Chưa có thanh toán thật, số dư rút được không thay đổi.`,
+        ? `Confirm top-up of ${fmt(amt)}₫ via VietQR?`
+        : `Xác nhận nạp ${fmt(amt)}₫ vào ví qua VietQR?`,
       [
         { text: lang === 'en' ? 'Cancel' : 'Hủy', style: 'cancel' },
         {
@@ -303,23 +300,12 @@ export default function HelperEarningsScreen() {
           >
             {t('earn_wallet_balance_label')}
           </Text>
-          <PriceText amount={wallet?.balance ?? 0} size={36} color="#fff" />
-          {/* P0-1: demo credit is shown separately — it is NOT withdrawable. */}
-          {(wallet?.simulated_balance ?? 0) > 0 && (
-            <Text
-              style={{
-                color: 'rgba(255,255,255,0.8)',
-                fontSize: fs(12),
-                marginTop: 4,
-                fontWeight: '600',
-              }}
-            >
-              {lang === 'en'
-                ? `Demo credit (simulation, not withdrawable): ${fmt(wallet.simulated_balance)}₫`
-                : `Số dư mô phỏng (không rút được): ${fmt(wallet.simulated_balance)}₫`}
-            </Text>
-          )}
-          {/* R13-N1: phí sàn tiền mặt còn nợ — trừ dần từ thu nhập thật sau
+          <PriceText
+            amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
+            size={36}
+            color="#fff"
+          />
+          {/* R13-N1: phí sàn tiền mặt còn nợ — trừ dần từ thu nhập sau
               này; hiển thị để thợ không bất ngờ khi rút tiền bị trừ. */}
           {(wallet?.commission_debt ?? 0) > 0 && (
             <Text
@@ -331,8 +317,8 @@ export default function HelperEarningsScreen() {
               }}
             >
               {lang === 'en'
-                ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫ — deducted from future real earnings`
-                : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — sẽ trừ dần từ thu nhập thật sau này`}
+                ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫ — deducted from future earnings`
+                : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — sẽ trừ dần từ thu nhập sau này`}
             </Text>
           )}
           <Text
@@ -344,22 +330,6 @@ export default function HelperEarningsScreen() {
             }}
           >
             {t('earn_total_received')} {fmt(wallet?.total_earned ?? 0)}₫
-          </Text>
-          {/* R12-19: lifetime total counts REAL (withdrawable) income only,
-              while the week/month report below also includes simulated demo
-              income — label the definition so the numbers are not misleading. */}
-          <Text
-            style={{
-              color: 'rgba(255,255,255,0.65)',
-              fontSize: fs(11.5),
-              marginTop: 4,
-              fontWeight: '500',
-              lineHeight: 16,
-            }}
-          >
-            {lang === 'en'
-              ? 'Real income only (withdrawable). Week/month report below also includes simulated demo income.'
-              : 'Chỉ tính thu nhập thật (rút được). Báo cáo tuần/tháng bên dưới có gồm cả thu nhập mô phỏng (demo).'}
           </Text>
         </View>
 
@@ -717,7 +687,10 @@ export default function HelperEarningsScreen() {
                 <Text style={{ fontSize: fs(13), color: COLORS.primaryDark, fontWeight: '800' }}>
                   {t('earn_current_balance')}
                 </Text>
-                <PriceText amount={wallet?.balance ?? 0} size={24} />
+                <PriceText
+                  amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
+                  size={24}
+                />
                 <Text
                   style={{
                     fontSize: fs(12),

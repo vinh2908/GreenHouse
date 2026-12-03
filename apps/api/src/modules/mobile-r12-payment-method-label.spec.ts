@@ -5,16 +5,17 @@
 // these cases fail on the old label and pass after.
 import { receiptPaymentMethodLabel } from '@/utils/payment-method-label';
 
-describe('R12-18: receiptPaymentMethodLabel', () => {
-  it('VietQR receipt carries the simulation marker', () => {
-    expect(receiptPaymentMethodLabel('vietqr', 'vi')).toBe('Chuyển khoản VietQR (MÔ PHỎNG)');
-    expect(receiptPaymentMethodLabel('vietqr', 'en')).toBe('Bank Transfer (VietQR) (SIMULATION)');
+describe('R12-18 + R38: receiptPaymentMethodLabel', () => {
+  it('VietQR receipt displays clean real-money label without simulation marker', () => {
+    expect(receiptPaymentMethodLabel('vietqr', 'vi')).toBe('Chuyển khoản VietQR');
+    expect(receiptPaymentMethodLabel('vietqr', 'en')).toBe('Bank Transfer (VietQR)');
   });
 
-  it('MoMo / ZaloPay receipts carry the simulation marker too', () => {
-    expect(receiptPaymentMethodLabel('momo', 'vi')).toContain('(MÔ PHỎNG)');
-    expect(receiptPaymentMethodLabel('zalopay', 'vi')).toContain('(MÔ PHỎNG)');
-    expect(receiptPaymentMethodLabel('momo', 'en')).toContain('(SIMULATION)');
+  it('MoMo / ZaloPay receipts display clean labels without simulation marker', () => {
+    expect(receiptPaymentMethodLabel('momo', 'vi')).toBe('Ví điện tử MoMo / ZaloPay');
+    expect(receiptPaymentMethodLabel('zalopay', 'vi')).toBe('ZaloPay');
+    expect(receiptPaymentMethodLabel('momo', 'en')).toBe('MoMo / ZaloPay');
+    expect(receiptPaymentMethodLabel('momo', 'vi')).not.toMatch(/MÔ PHỎNG|SIMULATION/i);
   });
 
   it('real methods (cash, wallet) carry NO simulation marker', () => {
