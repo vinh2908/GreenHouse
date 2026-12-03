@@ -2721,7 +2721,8 @@ export class JobsService implements OnModuleInit {
       }
     }
 
-    // R24+R25: gắn giá ước tính theo công thức cho chính thợ đang xem đơn mở
+    // R36: gắn khoảng giá ước tính (min = Thường ×1.0, max = Premium ×1.3, phụ thu km theo
+    // khoảng cách của thợ đang xem) cho đơn mở — giá thật chốt theo Top 3 khi khách chọn thợ.
     if (
       helperProfile &&
       (jobObj.status === JobStatus.OPEN || jobObj.status === JobStatus.RECEIVING_QUOTES)
@@ -2732,38 +2733,28 @@ export class JobsService implements OnModuleInit {
           : (fallbackDistKm ?? -1);
       const serviceDoc =
         jobObj.service_id && typeof jobObj.service_id === 'object' ? jobObj.service_id : null;
-      const serviceIdStr = serviceDoc?._id
-        ? String(serviceDoc._id)
-        : jobObj.service_id
-          ? String(jobObj.service_id)
-          : null;
-      const hasService =
-        !serviceIdStr ||
-        (helperProfile.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
-      const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
-      const cancellationsInWindow = countCancellationsInWindow(
-        helperProfile.cancellation_timestamps ?? [],
-        new Date(),
-        scoreCfg.windowDays,
-      );
-      const scoreRes = computeHelperScore(
-        {
-          distanceKm: distKm,
-          hasService,
-          rating: helperProfile.rating ?? null,
-          isVerified: helperProfile.verification_status === VerificationStatus.APPROVED,
-          cancellationsInWindow,
-        },
-        scoreCfg,
-      );
-      const tierInfo = resolveHelperTier(scoreRes.total);
-      jobObj.formula_price_preview = calculatePriceBreakdown({
+      const distanceKm = distKm >= 0 ? distKm : null;
+      const distanceEstimated = Boolean(jobObj.estimated || jobObj.routing_error || distKm < 0);
+      const minBreakdown = calculatePriceBreakdown({
         service: serviceDoc,
         job: jobObj,
-        tier: tierInfo.tier,
-        distanceKm: distKm >= 0 ? distKm : null,
-        distanceEstimated: Boolean(jobObj.estimated || jobObj.routing_error || distKm < 0),
+        tier: 'standard',
+        distanceKm,
+        distanceEstimated,
       });
+      const maxBreakdown = calculatePriceBreakdown({
+        service: serviceDoc,
+        job: jobObj,
+        tier: 'premium',
+        distanceKm,
+        distanceEstimated,
+      });
+      jobObj.formula_price_preview = {
+        min_price: minBreakdown.total_price,
+        max_price: maxBreakdown.total_price,
+        distance_km: minBreakdown.distance_km,
+        distance_estimated: minBreakdown.distance_estimated,
+      };
     }
     return jobObj;
   }

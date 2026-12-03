@@ -2219,7 +2219,6 @@ export default function JobDetailScreen() {
 
                 {topHelpers.length > 0 ? (
                   topHelpers.map((c: TopHelperCandidate) => {
-                    const b = c.price_breakdown;
                     const tierStyle =
                       c.tier === 'premium'
                         ? { bg: '#FEF3C7', border: '#F59E0B', text: '#B45309' }
@@ -2308,55 +2307,6 @@ export default function JobDetailScreen() {
                           </View>
                           <PriceText amount={c.total_price} size={18} />
                         </TouchableOpacity>
-
-                        {/* Chi tiết công thức tính giá */}
-                        <View
-                          style={{
-                            backgroundColor: '#F8FAFC',
-                            borderColor: '#E2E8F0',
-                            borderWidth: 1,
-                            borderRadius: 10,
-                            padding: 10,
-                            gap: 4,
-                          }}
-                        >
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: 8,
-                            }}
-                          >
-                            <Text style={{ fontSize: fs(12), color: tc.textSecondary, flex: 1 }}>
-                              {lang === 'en'
-                                ? `Base ${formatCurrency(b.base_price, 'en')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}${b.pricing_unit === 'kg' ? ' kg' : ''}` : ''}`
-                                : `Giá gốc ${formatCurrency(b.base_price, 'vi')}₫ × ${b.tier_multiplier} (${c.tier_label})${b.hours ? ` × ${b.hours}h` : b.unit_quantity > 1 ? ` × ${b.unit_quantity}${b.pricing_unit === 'kg' ? ' kg' : ''}` : ''}`}
-                            </Text>
-                            <Text style={{ fontSize: fs(12), fontWeight: '700', color: tc.text }}>
-                              {formatCurrency(b.labor_cost, lang)}₫
-                            </Text>
-                          </View>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: 8,
-                            }}
-                          >
-                            <Text style={{ fontSize: fs(12), color: tc.textSecondary, flex: 1 }}>
-                              {lang === 'en'
-                                ? `Distance fee (${b.distance_km != null ? `${b.distance_km}km` : 'N/A'}${b.distance_estimated ? ' · est.' : ''})`
-                                : `Phụ thu khoảng cách (${b.distance_km != null ? `${b.distance_km}km` : 'chưa rõ'}${b.km_surcharge === 0 && b.distance_km != null && b.distance_km <= 2 ? ' · miễn phí 2km đầu' : b.km_surcharge > 0 ? ' · vượt 2km' : ''}${b.distance_estimated ? ' · ước tính' : ''})`}
-                            </Text>
-                            <Text style={{ fontSize: fs(12), fontWeight: '700', color: tc.text }}>
-                              {b.km_surcharge > 0
-                                ? `+${formatCurrency(b.km_surcharge, lang)}₫`
-                                : '0₫'}
-                            </Text>
-                          </View>
-                        </View>
 
                         <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
                           <Button
