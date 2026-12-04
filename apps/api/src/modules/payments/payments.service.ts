@@ -296,15 +296,10 @@ export class PaymentsService {
   }
 
   /**
-   * P0-1 (honest simulation): there is NO real payment gateway connected yet
-   * (owner decision 2026-11-07: keep honestly labelled simulation). So a
-   * "top-up" CANNOT create withdrawable money: it credits ONLY
-   * `simulated_balance` (display-only demo credit, never withdrawable, never
-   * spendable) and the transaction records the withdrawable balance as
-   * UNCHANGED. Anyone topping up 100M₫ can no longer withdraw it.
-   * S17: withdrawable balance_before/after come from the untouched balance,
-   * not a stale pre-read; the simulated balance_after comes from the $inc
-   * result (new: true).
+   * R39: nạp tiền cộng thẳng vào số dư thật (`balance`) — mọi giao dịch mới
+   * đều là tiền thật (rút được). `simulated_balance` không còn nhận tiền mới;
+   * số dư cũ (pre-R39) vẫn nằm đó tới khi migration chuyển sang balance.
+   * S17: balance_before/after lấy từ kết quả $inc (new: true), không đọc stale.
    */
   async topupWallet(
     userId: string,
@@ -321,11 +316,7 @@ export class PaymentsService {
     const result = await this.runInTransaction(async session => {
       const walletBefore = await this.getOrCreateWallet(userId, session);
       const updatedWallet = await this.walletModel
-        .findByIdAndUpdate(
-          walletBefore._id,
-          { $inc: { balance: amount } },
-          { new: true, session },
-        )
+        .findByIdAndUpdate(walletBefore._id, { $inc: { balance: amount } }, { new: true, session })
         .exec();
 
       const balanceAfter = updatedWallet?.balance ?? walletBefore.balance + amount;
@@ -371,12 +362,10 @@ export class PaymentsService {
   // nên bắt buộc phải có trong danh sách — không chặn phương thức đang dùng.
   static readonly ALLOWED_PAYMENT_METHODS = ['wallet', 'cash', 'momo', 'zalopay', 'vietqr'];
 
-  // Owner decision 2026-11-07 ("giữ mô phỏng thanh toán đi"): VietQR/MoMo/
-  // ZaloPay keep working as honestly labelled SIMULATION — no real gateway,
-  // no real money collected. A simulated payment marks the job PAID (demo)
-  // and releases helper payout ONLY into `simulated_balance` (never
-  // withdrawable, never spendable). Real wallet payments stay the only path
-  // to a real, withdrawable payout.
+  // R39: VietQR/MoMo/ZaloPay là thanh toán trực tuyến, ghi tiền thật
+  // (metadata.simulated=false) — không còn giao dịch mô phỏng mới. Danh sách
+  // này chỉ còn dùng để nhận diện giao dịch CŨ (pre-R39, metadata.simulated=true)
+  // cho hoàn tiền theo nguồn và giải ngân tương thích.
   static readonly SIMULATED_ONLINE_METHODS = ['vietqr', 'momo', 'zalopay'];
 
   static isSimulatedOnlineMethod(method?: string | null): boolean {
@@ -401,13 +390,10 @@ export class PaymentsService {
         `Phương thức thanh toán không hợp lệ: "${paymentMethod}". Chỉ chấp nhận: ${PaymentsService.ALLOWED_PAYMENT_METHODS.join(', ')}`,
       );
     }
-    // Owner decision 2026-11-07 ("giữ mô phỏng thanh toán đi"): VietQR/MoMo/
-    // ZaloPay are SIMULATED online payments — no real gateway, no real money
-    // collected, no wallet debit. They mark the job PAID (demo) with
-    // metadata.simulated=true; approval releases the helper payout ONLY into
-    // simulated_balance (see creditHelperSimulated + hasSimulatedOnlinePayment),
-    // so a demo payment can never mint withdrawable money. Only 'wallet'
-    // (real balance debited atomically below) moves real money.
+    // R39: VietQR/MoMo/ZaloPay là thanh toán trực tuyến thật trong app —
+    // không thu tiền qua cổng thật nhưng ghi metadata.simulated=false; giải
+    // ngân cho thợ cộng thẳng vào `balance` (xem creditHelper). Chỉ 'wallet'
+    // (trừ thẳng số dư ví bên dưới) và tiền mặt là 2 đường còn lại.
     const isSimulatedOnline = PaymentsService.isSimulatedOnlineMethod(paymentMethod);
     if (!Types.ObjectId.isValid(jobId)) {
       throw new BadRequestException('Mã công việc (job_id) không hợp lệ');
@@ -1263,12 +1249,11 @@ export class PaymentsService {
     if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
       throw new BadRequestException('Số tiền hoàn cho khách phải lớn hơn 0₫');
     }
-    // Owner decision 2026-11-07 (keep simulation): a refund follows the
-    // nature of the payment it reverses. A job paid by simulated
-    // VietQR/MoMo/ZaloPay never collected real money, so its refund credits
-    // ONLY simulated_balance — never the withdrawable balance. Real payments
-    // keep the existing real refund. Lookup failures fail closed toward the
-    // existing real refund (hasSimulatedOnlinePayment returns false then).
+    // R39: hoàn tiền theo nguồn của giao dịch gốc. Giao dịch CŨ (pre-R39,
+    // metadata.simulated=true) vẫn hoàn vào simulated_balance để giữ tương
+    // thích; mọi giao dịch MỚI hoàn vào `balance` (metadata.simulated=false).
+    // Lookup thất bại fail closed về hoàn balance (hasSimulatedOnlinePayment
+    // trả false khi đó).
     const simulatedRefund = await this.hasSimulatedOnlinePayment(jobId);
     // B91 + API-m2: cộng ví + ghi giao dịch hoàn tiền trong 1 transaction
     return this.runInTransaction(async session => {
