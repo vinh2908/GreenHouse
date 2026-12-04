@@ -83,10 +83,10 @@ describe('R38: user-facing money labels written like real money (no simulation/d
   const jobId = new Types.ObjectId().toHexString();
   const suffix = jobId.slice(-6);
 
-  it('creditHelperSimulated writes real-money description "Thu nhập từ công việc #xxxxxx"', async () => {
+  it('creditHelper writes real-money description "Thu nhập từ công việc #xxxxxx"', async () => {
     const { service } = makePaymentsService();
-    const tx: any = await service.creditHelperSimulated(helperId, jobId, 297_500);
-    expect(tx.metadata.simulated).toBe(true);
+    const tx: any = await service.creditHelper(helperId, jobId, 297_500);
+    expect(tx.metadata.simulated).toBe(false);
     expect(tx.description).toBe(`Thu nhập từ công việc #${suffix}`);
     expect(tx.description).not.toMatch(FORBIDDEN_RE);
   });
@@ -94,7 +94,7 @@ describe('R38: user-facing money labels written like real money (no simulation/d
   it('mockPayJob (vietqr/momo/zalopay) writes clean description without MÔ PHỎNG/demo', async () => {
     const { service } = makePaymentsService();
     const resQr = await service.mockPayJob(customerId, jobId, 500_000, 'vietqr');
-    expect((resQr.transaction as any).metadata.simulated).toBe(true);
+    expect((resQr.transaction as any).metadata.simulated).toBe(false);
     expect((resQr.transaction as any).description).toBe(
       `Thanh toán cho công việc #${suffix} qua VietQR`,
     );
@@ -111,7 +111,7 @@ describe('R38: user-facing money labels written like real money (no simulation/d
     const { service, notifications } = makePaymentsService(100_000, 50_000);
     const { transaction } = await service.topupWallet(customerId, 200_000, 'vietqr');
 
-    expect((transaction as any).metadata.simulated).toBe(true);
+    expect((transaction as any).metadata.simulated).toBe(false);
     expect((transaction as any).description).toBe('Nạp tiền qua VietQR');
     expect((transaction as any).description).not.toMatch(FORBIDDEN_RE);
 
@@ -120,7 +120,7 @@ describe('R38: user-facing money labels written like real money (no simulation/d
     const body = String(notifications[0].body ?? '');
     expect(title).not.toMatch(FORBIDDEN_RE);
     expect(body).not.toMatch(FORBIDDEN_RE);
-    // 100_000 (balance) + 50_000 (initial simulated) + 200_000 (topup) = 350_000
+    // 100_000 (initial balance) + 50_000 (legacy simulated) + 200_000 (topup) = 350_000
     expect(body).toContain((350_000).toLocaleString('vi-VN'));
     expect(body).not.toContain((100_000).toLocaleString('vi-VN'));
   });

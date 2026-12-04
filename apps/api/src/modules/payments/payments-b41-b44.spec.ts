@@ -127,15 +127,13 @@ describe('PaymentsService - B41/B42/B43/B44 validation', () => {
       expect(createdTx).toHaveLength(0);
     });
 
-    // Owner decision 2026-11-07 ("giữ mô phỏng thanh toán đi"):
-    // VietQR/MoMo/ZaloPay work as honestly labelled SIMULATION — the job is
-    // marked PAID (demo) with metadata.simulated=true, no wallet debit, no
-    // real money collected.
-    it('payment_method "vietqr" (mô phỏng) → thành công, giao dịch ghi simulated, ví không bị trừ', async () => {
+    // R39: mọi giao dịch online (VietQR/MoMo/ZaloPay) ghi metadata.simulated=false
+    // và không trừ ví (khách trả qua cổng/QR bên ngoài).
+    it('payment_method "vietqr" → thành công, metadata.simulated=false, ví không bị trừ', async () => {
       const { service, createdTx } = makeService();
       const result = await service.mockPayJob(customerId, jobId, 500_000, 'vietqr');
       expect(result.success).toBe(true);
-      expect((createdTx[0] as any).metadata.simulated).toBe(true);
+      expect((createdTx[0] as any).metadata.simulated).toBe(false);
       expect((createdTx[0] as any).metadata.payment_method).toBe('vietqr');
       expect((createdTx[0] as any).description).toContain('qua VietQR');
       expect((createdTx[0] as any).description).not.toMatch(/MÔ PHỎNG|demo/i);
@@ -143,27 +141,26 @@ describe('PaymentsService - B41/B42/B43/B44 validation', () => {
       expect((createdTx[0] as any).balance_after).toBe(1_000_000);
     });
 
-    it('payment_method "momo" (mô phỏng) → thành công, giao dịch ghi simulated', async () => {
+    it('payment_method "momo" → thành công, metadata.simulated=false', async () => {
       const { service, createdTx } = makeService();
       const result = await service.mockPayJob(customerId, jobId, 500_000, 'momo');
       expect(result.success).toBe(true);
-      expect((createdTx[0] as any).metadata.simulated).toBe(true);
+      expect((createdTx[0] as any).metadata.simulated).toBe(false);
       expect((createdTx[0] as any).metadata.payment_method).toBe('momo');
       expect((createdTx[0] as any).balance_after).toBe(1_000_000);
     });
   });
 
-  describe('P0-1: topupWallet mô phỏng — không tạo số dư rút được', () => {
-    it('nạp 200.000₫ → giao dịch ghi simulated, số dư rút được không đổi', async () => {
+  describe('R39: topupWallet cộng thẳng vào balance thật', () => {
+    it('nạp 200.000₫ → cộng vào balance (1.200.000₫), metadata.simulated=false', async () => {
       const { service, createdTx } = makeService();
       const { wallet, transaction } = await service.topupWallet(customerId, 200_000, 'vietqr');
-      expect((transaction as any).metadata.simulated).toBe(true);
-      expect((transaction as any).metadata.simulated_balance_after).toBe(200_000);
+      expect((transaction as any).metadata.simulated).toBe(false);
       expect((transaction as any).balance_before).toBe(1_000_000);
-      expect((transaction as any).balance_after).toBe(1_000_000);
-      expect((transaction as any).reference).toMatch(/^SIM-TOPUP-/);
-      expect(createdTx[0].balance_after).toBe(1_000_000);
-      expect(wallet.balance).toBe(1_000_000);
+      expect((transaction as any).balance_after).toBe(1_200_000);
+      expect((transaction as any).reference).toMatch(/^TOPUP-/);
+      expect(createdTx[0].balance_after).toBe(1_200_000);
+      expect(wallet.balance).toBe(1_200_000);
     });
 
     it('nạp 100.000,5₫ → 400 (P2-15: số tiền nạp phải là số nguyên)', async () => {
@@ -174,20 +171,18 @@ describe('PaymentsService - B41/B42/B43/B44 validation', () => {
     });
   });
 
-  describe('P0-2 (simulation): creditHelperSimulated / refundCustomer mô phỏng', () => {
-    it('cộng 297.500₫ mô phỏng cho thợ → giao dịch ghi simulated, số dư rút được không đổi', async () => {
+  describe('R39: creditHelper / refundCustomer cộng hoàn vào balance thật (giữ tương thích đơn cũ)', () => {
+    it('cộng 297.500₫ cho thợ → cộng vào balance thật, metadata.simulated=false', async () => {
       const { service } = makeService();
-      const tx = await service.creditHelperSimulated(helperId, jobId, 297_500);
-      expect((tx as any).metadata.simulated).toBe(true);
-      expect((tx as any).metadata.simulated_balance_after).toBe(297_500);
+      const tx = await service.creditHelper(helperId, jobId, 297_500);
+      expect((tx as any).metadata.simulated).toBe(false);
       expect((tx as any).balance_before).toBe(1_000_000);
-      expect((tx as any).balance_after).toBe(1_000_000);
-      expect((tx as any).reference).toMatch(/^SIM-PAYOUT-/);
+      expect((tx as any).balance_after).toBe(1_297_500);
     });
 
-    it('đơn đã trả bằng vietqr mô phỏng → hoàn 350.000₫ vào simulated_balance, số dư rút được không đổi', async () => {
+    it('đơn cũ trả bằng vietqr (metadata.simulated=true) → vẫn giữ tương thích hoàn theo nguồn', async () => {
       const { service, transactionModel } = makeService();
-      // Giả lập: đơn này có giao dịch payment simulated thành công.
+      // Giả lập: đơn CŨ pre-R39 có giao dịch payment simulated=true thành công.
       (transactionModel as any).findOne = jest.fn().mockReturnValue({
         select: jest.fn().mockReturnValue({
           lean: jest.fn().mockReturnValue({
@@ -195,7 +190,7 @@ describe('PaymentsService - B41/B42/B43/B44 validation', () => {
           }),
         }),
       });
-      const tx = await service.refundCustomer(customerId, jobId, 350_000, 'Hủy đơn mô phỏng');
+      const tx = await service.refundCustomer(customerId, jobId, 350_000, 'Hủy đơn cũ');
       expect((tx as any).metadata.simulated).toBe(true);
       expect((tx as any).metadata.simulated_balance_after).toBe(350_000);
       expect((tx as any).balance_before).toBe(1_000_000);

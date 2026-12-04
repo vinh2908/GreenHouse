@@ -157,9 +157,9 @@ export class PaymentsService {
    * wallet? Only a successful 'payment' transaction whose metadata says
    * payment_method 'wallet' counts — wallet payments atomically debit the
    * wallet in mockPayJob. Cash is handled separately (helper got cash in
-   * hand, no wallet credit). Simulated online payments (vietqr/momo/zalopay)
-   * are tracked separately by hasSimulatedOnlinePayment below — they never
-   * count as verified, so they can never release a REAL helper payout.
+  /**
+   * R39: Kiểm tra đơn đã có giao dịch thanh toán trực tuyến/ví thành công chưa
+   * (wallet, vietqr, momo, zalopay) để cho phép giải ngân vào số dư thật của thợ.
    */
   async hasVerifiedWalletPayment(jobId: string): Promise<boolean> {
     if (!Types.ObjectId.isValid(jobId)) return false;
@@ -168,7 +168,7 @@ export class PaymentsService {
         job_id: new Types.ObjectId(jobId),
         type: 'payment',
         status: 'success',
-        'metadata.payment_method': 'wallet',
+        'metadata.payment_method': { $in: ['wallet', 'vietqr', 'momo', 'zalopay'] },
       })
       .select('_id')
       .lean()
@@ -177,11 +177,9 @@ export class PaymentsService {
   }
 
   /**
-   * Owner decision 2026-11-07 ("giữ mô phỏng thanh toán đi"): was this job
-   * paid by a SIMULATED VietQR/MoMo/ZaloPay payment? Such a payment never
-   * collected real money, so approval / dispute resolution may only release
-   * the helper payout into `simulated_balance` (creditHelperSimulated) —
-   * never into the withdrawable balance.
+   * R39: Chỉ trả true cho giao dịch thanh toán trực tuyến CŨ (pre-R39) có
+   * `metadata.simulated: true` để giữ tương thích hoàn tiền theo nguồn.
+   * Giao dịch mới (metadata.simulated=false) luôn trả false.
    */
   async hasSimulatedOnlinePayment(jobId: string): Promise<boolean> {
     if (!Types.ObjectId.isValid(jobId)) return false;
@@ -319,19 +317,19 @@ export class PaymentsService {
     if (!Number.isInteger(amount)) {
       throw new BadRequestException('Số tiền nạp phải là số nguyên (không có phần thập phân)');
     }
-    // B91 & API-m2: ghi giao dịch nạp thử + cộng số dư MÔ PHỎNG trong 1 transaction (upsert ví với session)
+    // R39: nạp tiền cộng thẳng vào số dư thật (`balance`) trong 1 transaction.
     const result = await this.runInTransaction(async session => {
       const walletBefore = await this.getOrCreateWallet(userId, session);
       const updatedWallet = await this.walletModel
         .findByIdAndUpdate(
           walletBefore._id,
-          { $inc: { simulated_balance: amount } },
+          { $inc: { balance: amount } },
           { new: true, session },
         )
         .exec();
 
-      const simulatedAfter =
-        updatedWallet?.simulated_balance ?? (walletBefore.simulated_balance ?? 0) + amount;
+      const balanceAfter = updatedWallet?.balance ?? walletBefore.balance + amount;
+      const balanceBefore = balanceAfter - amount;
 
       const [transaction] = await this.transactionModel.create(
         [
@@ -341,15 +339,13 @@ export class PaymentsService {
             type: 'topup',
             status: 'success',
             amount,
-            // Withdrawable balance is untouched by a simulated top-up.
-            balance_before: walletBefore.balance,
-            balance_after: walletBefore.balance,
+            balance_before: balanceBefore,
+            balance_after: balanceAfter,
             description: `Nạp tiền qua ${this.formatPaymentMethodDisplay(paymentMethod)}`,
-            reference: `SIM-TOPUP-${Date.now()}`,
+            reference: `TOPUP-${Date.now()}`,
             metadata: {
               payment_method: paymentMethod,
-              simulated: true,
-              simulated_balance_after: simulatedAfter,
+              simulated: false,
             },
           },
         ],
@@ -666,7 +662,7 @@ export class PaymentsService {
                 payment_method: paymentMethod,
                 job_id: jobId,
                 ...(isSupplemental ? { supplemental: true, paid_so_far: paidSoFar } : {}),
-                ...(isSimulatedOnline ? { simulated: true } : {}),
+                ...(isSimulatedOnline ? { simulated: false } : {}),
                 ...(paymentMethod === 'cash' ? { cash_paid_in_hand: true } : {}),
                 ...(discountAmount > 0
                   ? { voucher_code: appliedVoucherCode, discount_amount: discountAmount }
@@ -745,9 +741,8 @@ export class PaymentsService {
       }
     } else {
       // No job model (unit-test fallback path): same money rules as above —
-      // wallet really debits, cash moves no wallet money, simulated online
-      // methods record a simulated payment (metadata.simulated=true) and
-      // debit nothing.
+      // wallet really debits, cash moves no wallet money, online methods record
+      // real-money flow metadata (metadata.simulated=false).
       const wallet = await this.getOrCreateWallet(customerId);
       let walletDebit: { balanceBefore: number; balanceAfter: number } | null = null;
       if (paymentMethod === 'wallet' && resolvedAmount > 0) {
@@ -774,7 +769,7 @@ export class PaymentsService {
         metadata: {
           payment_method: paymentMethod,
           job_id: jobId,
-          ...(isSimulatedOnline ? { simulated: true } : {}),
+          ...(isSimulatedOnline ? { simulated: false } : {}),
           ...(paymentMethod === 'cash' ? { cash_paid_in_hand: true } : {}),
         },
       });
@@ -894,77 +889,10 @@ export class PaymentsService {
             (repaid > 0
               ? ` — đã trừ ${repaid.toLocaleString('vi-VN')}₫ phí sàn tiền mặt còn nợ (còn nợ ${debtRemaining.toLocaleString('vi-VN')}₫)`
               : ''),
-          metadata: repaid > 0 ? { debt_repaid: repaid, debt_remaining: debtRemaining } : undefined,
-        },
-      ],
-      { session: session ?? undefined },
-    );
-    return tx;
-  }
-
-  /**
-   * Owner decision 2026-11-07 (keep simulation): helper payout for a job
-   * paid by SIMULATED VietQR/MoMo/ZaloPay credits ONLY `simulated_balance`
-   * (demo credit, never withdrawable, never spendable — same treatment as a
-   * simulated top-up). Real `balance` and `total_earned` are untouched, so a
-   * demo payment can never mint withdrawable money.
-   */
-  async creditHelperSimulated(
-    helperId: string,
-    jobId: string,
-    amount: number,
-    session?: ClientSession | null,
-  ): Promise<TransactionDocument> {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new BadRequestException('Số tiền cộng cho thợ phải lớn hơn 0₫');
-    }
-    // R3: Idempotency check — chống giải ngân mô phỏng trùng 2 lần cho cùng một job
-    if (
-      this.transactionModel &&
-      typeof this.transactionModel.findOne === 'function' &&
-      Types.ObjectId.isValid(jobId)
-    ) {
-      const existingTx = await this.transactionModel
-        .findOne({
-          job_id: new Types.ObjectId(jobId),
-          user_id: new Types.ObjectId(helperId),
-          type: 'earning',
-          status: 'success',
-          'metadata.simulated': true,
-        })
-        .session(session ?? null)
-        .exec();
-      if (existingTx) {
-        return existingTx;
-      }
-    }
-    const wallet = await this.getOrCreateWallet(helperId, session);
-    const updatedWallet = await this.walletModel
-      .findByIdAndUpdate(
-        wallet._id,
-        { $inc: { simulated_balance: amount } },
-        { new: true, session: session ?? undefined },
-      )
-      .exec();
-    if (!updatedWallet) {
-      throw new BadRequestException('Không tìm thấy ví thợ để cộng tiền');
-    }
-    const simulatedAfter =
-      updatedWallet.simulated_balance ?? (wallet.simulated_balance ?? 0) + amount;
-    const [tx] = await this.transactionModel.create(
-      [
-        {
-          wallet_id: wallet._id,
-          user_id: new Types.ObjectId(helperId),
-          job_id: new Types.ObjectId(jobId),
-          type: 'earning',
-          status: 'success',
-          amount,
-          balance_before: wallet.balance,
-          balance_after: wallet.balance,
-          description: `Thu nhập từ công việc #${jobId.slice(-6)}`,
-          reference: `SIM-PAYOUT-${Date.now()}`,
-          metadata: { simulated: true, simulated_balance_after: simulatedAfter },
+          metadata:
+            repaid > 0
+              ? { simulated: false, debt_repaid: repaid, debt_remaining: debtRemaining }
+              : { simulated: false },
         },
       ],
       { session: session ?? undefined },
@@ -1105,52 +1033,6 @@ export class PaymentsService {
           balance_after: balanceAfter,
           description: reason,
           reference: `ADJ-${Date.now()}`,
-        },
-      ],
-      { session: session ?? undefined },
-    );
-    return tx;
-  }
-
-  /** P0-5: Trừ số dư mô phỏng (dùng cho hoàn tác giải ngân mô phỏng khi nghiệm thu thất bại) */
-  async deductWalletSimulated(
-    userId: string,
-    amount: number,
-    reason: string,
-    session?: ClientSession | null,
-  ): Promise<TransactionDocument> {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new BadRequestException('Số tiền trừ ví phải lớn hơn 0');
-    }
-    const wallet = await this.getOrCreateWallet(userId, session);
-
-    const updatedWallet = await this.walletModel
-      .findOneAndUpdate(
-        { _id: wallet._id, simulated_balance: { $gte: amount } },
-        { $inc: { simulated_balance: -amount } },
-        { new: true, session: session ?? undefined },
-      )
-      .exec();
-    if (!updatedWallet) {
-      throw new BadRequestException(
-        `Số dư ví không đủ để trừ ${amount.toLocaleString('vi-VN')}₫. Hiện có: ${(wallet.simulated_balance ?? 0).toLocaleString('vi-VN')}₫`,
-      );
-    }
-    const simulatedAfter = updatedWallet.simulated_balance;
-
-    const [tx] = await this.transactionModel.create(
-      [
-        {
-          wallet_id: wallet._id,
-          user_id: new Types.ObjectId(userId),
-          type: 'adjustment',
-          status: 'success',
-          amount: -amount,
-          balance_before: wallet.balance,
-          balance_after: wallet.balance,
-          description: reason,
-          reference: `SIM-ADJ-${Date.now()}`,
-          metadata: { simulated: true, simulated_balance_after: simulatedAfter },
         },
       ],
       { session: session ?? undefined },
@@ -1442,7 +1324,7 @@ export class PaymentsService {
             description: `Hoàn tiền khiếu nại công việc #${jobId.slice(-6)}: ${reason}`,
             ...(simulatedRefund
               ? { metadata: { simulated: true, simulated_balance_after: simulatedAfter } }
-              : {}),
+              : { metadata: { simulated: false } }),
           },
         ],
         { session },

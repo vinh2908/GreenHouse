@@ -154,17 +154,14 @@ describe('JobsService.approveCompletion (B57)', () => {
     expect(result.status).toBe(JobStatus.COMPLETED);
   });
 
-  it('đơn trả bằng VietQR mô phỏng → nghiệm thu → giải ngân vào simulated_balance, không đúc tiền thật', async () => {
+  it('đơn trả bằng VietQR → nghiệm thu → giải ngân vào balance thật qua creditHelper', async () => {
     const { customerId, jobId } = mockJob(['https://cdn.example.com/photo1.jpg']);
-    paymentsService.hasVerifiedWalletPayment.mockResolvedValue(false);
-    paymentsService.hasSimulatedOnlinePayment = jest.fn().mockResolvedValue(true);
-    paymentsService.creditHelperSimulated = jest.fn().mockResolvedValue({});
+    paymentsService.hasVerifiedWalletPayment.mockResolvedValue(true);
     const result = await service.approveCompletion(String(customerId), String(jobId), {
       rating: 5,
       review: 'Tốt',
     } as never);
     expect(result.status).toBe(JobStatus.COMPLETED);
-    expect(paymentsService.creditHelperSimulated).toHaveBeenCalled();
-    expect(paymentsService.creditHelper).not.toHaveBeenCalled();
+    expect(paymentsService.creditHelper).toHaveBeenCalled();
   });
 });
