@@ -31,10 +31,7 @@ describe('R39 — Real money flow (balance-only for all new transactions)', () =
           return { exec: jest.fn().mockResolvedValue({ ...state }) };
         }
         // Handle atomic $gte guard on balance or commission_debt
-        if (
-          filter?.balance?.$gte !== undefined &&
-          state.balance < filter.balance.$gte
-        ) {
+        if (filter?.balance?.$gte !== undefined && state.balance < filter.balance.$gte) {
           return { exec: jest.fn().mockResolvedValue(null) };
         }
         if (
@@ -65,7 +62,7 @@ describe('R39 — Real money flow (balance-only for all new transactions)', () =
     const transactionModel: any = {
       create: jest.fn((docs: any) => {
         const arr = Array.isArray(docs) ? docs : [docs];
-        const saved = arr.map((d) => ({ _id: new Types.ObjectId(), ...d }));
+        const saved = arr.map(d => ({ _id: new Types.ObjectId(), ...d }));
         createdTxs.push(...saved);
         return Array.isArray(docs) ? saved : saved[0];
       }),
@@ -197,14 +194,35 @@ describe('R39 — Real money flow (balance-only for all new transactions)', () =
       initialSimulated: 0,
       hasOldSimulatedPaymentTx: true,
     });
-    const txLegacy = await legacyFlow.service.refundCustomer(
-      userId,
-      jobId,
-      150_000,
-      'Hoàn đơn cũ',
-    );
+    const txLegacy = await legacyFlow.service.refundCustomer(userId, jobId, 150_000, 'Hoàn đơn cũ');
     expect(legacyFlow.state.balance).toBe(100_000);
     expect(legacyFlow.state.simulated_balance).toBe(150_000);
     expect(txLegacy.metadata?.simulated).toBe(true);
+  });
+
+  it('deductCommissionForCashJob trừ phí sàn từ balance thật, thiếu thì ghi nợ commission_debt', async () => {
+    const full = makeStatefulService({ initialBalance: 100_000, initialSimulated: 0 });
+    const txFull = await full.service.deductCommissionForCashJob(helperId, jobId, 30_000, 170_000);
+    expect(full.state.balance).toBe(70_000);
+    expect(full.state.simulated_balance).toBe(0);
+    expect(full.state.commission_debt).toBe(0);
+    expect(txFull.type).toBe('commission');
+    expect(txFull.amount).toBe(30_000);
+    expect(txFull.balance_before).toBe(100_000);
+    expect(txFull.balance_after).toBe(70_000);
+
+    // Ví không đủ phí: trừ tối đa số dư còn lại, phần thiếu ghi nợ
+    const short = makeStatefulService({ initialBalance: 10_000, initialSimulated: 0 });
+    const txShort = await short.service.deductCommissionForCashJob(
+      helperId,
+      jobId,
+      30_000,
+      170_000,
+    );
+    expect(short.state.balance).toBe(0);
+    expect(short.state.simulated_balance).toBe(0);
+    expect(short.state.commission_debt).toBe(20_000);
+    expect(txShort.amount).toBe(10_000);
+    expect(txShort.balance_after).toBe(0);
   });
 });
