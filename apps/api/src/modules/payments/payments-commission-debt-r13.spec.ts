@@ -136,7 +136,9 @@ describe('PaymentsService — R13-N1 commission debt', () => {
     const { service, state } = makeService(0, 0);
     const tx: any = await service.creditHelper(helperId, jobId, 100_000);
     expect(tx.amount).toBe(100_000);
-    expect(tx.metadata).toBeUndefined();
+    expect(tx.metadata?.debt_repaid).toBeUndefined();
+    expect(tx.metadata?.debt_remaining).toBeUndefined();
+    expect(tx.metadata?.simulated).toBe(false);
     expect(tx.description).not.toContain('đã trừ');
     expect(state()).toEqual({ balance: 100_000, debt: 0, simulated: 0 });
   });
@@ -162,10 +164,10 @@ describe('PaymentsService — R13-N1 commission debt', () => {
     expect(state()).toEqual({ balance: 50_000, debt: 20_000, simulated: 0 });
   });
 
-  it('creditHelperSimulated never touches real debt', async () => {
+  it('creditHelper (including online-paid jobs in R39) settles real commission debt cleanly', async () => {
     const { service, state } = makeService(0, 20_000);
-    await service.creditHelperSimulated(helperId, jobId, 500_000);
-    expect(state()).toEqual({ balance: 0, debt: 20_000, simulated: 500_000 });
+    await service.creditHelper(helperId, jobId, 500_000);
+    expect(state()).toEqual({ balance: 480_000, debt: 0, simulated: 0 });
   });
 
   it('withdrawal settles the debt first, then pays the remainder', async () => {

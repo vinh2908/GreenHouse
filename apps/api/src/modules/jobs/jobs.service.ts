@@ -4730,7 +4730,6 @@ export class JobsService implements OnModuleInit {
     }
 
     let payoutCredited = false;
-    let isSimulatedPayout = false;
     let isCashCommission = false;
     let cashCommissionDeductedAmount = 0;
     let cashCommissionDebtAmount = 0;
@@ -4770,26 +4769,17 @@ export class JobsService implements OnModuleInit {
             if (job.is_warranty) {
               await this.creditJobPayout(job, payoutAmount);
               payoutCredited = true;
-              isSimulatedPayout = false;
             } else {
               const verified =
-                (await this.paymentsService.hasVerifiedWalletPayment?.(jobId)) ?? false;
-              if (verified) {
-                await this.creditJobPayout(job, payoutAmount);
-                payoutCredited = true;
-                isSimulatedPayout = false;
-              } else {
-                const simulated =
-                  (await this.paymentsService.hasSimulatedOnlinePayment?.(jobId)) ?? false;
-                if (!simulated) {
-                  throw new BadRequestException(
-                    'Đơn này chưa có khoản thanh toán trực tuyến đã xác minh (chỉ thanh toán bằng số dư ví thật mới được giải ngân cho thợ). Vui lòng thanh toán lại bằng ví, hoặc nghiệm thu bằng tiền mặt nếu thợ đã nhận tiền mặt trực tiếp.',
-                  );
-                }
-                await this.creditJobPayoutSimulated(job, payoutAmount);
-                payoutCredited = true;
-                isSimulatedPayout = true;
+                ((await this.paymentsService.hasVerifiedWalletPayment?.(jobId)) ?? false) ||
+                ((await this.paymentsService.hasSimulatedOnlinePayment?.(jobId)) ?? false);
+              if (!verified) {
+                throw new BadRequestException(
+                  'Đơn này chưa có khoản thanh toán trực tuyến đã xác minh. Vui lòng thanh toán trực tuyến hoặc nghiệm thu bằng tiền mặt nếu thợ đã nhận tiền mặt trực tiếp.',
+                );
               }
+              await this.creditJobPayout(job, payoutAmount);
+              payoutCredited = true;
             }
           }
         }
@@ -4847,18 +4837,6 @@ export class JobsService implements OnModuleInit {
               .reverseCommissionDebt(String(job.helper_id), cashCommissionDebtAmount)
               .catch(() => undefined);
           }
-        } else if (isSimulatedPayout) {
-          await this.paymentsService
-            .deductWalletSimulated(
-              String(job.helper_id),
-              payoutAmount,
-              `Hoàn tác tiền công đơn ${jobId} do lỗi nghiệm thu`,
-            )
-            .catch(rollbackErr => {
-              this.logger.error(
-                `Failed to roll back simulated payout for job ${jobId} after approval error: ${rollbackErr}`,
-              );
-            });
         } else {
           await this.paymentsService
             .deductWallet(
@@ -6679,27 +6657,21 @@ export class JobsService implements OnModuleInit {
   }
 
   /**
-   * Release helper payout from money that actually exists: a verified REAL
-   * wallet payment -> real payout (creditJobPayout); a SIMULATED VietQR/MoMo/
-   * ZaloPay payment -> simulated-balance payout only (creditJobPayoutSimulated);
-   * anything else -> no payout (warn + false), the dispute decision itself
-   * still completes without minting money from uncollected funds. Cash jobs
-   * never go through here (separate cash branch).
+   * R39: Release real helper payout into `balance` when the job has a verified
+   * online/wallet payment (or legacy pre-R39 online payment). Unpaid jobs skip
+   * payout without minting money from uncollected funds.
    */
   private async releasePayoutForJob(job: JobDocument, amount: number): Promise<boolean> {
     const jobId = String(job._id);
-    const verified = (await this.paymentsService.hasVerifiedWalletPayment?.(jobId)) ?? false;
+    const verified =
+      ((await this.paymentsService.hasVerifiedWalletPayment?.(jobId)) ?? false) ||
+      ((await this.paymentsService.hasSimulatedOnlinePayment?.(jobId)) ?? false);
     if (verified) {
       await this.creditJobPayout(job, amount);
       return true;
     }
-    const simulated = (await this.paymentsService.hasSimulatedOnlinePayment?.(jobId)) ?? false;
-    if (simulated) {
-      await this.creditJobPayoutSimulated(job, amount);
-      return true;
-    }
     this.logger.warn(
-      `P0-2: skipping helper payout for job ${jobId} — no verified or simulated payment on record; refusing to mint payout from uncollected money`,
+      `P0-2: skipping helper payout for job ${jobId} — no verified payment on record; refusing to mint payout from uncollected money`,
     );
     return false;
   }
@@ -6761,20 +6733,6 @@ export class JobsService implements OnModuleInit {
       totalAmount,
       (hId, jId, amt, sess) => this.paymentsService.creditHelper(hId, jId, amt, sess),
       'Team payout',
-    );
-  }
-
-  /**
-   * Owner decision 2026-11-07 (keep simulation): same team split as
-   * creditJobPayout, but every share credits ONLY `simulated_balance`
-   * (creditHelperSimulated) — demo credit, never withdrawable.
-   */
-  private async creditJobPayoutSimulated(job: JobDocument, totalAmount: number): Promise<void> {
-    await this.distributeTeamPayout(
-      job,
-      totalAmount,
-      (hId, jId, amt, sess) => this.paymentsService.creditHelperSimulated(hId, jId, amt, sess),
-      'Team SIMULATED payout',
     );
   }
 

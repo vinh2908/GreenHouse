@@ -875,21 +875,11 @@ export class AdminService {
           } else if (claimedJob.payment_status === PaymentStatus.PAID) {
             const payout = contract.helper_receives;
             if (payout > 0) {
-              const isSimulated =
-                (await this.paymentsService?.hasSimulatedOnlinePayment?.(jobId)) ?? false;
-              if (isSimulated) {
-                await this.paymentsService?.creditHelperSimulated?.(
-                  String(claimedJob.helper_id),
-                  jobId,
-                  payout,
-                );
-              } else {
-                await this.paymentsService?.creditHelper?.(
-                  String(claimedJob.helper_id),
-                  jobId,
-                  payout,
-                );
-              }
+              await this.paymentsService?.creditHelper?.(
+                String(claimedJob.helper_id),
+                jobId,
+                payout,
+              );
             }
           }
         }

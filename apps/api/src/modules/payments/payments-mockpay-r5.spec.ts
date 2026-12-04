@@ -178,7 +178,7 @@ describe('PaymentsService mockPayJob B5e (real replica set)', () => {
     }
     if ('error' in outcome) throw outcome.error;
     expect(outcome.result.success).toBe(true);
-    expect((outcome.result.transaction as any).metadata.simulated).toBe(true);
+    expect((outcome.result.transaction as any).metadata.simulated).toBe(false);
 
     const after = await JobModel.findById(job._id).lean();
     expect(after.payment_status).toBe(PaymentStatus.PAID);
