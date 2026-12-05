@@ -1,41 +1,31 @@
-import { VerificationStatus } from '@homemate/types';
+import { JobStatus } from '@homemate/types';
+import { Types } from 'mongoose';
 
 /**
- * Điểm thợ — MỘT công thức duy nhất (B87/G8, quyết định của chủ 2026-11-07):
+ * Điểm thợ — MỘT công thức duy nhất (R41, thang 100):
  *
- *   Khoảng cách (Distance)  tối đa 40đ  = (1 − km/20) × 40
- *                                        (0km → 40đ, ≥20km → 0đ; thiếu tọa độ tham chiếu → 0đ)
- *   Kỹ năng (Skill)         tối đa 30đ  = đúng chuyên môn → 30đ, không → 0.4 × 30 = 12đ
- *   Đánh giá (Rating)       tối đa 20đ  = rating/5 × 20 (chưa có rating → 0đ)
- *   Xác minh e-KYC (KYC)    tối đa 10đ  = đã duyệt → 10đ, chưa → 0đ
- *   Trừ phạt hủy đơn (quy tắc riêng, giữ nguyên — SOS Backup): trong cửa sổ
- *   trượt 7 NGÀY, thợ tự hủy quá 3 lần thì mỗi lần vượt −5đ vào TỔNG (sàn 0).
+ *   Khoảng cách (Distance)    tối đa 40đ  = (1 − km/20) × 40
+ *                                           (0km → 40đ, ≥20km → 0đ; thiếu tọa độ tham chiếu → 0đ)
+ *   Số việc đã làm (Jobs)     tối đa 25đ  = min(completed_jobs, 50) × 0.5
+ *                                           (≥50 việc → 25đ)
+ *   Đánh giá (Rating)         tối đa 20đ  = rating/5 × 20 (chưa có rating → 0đ)
+ *   Tỷ lệ hoàn thành          tối đa 15đ  = (completed + helperCancels) < 3
+ *                                           ? 7.5 (mặc định 50%)
+ *                                           : completed ÷ (completed + helperCancels) × 15 (kẹp 0–15)
+ *   Trừ phạt hủy đơn (SOS Backup): trong cửa sổ trượt 7 NGÀY, thợ tự hủy
+ *   quá 3 lần thì mỗi lần vượt −5đ vào TỔNG (sàn 0).
  *
- * Cả gợi ý thợ (matching — có đơn tham chiếu để đo khoảng cách + đối chiếu
- * dịch vụ) và xếp hạng admin (không có đơn tham chiếu — khoảng cách = −1,
- * kỹ năng = thợ có đăng ký dịch vụ nào không) đều gọi cùng hàm
+ * Cả gợi ý thợ (matching / Top 3) và xếp hạng admin / hồ sơ (không có đơn
+ * tham chiếu — distanceKm = −1 → 0đ khoảng cách) đều gọi cùng hàm
  * computeHelperScore với cùng 1 input shape; cùng input → cùng 1 số.
+ * Ví dụ: 2km / 5 sao / 50 việc / 100% hoàn thành (0 tự hủy) = 36 + 20 + 25 + 15 = 96;
+ * Đường admin (distance = −1), 5 sao, 50 việc + 0 tự hủy = 0 + 20 + 25 + 15 = 60.
  *
- * QUYẾT ĐỊNH (c) CỦA CHỦ 2026-11-07 — CHẤP NHẬN + GHI RÕ (G8/H6):
- * Đường admin KHÔNG có đơn tham chiếu nên khoảng cách không đo được →
- * điểm khoảng cách = 0 THEO THIẾT KẾ, không phải bug. Tiêu chí "cùng thợ
- * cùng số" chỉ áp dụng khi ĐẦU VÀO GIỐNG NHAU: cùng 1 HelperScoreInput thì
- * computeHelperScore luôn trả cùng 1 số ở mọi đường gọi. Ví dụ thợ cách đơn
- * 2km, rating 5, đã KYC, đúng chuyên môn: gợi ý = 96 (36 + 30 + 20 + 10),
- * xếp hạng admin = 60 (0 + 30 + 20 + 10) — chênh 36đ đúng bằng điểm khoảng
- * cách. KHÔNG đổi trọng số, KHÔNG đổi công thức, KHÔNG đổi logic chấm điểm.
- * Trước đây có 2 công thức song song (computeJobFitScore 40/30/20/10 và
- * computePerformanceScore 40/25/15/20) nên cùng 1 thợ cho 2 số khác nhau —
- * cả 2 đã bị xoá, chỉ còn hàm chung này.
- *
- * QUY TẮC PHẠT HỦY ĐƠN (chủ dự án đặt): trong cửa sổ trượt 7 NGÀY, thợ tự hủy
- * (hủy đơn thường SAU khi đã chốt + gửi SOS Backup) quá 3 lần thì bị trừ điểm:
- * từ lần hủy vượt ngưỡng trở đi, mỗi lần −5đ.
- * Tất cả con số đều là HẰNG SỐ CÓ THỂ CHỈNH bằng env (mặc định do đội dự án chọn):
+ * QUY TẮC PHẠT HỦY ĐƠN: trong cửa sổ trượt 7 NGÀY, thợ tự hủy quá 3 lần bị
+ * trừ điểm từ lần vượt ngưỡng trở đi (−5đ/lần vượt).
  *   HELPER_SCORE_CANCEL_WINDOW_DAYS   (mặc định 7)
  *   HELPER_SCORE_CANCEL_THRESHOLD     (mặc định 3 — hủy ≤ 3 lần/7 ngày: không phạt)
  *   HELPER_SCORE_PENALTY_PER_EXCESS   (mặc định 5 điểm/lần vượt)
- * Trọng số 40/30/20/10 do chủ chốt, KHÔNG chỉnh bằng env.
  */
 
 export interface HelperScoreConfig {
@@ -50,8 +40,13 @@ export const DEFAULT_HELPER_SCORE_CONFIG: HelperScoreConfig = {
   pointsPerExcess: 5,
 };
 
-/** Trọng số duy nhất của điểm thợ (chủ chốt 2026-11-07): Distance 40 / Skill 30 / Rating 20 / KYC 10 */
-export const HELPER_SCORE_WEIGHTS = { distance: 40, skill: 30, rating: 20, kyc: 10 } as const;
+/** Trọng số duy nhất của điểm thợ (R41): Distance 40 / Rating 20 / Jobs 25 / Completion 15 */
+export const HELPER_SCORE_WEIGHTS = {
+  distance: 40,
+  rating: 20,
+  jobs: 25,
+  completion: 15,
+} as const;
 
 /** Đọc cấu hình từ env (getter để hàm vẫn thuần & test được) */
 export function helperScoreConfigFromEnv(
@@ -144,17 +139,17 @@ export function normalizeRating(rating?: number | null): number {
 /** Input duy nhất của công thức điểm thợ — cả gợi ý (matching) và xếp hạng admin đều dựng input này. */
 export interface HelperScoreInput {
   distanceKm: number; // -1 = thiếu tọa độ tham chiếu (không cộng điểm khoảng cách)
-  hasService: boolean; // đúng chuyên môn của đơn / đã đăng ký dịch vụ (đường admin)
+  completedJobs: number; // số việc đã hoàn thành (tối đa 50 việc = 25đ)
+  helperCancels: number; // tổng số đơn thợ tự hủy (cancelled_by_role = 'helper')
   rating?: number | null;
-  isVerified: boolean;
   cancellationsInWindow: number;
 }
 
 export interface HelperScoreBreakdown {
   distance: number;
-  skill: number;
+  jobs: number;
   rating: number;
-  kyc: number;
+  completion: number;
 }
 
 export interface HelperScoreResult {
@@ -170,8 +165,20 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 /**
- * CÔNG THỨC ĐIỂM THỢ DUY NHẤT (thang 100):
- * tổng = Distance 40 + Skill 30 + Rating 20 + KYC 10 − phạt hủy đơn (sàn 0).
+ * Tỷ lệ hoàn thành (%) để lưu trên field `completion_rate` của HelperProfile:
+ * chưa đủ 3 đơn quyết định (completed + thợ_tự_hủy < 3) → mặc định 50%.
+ */
+export function computeCompletionRatePercent(completedJobs: number, helperCancels: number): number {
+  const safeCompleted = Math.max(0, Number.isFinite(completedJobs) ? completedJobs : 0);
+  const safeCancels = Math.max(0, Number.isFinite(helperCancels) ? helperCancels : 0);
+  const total = safeCompleted + safeCancels;
+  if (total < 3) return 50;
+  return round1(clamp((safeCompleted / total) * 100, 0, 100));
+}
+
+/**
+ * CÔNG THỨC ĐIỂM THỢ DUY NHẤT (R41, thang 100):
+ * tổng = Distance 40 + Jobs 25 + Rating 20 + Completion 15 − phạt hủy đơn (sàn 0).
  */
 export function computeHelperScore(
   input: HelperScoreInput,
@@ -187,22 +194,32 @@ export function computeHelperScore(
   else if (input.distanceKm <= 3) reasons.push(`Khoảng cách rất gần (${input.distanceKm}km)`);
   else reasons.push(`Cách ${input.distanceKm}km`);
 
-  const normSkill = input.hasService ? 1.0 : 0.4;
-  if (input.hasService) reasons.push('Đúng chuyên môn yêu cầu');
+  const safeCompleted = Math.max(0, Number.isFinite(input.completedJobs) ? input.completedJobs : 0);
+  const safeCancels = Math.max(0, Number.isFinite(input.helperCancels) ? input.helperCancels : 0);
+  const jobsScore = round1(clamp(Math.min(safeCompleted, 50) * 0.5, 0, HELPER_SCORE_WEIGHTS.jobs));
+  if (safeCompleted > 0) reasons.push(`Đã hoàn thành ${safeCompleted} việc`);
 
   const normRating = normalizeRating(input.rating);
   if ((input.rating ?? 0) >= 4.8) reasons.push(`Uy tín cao: ★ ${(input.rating ?? 0).toFixed(1)}`);
 
-  const normKyc = input.isVerified ? 1.0 : 0.0;
-  if (input.isVerified) reasons.push('Đã xác minh e-KYC');
+  const totalDecisions = safeCompleted + safeCancels;
+  const completionRaw =
+    totalDecisions < 3
+      ? HELPER_SCORE_WEIGHTS.completion * 0.5
+      : clamp(
+          (safeCompleted / totalDecisions) * HELPER_SCORE_WEIGHTS.completion,
+          0,
+          HELPER_SCORE_WEIGHTS.completion,
+        );
+  const completionScore = round1(completionRaw);
 
   const breakdown: HelperScoreBreakdown = {
     distance: round1(normDistance * HELPER_SCORE_WEIGHTS.distance),
-    skill: round1(normSkill * HELPER_SCORE_WEIGHTS.skill),
+    jobs: jobsScore,
     rating: round1(normRating * HELPER_SCORE_WEIGHTS.rating),
-    kyc: round1(normKyc * HELPER_SCORE_WEIGHTS.kyc),
+    completion: completionScore,
   };
-  const base = breakdown.distance + breakdown.skill + breakdown.rating + breakdown.kyc;
+  const base = breakdown.distance + breakdown.jobs + breakdown.rating + breakdown.completion;
   const total = round1(clamp(base - penaltyPoints, 0, 100));
 
   return {
@@ -217,33 +234,91 @@ export function computeHelperScore(
 
 export interface HelperProfileScoreSource {
   rating?: number | null;
-  verification_status?: string | null;
-  service_ids?: readonly unknown[] | null;
+  completed_jobs?: number | null;
+  helperCancels?: number | null;
+}
+
+/** Đếm số đơn thợ tự hủy (`status = cancelled`, `cancelled_by_role = 'helper'`) cho 1 thợ. */
+export async function countHelperSelfCancellations(
+  jobModel: { countDocuments?: (filter: any) => any } | null | undefined,
+  helperId: string | Types.ObjectId,
+): Promise<number> {
+  if (!jobModel || typeof jobModel.countDocuments !== 'function') return 0;
+  const oid =
+    helperId instanceof Types.ObjectId
+      ? helperId
+      : Types.ObjectId.isValid(helperId)
+        ? new Types.ObjectId(helperId)
+        : helperId;
+  try {
+    const q = jobModel.countDocuments({
+      helper_id: oid,
+      status: JobStatus.CANCELLED,
+      cancelled_by_role: 'helper',
+    });
+    const res = typeof q?.exec === 'function' ? await q.exec() : await q;
+    return Number.isFinite(Number(res)) ? Math.max(0, Number(res)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Đếm hàng loạt số đơn thợ tự hủy cho danh sách helper user_ids (dùng trong Top 3 / Export). */
+export async function countHelperSelfCancellationsBatch(
+  jobModel: { aggregate?: (pipeline: any[]) => any } | null | undefined,
+  helperIds: readonly (string | Types.ObjectId)[],
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (!jobModel || typeof jobModel.aggregate !== 'function' || helperIds.length === 0) {
+    return result;
+  }
+  const validOids: Types.ObjectId[] = [];
+  for (const id of helperIds) {
+    if (id instanceof Types.ObjectId) validOids.push(id);
+    else if (typeof id === 'string' && Types.ObjectId.isValid(id)) {
+      validOids.push(new Types.ObjectId(id));
+    }
+  }
+  if (validOids.length === 0) return result;
+  try {
+    const agg = jobModel.aggregate([
+      {
+        $match: {
+          helper_id: { $in: validOids },
+          status: JobStatus.CANCELLED,
+          cancelled_by_role: 'helper',
+        },
+      },
+      { $group: { _id: '$helper_id', count: { $sum: 1 } } },
+    ]);
+    const rows = typeof agg?.exec === 'function' ? await agg.exec() : await agg;
+    if (Array.isArray(rows)) {
+      for (const r of rows) {
+        if (r?._id) result.set(String(r._id), Number(r.count ?? 0));
+      }
+    }
+  } catch {
+    // fallback: 0
+  }
+  return result;
 }
 
 /**
  * Dựng input cho hàm chung từ hồ sơ thợ (đường admin / xếp hạng — KHÔNG có
- * đơn tham chiếu nên khoảng cách KHÔNG ĐO ĐƯỢC → distanceKm = −1, điểm
- * khoảng cách = 0 THEO THIẾT KẾ (quyết định (c) của chủ 2026-11-07, G8/H6),
- * không phải bug; cùng quy tắc như matching khi thiếu tọa độ. Tiêu chí
- * "cùng thợ cùng số" chỉ áp dụng khi ĐẦU VÀO GIỐNG NHAU — đường admin thiếu
- * khoảng cách nên tổng thấp hơn gợi ý đúng bằng phần khoảng cách (vd thợ
- * cách 2km: gợi ý 96, admin 60, chênh đúng 36đ khoảng cách). Kỹ năng = thợ
- * có đăng ký dịch vụ nào không (có → đủ 30đ, không → 12đ như trường hợp
- * không đúng chuyên môn ở matching).
+ * đơn tham chiếu nên khoảng cách KHÔNG ĐO ĐƯỢC → distanceKm = −1 → 0đ khoảng
+ * cách THEO THIẾT KẾ). Truyền `completed_jobs` từ hồ sơ và `helperCancels`
+ * (đếm từ jobs: status = 'cancelled', cancelled_by_role = 'helper').
  */
 export function helperScoreInputFromProfile(
   profile: HelperProfileScoreSource,
   cancellationsInWindow: number,
+  helperCancels = profile.helperCancels ?? 0,
 ): HelperScoreInput {
   return {
-    // Đường admin không có đơn tham chiếu → không đo được khoảng cách → 0đ
-    // khoảng cách THEO THIẾT KẾ (G8, quyết định (c) của chủ 2026-11-07),
-    // KHÔNG phải bug. Chỉ duy nhất chỗ này trong code sản phẩm đặt −1.
     distanceKm: -1,
-    hasService: (profile.service_ids?.length ?? 0) > 0,
+    completedJobs: Math.max(0, Number(profile.completed_jobs ?? 0) || 0),
+    helperCancels: Math.max(0, Number(helperCancels ?? 0) || 0),
     rating: profile.rating ?? null,
-    isVerified: profile.verification_status === VerificationStatus.APPROVED,
     cancellationsInWindow,
   };
 }

@@ -41,6 +41,7 @@ import {
 import {
   computeHelperScore,
   countCancellationsInWindow,
+  countHelperSelfCancellations,
   helperScoreConfigFromEnv,
   helperScoreInputFromProfile,
   HelperScoreResult,
@@ -282,6 +283,7 @@ export class AdminService {
     try {
       await refreshHelperScoreSnapshot({
         helperModel: this.helperModel,
+        jobModel: this.jobModel,
         helperId: String(uid),
       });
     } catch (err) {
@@ -1589,10 +1591,12 @@ export class AdminService {
     if (!profile) return null;
     const config = helperScoreConfigFromEnv(key => process.env[key]);
     const now = new Date();
+    const helperCancels = await countHelperSelfCancellations(this.jobModel, helperId);
     return computeHelperScore(
       helperScoreInputFromProfile(
         profile,
         countCancellationsInWindow(profile.cancellation_timestamps ?? [], now, config.windowDays),
+        helperCancels,
       ),
       config,
     );
@@ -1608,6 +1612,7 @@ export class AdminService {
     // 'waived' ở waivePenaltyEvent nên bước miễn event trong util là no-op.
     return removeCancellationTimestamp({
       helperModel: this.helperModel,
+      jobModel: this.jobModel,
       helperId: String(event.helper_id),
       near: event.created_at ? new Date(event.created_at) : null,
       now,

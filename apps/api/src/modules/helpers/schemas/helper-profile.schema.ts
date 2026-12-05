@@ -182,23 +182,23 @@ export class HelperProfile {
   @Prop({ default: 0 })
   penalty_points: number; // Điểm đang bị trừ ở tiêu chí Độ tin cậy
 
-  @Prop({ default: 12, min: 0, max: 100 })
+  @Prop({ default: 7.5, min: 0, max: 100 })
   performance_score: number;
 
   @Prop({
     type: {
       distance: { type: Number, default: 0 },
-      skill: { type: Number, default: 12 },
+      jobs: { type: Number, default: 0 },
       rating: { type: Number, default: 0 },
-      kyc: { type: Number, default: 0 },
+      completion: { type: Number, default: 7.5 },
     },
-    default: () => ({ distance: 0, skill: 12, rating: 0, kyc: 0 }),
+    default: () => ({ distance: 0, jobs: 0, rating: 0, completion: 7.5 }),
   })
   score_breakdown: {
     distance: number;
-    skill: number;
+    jobs: number;
     rating: number;
-    kyc: number;
+    completion: number;
   };
 
   @Prop()

@@ -17,6 +17,11 @@ import {
   registerForPushNotifications,
 } from '@/services/push.service';
 import {
+  consumePendingColdStartNotificationRoute,
+  extractNotificationPayload,
+  isSplashComplete,
+  queueColdStartNotificationResponse,
+  registerColdStartPushCheck,
   resolveNotificationRoute,
   type NotificationRouteDescriptor,
 } from '@/utils/notification-route';
@@ -41,18 +46,25 @@ export function usePushNotifications() {
       const identifier = response.notification?.request?.identifier;
       if (identifier) {
         if (handledResponseIds.current.has(identifier)) return;
-        handledResponseIds.current.add(identifier);
       }
-      const content = response.notification?.request?.content;
-      const data = (content?.data ?? {}) as Record<string, unknown>;
-      const type = typeof data.type === 'string' ? data.type : undefined;
-      if (!type) return;
+      const extracted = extractNotificationPayload(response);
+      if (!extracted) return;
+      const { type, data } = extracted;
 
-      // Chưa đăng nhập xong (cold start): giữ lại để xử lý khi auth sẵn —
-      // resolve ngay lúc này có thể chọn nhầm phía vì active_role chưa rõ.
+      // Chưa đăng nhập xong (cold start): giữ trong pendingResponseRef đến khi đăng nhập xong.
+      // Đã đăng nhập nhưng SplashScreen chưa rời `/`: xếp vào hàng đợi cold-start để
+      // finishNavigation đẩy ngay sau `router.replace(baseTab)`.
       if (!useAuthStore.getState().isAuthenticated) {
         pendingResponseRef.current = response;
         return;
+      }
+      if (!isSplashComplete()) {
+        queueColdStartNotificationResponse(response);
+        return;
+      }
+
+      if (identifier) {
+        handledResponseIds.current.add(identifier);
       }
 
       // SOS: làm mới trạng thái SOS để popup quyết định hiện ngay (nếu còn chờ).
@@ -76,14 +88,24 @@ export function usePushNotifications() {
     [router],
   );
 
-  // Xử lý push đã giữ lại ngay khi session restore xong.
+  // Xử lý push đã giữ lại ngay khi session restore xong và SplashScreen đã rời `/`.
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !isSplashComplete()) return;
+    const authUser = useAuthStore.getState().user;
+    const queuedRoute = consumePendingColdStartNotificationRoute(
+      authUser?.active_role,
+      (authUser as { roles?: string[] } | null)?.roles,
+    );
+    if (queuedRoute) {
+      pendingResponseRef.current = null;
+      router.push(queuedRoute as never);
+      return;
+    }
     const pending = pendingResponseRef.current;
     if (!pending) return;
     pendingResponseRef.current = null;
     handleResponse(pending);
-  }, [isAuthenticated, handleResponse]);
+  }, [isAuthenticated, handleResponse, router]);
 
   // ── Đăng ký / gỡ token theo trạng thái đăng nhập ──────────────────────────
   useEffect(() => {
@@ -133,14 +155,16 @@ export function usePushNotifications() {
     configurePushForegroundHandler();
 
     // Cold start: app bị đóng hẳn, user chạm push để mở app.
-    void Notifications.getLastNotificationResponseAsync()
+    const coldStartCheck = Notifications.getLastNotificationResponseAsync()
       .then(response => {
-        handleResponse(response);
         if (response) {
+          queueColdStartNotificationResponse(response);
+          handleResponse(response);
           void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
         }
       })
       .catch(() => undefined);
+    registerColdStartPushCheck(coldStartCheck);
 
     const subscription = Notifications.addNotificationResponseReceivedListener(handleResponse);
     return () => subscription.remove();

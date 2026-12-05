@@ -55,48 +55,53 @@ describe('quy tắc phạt hủy đơn (ngưỡng 3 lần / 7 ngày, −5đ mỗ
   });
 });
 
-describe('computeHelperScore — MỘT công thức duy nhất (G8/B87: Distance 40 / Skill 30 / Rating 20 / KYC 10 − phạt hủy)', () => {
+describe('computeHelperScore — MỘT công thức duy nhất (R41: Distance 40 / Jobs 25 / Rating 20 / Completion 15 − phạt hủy)', () => {
   const perfect = {
     distanceKm: 0,
-    hasService: true,
+    completedJobs: 50,
+    helperCancels: 0,
     rating: 5,
-    isVerified: true,
     cancellationsInWindow: 0,
   };
 
-  it('trọng số do chủ chốt: 40/30/20/10', () => {
-    expect(HELPER_SCORE_WEIGHTS).toEqual({ distance: 40, skill: 30, rating: 20, kyc: 10 });
+  it('trọng số R41: 40/20/25/15', () => {
+    expect(HELPER_SCORE_WEIGHTS).toEqual({
+      distance: 40,
+      rating: 20,
+      jobs: 25,
+      completion: 15,
+    });
   });
 
   it('hồ sơ hoàn hảo, không hủy quá ngưỡng → 100 điểm', () => {
     const r = computeHelperScore(perfect);
-    expect(r.breakdown).toEqual({ distance: 40, skill: 30, rating: 20, kyc: 10 });
+    expect(r.breakdown).toEqual({ distance: 40, jobs: 25, rating: 20, completion: 15 });
     expect(r.total).toBe(100);
     expect(r.penaltyPoints).toBe(0);
   });
 
-  it('thợ A 85 điểm: cách 6km (28đ) + đúng chuyên môn (30đ) + rating 4.25 (17đ) + e-KYC (10đ)', () => {
+  it('thợ A 85 điểm: cách 6km (28đ) + 50 việc (25đ) + rating 4.25 (17đ) + hoàn thành 100% (15đ)', () => {
     const r = computeHelperScore({
       distanceKm: 6,
-      hasService: true,
+      completedJobs: 50,
+      helperCancels: 0,
       rating: 4.25,
-      isVerified: true,
       cancellationsInWindow: 0,
     });
-    expect(r.breakdown).toEqual({ distance: 28, skill: 30, rating: 17, kyc: 10 });
+    expect(r.breakdown).toEqual({ distance: 28, jobs: 25, rating: 17, completion: 15 });
     expect(r.total).toBe(85);
   });
 
-  it('thiếu tọa độ → 0đ khoảng cách; không đúng chuyên môn → 12đ kỹ năng', () => {
+  it('thiếu tọa độ → 0đ khoảng cách; 0 việc + 0 hủy → mặc định 7.5đ completion', () => {
     const r = computeHelperScore({
       distanceKm: -1,
-      hasService: false,
+      completedJobs: 0,
+      helperCancels: 0,
       rating: 0,
-      isVerified: false,
       cancellationsInWindow: 0,
     });
-    expect(r.breakdown).toEqual({ distance: 0, skill: 12, rating: 0, kyc: 0 });
-    expect(r.total).toBe(12);
+    expect(r.breakdown).toEqual({ distance: 0, jobs: 0, rating: 0, completion: 7.5 });
+    expect(r.total).toBe(7.5);
   });
 
   it('hủy 3 lần → vẫn đủ điểm (chưa phạt)', () => {
@@ -117,16 +122,16 @@ describe('computeHelperScore — MỘT công thức duy nhất (G8/B87: Distance
     expect(r.total).toBe(0);
   });
 
-  it('thợ mới chưa có rating → tiêu chí đánh giá 0đ (giống gợi ý, không còn trung tính đầy điểm)', () => {
+  it('thợ mới chưa có rating → tiêu chí đánh giá 0đ', () => {
     const r = computeHelperScore({
       distanceKm: -1,
-      hasService: true,
+      completedJobs: 50,
+      helperCancels: 0,
       rating: 0,
-      isVerified: true,
       cancellationsInWindow: 0,
     });
     expect(r.breakdown.rating).toBe(0);
-    expect(r.total).toBe(40); // 0 + 30 + 0 + 10
+    expect(r.total).toBe(40); // 0 + 25 + 0 + 15
   });
 
   it('rating thấp kéo tiêu chí đánh giá xuống tương ứng', () => {

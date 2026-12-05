@@ -104,8 +104,8 @@ export function resolveNotificationRoute(
 ): NotificationRouteDescriptor | null {
   const type = n.type ?? '';
   const data: Record<string, unknown> = { ...(n.payload ?? {}), ...(n.data ?? {}) };
-  const jobId = str(data.job_id);
-  const contractId = str(data.contract_id);
+  const jobId = str(data.job_id) ?? str(data.jobId);
+  const contractId = str(data.contract_id) ?? str(data.contractId);
 
   // ── SOS Backup: luôn về chi tiết đơn liên quan ─────────────────────────────
   if (SOS_TYPES.has(type)) {
@@ -210,4 +210,109 @@ export function resolveNotificationRoute(
 
   // system / promotion / khuyến mãi / không rõ → không có đích cụ thể.
   return null;
+}
+
+// ── R41: Phối hợp deep-link cold-start giữa SplashScreen (app/index.tsx) và usePushNotifications ──
+let splashCompleted = false;
+let pendingColdStartResponse: any = null;
+let coldStartCheckPromise: Promise<unknown> | null = null;
+const consumedColdStartIds = new Set<string>();
+
+export function extractNotificationPayload(response: any): {
+  type: string;
+  data: Record<string, unknown>;
+} | null {
+  if (!response) return null;
+  const content = response?.notification?.request?.content;
+  const triggerData = response?.notification?.request?.trigger?.remoteMessage?.data;
+  const rawData = content?.data ?? triggerData;
+  let data: Record<string, unknown> = {};
+  if (typeof rawData === 'string') {
+    try {
+      const parsed = JSON.parse(rawData);
+      if (parsed && typeof parsed === 'object') data = parsed as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+  } else if (rawData && typeof rawData === 'object') {
+    data = { ...(rawData as Record<string, unknown>) };
+  } else if (triggerData && typeof triggerData === 'object') {
+    data = { ...(triggerData as Record<string, unknown>) };
+  }
+
+  const rawType =
+    typeof data.type === 'string' && data.type.length > 0
+      ? data.type
+      : typeof data.notification_type === 'string' && data.notification_type.length > 0
+        ? data.notification_type
+        : undefined;
+  const jobId = str(data.job_id) ?? str(data.jobId);
+  const type = rawType ?? (jobId ? 'job_status_changed' : undefined);
+  if (!type) return null;
+  if (!data.type) data.type = type;
+  return { type, data };
+}
+
+export function isSplashComplete(): boolean {
+  return splashCompleted;
+}
+
+export function markSplashComplete(): void {
+  splashCompleted = true;
+}
+
+export function registerColdStartPushCheck(promise: Promise<unknown>): void {
+  coldStartCheckPromise = promise;
+}
+
+export async function waitForColdStartPushCheck(timeoutMs = 350): Promise<void> {
+  if (!coldStartCheckPromise) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      coldStartCheckPromise.catch(() => undefined),
+      new Promise<void>(resolve => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function queueColdStartNotificationResponse(response: any): void {
+  if (!response) return;
+  const id = response?.notification?.request?.identifier;
+  if (id && consumedColdStartIds.has(id)) return;
+  pendingColdStartResponse = response;
+}
+
+export function consumePendingColdStartNotificationRoute(
+  activeRole: Role,
+  roles?: string[] | null,
+): NotificationRouteDescriptor | null {
+  const response = pendingColdStartResponse;
+  if (!response) return null;
+  pendingColdStartResponse = null;
+
+  const id = response?.notification?.request?.identifier;
+  if (id) {
+    if (consumedColdStartIds.has(id)) return null;
+    consumedColdStartIds.add(id);
+  }
+
+  const extracted = extractNotificationPayload(response);
+  if (!extracted) return null;
+  return resolveNotificationRoute(
+    { type: extracted.type, data: extracted.data },
+    activeRole,
+    roles,
+  );
+}
+
+export function resetColdStartNotificationStateForTests(): void {
+  splashCompleted = false;
+  pendingColdStartResponse = null;
+  coldStartCheckPromise = null;
+  consumedColdStartIds.clear();
 }

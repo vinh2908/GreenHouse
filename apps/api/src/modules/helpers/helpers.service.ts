@@ -4,10 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { HelperProfile, HelperProfileDocument } from './schemas/helper-profile.schema';
+import { Job, JobDocument } from '../jobs/schemas/job.schema';
 import {
   UpdateHelperProfileDto,
   SetHelperStatusDto,
@@ -53,6 +55,7 @@ export class HelpersService {
     private readonly gateway: AppGateway,
     // B116: MatchingService không phụ thuộc HelpersModule nên không tạo chu trình
     private readonly matchingService: MatchingService,
+    @Optional() @InjectModel(Job.name) private jobModel?: Model<JobDocument>,
   ) {}
 
   async getOrCreate(userId: string): Promise<HelperProfileDocument> {
@@ -79,6 +82,7 @@ export class HelpersService {
     try {
       const refreshed = await refreshHelperScoreSnapshot({
         helperModel: this.helperModel,
+        jobModel: this.jobModel,
         helperId: userId,
       });
       return this.maskHelperBankAccount(refreshed ?? profile);
@@ -136,6 +140,7 @@ export class HelpersService {
     try {
       const refreshed = await refreshHelperScoreSnapshot({
         helperModel: this.helperModel,
+        jobModel: this.jobModel,
         helperId: String((profile.user_id as any)?._id ?? profile.user_id),
       });
       if (refreshed) {

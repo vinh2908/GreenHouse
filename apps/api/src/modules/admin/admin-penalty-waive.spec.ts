@@ -91,6 +91,7 @@ function makeService() {
     user_id: helperId,
     rating: 5,
     total_reviews: 12,
+    completed_jobs: 50,
     completion_rate: 100,
     acceptance_rate: 100,
     verification_status: 'approved',
@@ -99,7 +100,7 @@ function makeService() {
     cancellations_last_7_days: 5,
     penalty_points: 10,
     performance_score: 50,
-    score_breakdown: { distance: 0, skill: 30, rating: 20, kyc: 10 },
+    score_breakdown: { distance: 0, jobs: 25, rating: 20, completion: 15 },
     score_updated_at: new Date(now - 10 * 60 * 1000),
     save: jest.fn(async () => profile),
   };

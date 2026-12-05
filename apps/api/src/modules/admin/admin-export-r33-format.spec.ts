@@ -148,10 +148,10 @@ describe('R33 — Admin export Excel & Google Sheets format and accuracy (A1–A
     // Sorted by completed_jobs descending
     expect(summary.top5Helpers[0].name).toBe('Trần Bình An');
     expect(summary.top5Helpers[0].completed_jobs).toBe(20);
-    // Vinh: rating 5 (20) + approved (10) + service_ids (30) + 0 cancels (0) + distanceKm=-1 (0) = 60
+    // R41: Vinh: rating 5 (20) + 12 completed jobs (6) + 100% completion (15) + distanceKm=-1 (0) = 41
     const vinh = summary.top5Helpers.find(h => h.name === 'Nguyễn Văn Vinh');
     expect(vinh).toBeDefined();
-    expect(vinh!.score).toBe(60);
+    expect(vinh!.score).toBe(41);
   });
 
   it('A5 & A7: Tổng kết has 2 columns (no Ghi chú, no Xuất lúc), merged Top 5 note, and Excel has title + timestamp in rows 1-2, header row 3, SUM from row 4', async () => {
@@ -197,7 +197,7 @@ describe('R33 — Admin export Excel & Google Sheets format and accuracy (A1–A
 
     const top1Row = summaryMat!.rows.find(r => String(r[0]).startsWith('Hạng 1 — '));
     expect(top1Row).toBeDefined();
-    expect(top1Row![0]).toBe('Hạng 1 — Vinh Top 1 (60 điểm, 15 đơn)');
+    expect(top1Row![0]).toBe('Hạng 1 — Vinh Top 1 (42.5 điểm, 15 đơn)');
     expect(top1Row![1]).toBe("='Thợ'!I4");
 
     // Other sheets in matrix keep headers separate from banner, and SUM shifts to row 4

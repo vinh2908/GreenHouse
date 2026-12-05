@@ -1521,8 +1521,8 @@ export const STRINGS = {
     en: ' — current score {score}/100',
   },
   'sos_helper.score_breakdown': {
-    vi: 'Chi tiết: Khoảng cách {distance}/40 · Kỹ năng {skill}/30 · Đánh giá {rating}/20 · e-KYC {kyc}/10{penalty}',
-    en: 'Breakdown: Distance {distance}/40 · Skill {skill}/30 · Rating {rating}/20 · e-KYC {kyc}/10{penalty}',
+    vi: 'Khoảng cách {distance}/40 · Số đơn đã làm {jobs}/25 · Đánh giá {rating}/20 · Hoàn thành {completion}/15{penalty}',
+    en: 'Distance {distance}/40 · Jobs completed {jobs}/25 · Rating {rating}/20 · Completion {completion}/15{penalty}',
   },
   'sos_helper.score_penalty_suffix': {
     vi: ' · Trừ phạt −{points}',

@@ -4,8 +4,10 @@ import { HelperPenaltyEventDocument } from '../schemas/helper-penalty-event.sche
 import {
   HelperScoreConfig,
   HelperScoreResult,
+  computeCompletionRatePercent,
   computeHelperScore,
   countCancellationsInWindow,
+  countHelperSelfCancellations,
   helperScoreConfigFromEnv,
   helperScoreInputFromProfile,
   pruneCancellationTimestamps,
@@ -34,6 +36,8 @@ import {
 export async function removeCancellationTimestamp(args: {
   helperModel: Model<HelperProfileDocument>;
   penaltyEventModel?: Model<HelperPenaltyEventDocument>;
+  jobModel?: { countDocuments?: (filter: any) => any };
+  helperCancels?: number;
   helperId: string;
   /** Reference time: the stamp nearest to this (≤ 5 min) is removed. Absent → only prune + recompute. */
   near?: Date | string | null;
@@ -68,13 +72,22 @@ export async function removeCancellationTimestamp(args: {
 
   const pruned = pruneCancellationTimestamps(stamps, now, config.windowDays);
   const count = countCancellationsInWindow(pruned, now, config.windowDays);
-  const result = computeHelperScore(helperScoreInputFromProfile(profile, count), config);
+  const helperCancels =
+    args.helperCancels ?? (await countHelperSelfCancellations(args.jobModel, args.helperId));
+  const result = computeHelperScore(
+    helperScoreInputFromProfile(profile, count, helperCancels),
+    config,
+  );
 
   profile.cancellation_timestamps = pruned;
   profile.cancellations_last_7_days = count;
   profile.penalty_points = result.penaltyPoints;
   profile.performance_score = result.total;
   profile.score_breakdown = result.breakdown;
+  profile.completion_rate = computeCompletionRatePercent(
+    profile.completed_jobs ?? 0,
+    helperCancels,
+  );
   profile.score_updated_at = now;
   await profile.save();
 

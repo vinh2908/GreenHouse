@@ -766,12 +766,13 @@ describe('SOS Backup & Roadmap Financial Logic Runtime Suite (Real MongoDB)', ()
     await helperModel.deleteMany({ user_id: helperId });
     await penaltyEventModel.deleteMany({ helper_id: helperId });
 
-    // Tạo hồ sơ ban đầu: 60 điểm (0 khoảng cách + 30 kỹ năng + 20 rating + 10 KYC)
+    // Tạo hồ sơ ban đầu: 60 điểm (R41: 0 khoảng cách + 25 việc + 20 rating + 15 hoàn thành)
     await helperModel.create({
       user_id: helperId,
       verification_status: 'approved',
       status: HelperStatus.ONLINE,
       rating: 5.0,
+      completed_jobs: 50,
       total_reviews: 10,
       completion_rate: 100,
       acceptance_rate: 100,
@@ -835,7 +836,7 @@ describe('SOS Backup & Roadmap Financial Logic Runtime Suite (Real MongoDB)', ()
     expect(r4?.just_penalized).toBe(true);
     expect(r4?.warningLevel).toBe('penalized');
     // Phạt 5đ trừ vào TỔNG (60 → 55); breakdown 4 tiêu chí giữ nguyên
-    expect(r4?.breakdown).toEqual({ distance: 0, skill: 30, rating: 20, kyc: 10 });
+    expect(r4?.breakdown).toEqual({ distance: 0, jobs: 25, rating: 20, completion: 15 });
     expect(r4?.total).toBe(55);
 
     // Lần 5: hủy đơn thường (mốc thứ 5) -> vượt ngưỡng lần 2: tổng phạt 10đ
@@ -850,7 +851,7 @@ describe('SOS Backup & Roadmap Financial Logic Runtime Suite (Real MongoDB)', ()
     expect(r5?.points_deducted_now).toBe(5);
     expect(r5?.just_penalized).toBe(true);
     expect(r5?.warningLevel).toBe('penalized');
-    expect(r5?.breakdown).toEqual({ distance: 0, skill: 30, rating: 20, kyc: 10 });
+    expect(r5?.breakdown).toEqual({ distance: 0, jobs: 25, rating: 20, completion: 15 });
     expect(r5?.total).toBe(50);
 
     // Kiểm tra HelperPenaltyEvent đã được ghi vào database — 2 sự kiện

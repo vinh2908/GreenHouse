@@ -1,14 +1,91 @@
 name: Auto Deploy GreenHouse Platform
 
+# CI + CD trong 1 workflow: job test + e2e chạy TRƯỚC, deploy chỉ chạy khi cả 2 xanh.
+# Đặt file này đè lên .github/workflows/deploy.yml (bản cũ chỉ có 2 job deploy, không test).
+# Lần chạy đầu tiên có thể đỏ vì môi trường CI khác máy Sếp — xem ghi chú cuối file.
 on:
   push:
     branches:
       - master
       - main
+  pull_request:
+    branches:
+      - master
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  test:
+    name: 🧪 Unit + Typecheck + Build + Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.29.3
+
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: API unit tests (jest, 136 suites)
+        run: pnpm --filter @homemate/api test
+
+      - name: Mobile typecheck (tsc --noEmit)
+        run: pnpm --filter @homemate/mobile typecheck
+
+      - name: Build API (nest build)
+        run: pnpm --filter @homemate/api build
+
+      - name: Build Admin (next build)
+        run: pnpm --filter @homemate/admin build
+        env:
+          NEXT_PUBLIC_API_URL: https://greenhouse-api-chb9.onrender.com/api/v1
+
+      - name: Lint (turbo run lint)
+        run: pnpm lint
+
+  e2e:
+    name: 🔁 API e2e + SOS race (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.29.3
+
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: API e2e (10 suites, gồm SOS race 6/6 x1)
+        run: pnpm --filter @homemate/api test:e2e
+
   deploy-admin:
     name: 🛡️ Deploy Admin Portal (greenhouse-admin-portal.vercel.app)
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -48,6 +125,7 @@ jobs:
 
   deploy-customer-web:
     name: 📱 Deploy Customer & Helper Web (greenhouse-customer.vercel.app)
+    needs: [test, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -88,3 +166,15 @@ jobs:
           DEPLOY_OUTPUT=$(npx --yes vercel deploy apps/mobile/dist --prod --yes --token="$VERCEL_TOKEN" --scope="$VERCEL_ORG_ID")
           echo "Customer Web deployed successfully to: $DEPLOY_OUTPUT"
           npx --yes vercel alias set "$DEPLOY_OUTPUT" greenhouse-customer.vercel.app --token="$VERCEL_TOKEN" --scope="$VERCEL_ORG_ID"
+
+# GHI CHÚ CHO LẦN CHẠY ĐẦU (đọc khi CI đỏ):
+# - Unit test + e2e dùng mongodb-memory-server (MongoDB ảo, tự tải về lúc chạy) — KHÔNG cần
+#   Atlas URI, KHÔNG tốn secret. Lần đầu tải binary mongod (~60MB) nên hơi lâu, lần sau cache.
+# - Job e2e chạy trên windows-latest vì test/setup-e2e.ts và jobs.e2e.spec.ts ghi cứng đường
+#   dẫn D:\tmp (máy dev là Windows). Job test chạy ubuntu-latest vì test unit không dính
+#   đường dẫn Windows. Nếu sau này sửa setup-e2e.ts cho đa nền tảng thì gộp e2e về ubuntu.
+# - SOS race trong CI chỉ chạy 1 lần (test:e2e gồm sos-backup-runtime.spec.ts). Anti vẫn giữ
+#   cổng chạy x3 bằng tay mỗi round như cũ — CI không thay thế khâu đó.
+# - JWT và các config API đều có giá trị mặc định trong code nên CI không cần file .env.
+# - Deploy vẫn đi qua Vercel Git Integration như cũ nếu thiếu VERCEL_TOKEN (cảnh báo rồi exit 0).
+# - Repo đang public nên GitHub Actions miễn phí, không tốn phút.

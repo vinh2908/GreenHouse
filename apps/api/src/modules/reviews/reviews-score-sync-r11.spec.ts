@@ -61,6 +61,7 @@ describe('ReviewsService — recompute performance_score on review (R11)', () =>
       user_id: new Types.ObjectId(helperId),
       rating: 0,
       total_reviews: 0,
+      completed_jobs: 50,
       verification_status: 'approved',
       service_ids: ['svc1'],
       cancellation_timestamps: [],
@@ -80,7 +81,7 @@ describe('ReviewsService — recompute performance_score on review (R11)', () =>
 
     expect(profile.rating).toBe(5);
     expect(profile.total_reviews).toBe(1);
-    // distance -1 → 0đ, đúng chuyên môn 30đ, rating 5 → 20đ, e-KYC 10đ.
+    // distance -1 → 0đ, 50 việc → 25đ, rating 5 → 20đ, 100% hoàn thành → 15đ.
     expect(profile.performance_score).toBe(60);
     expect(profile.save).toHaveBeenCalled();
   });

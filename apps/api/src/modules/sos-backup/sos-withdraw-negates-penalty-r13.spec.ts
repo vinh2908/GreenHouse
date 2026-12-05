@@ -118,6 +118,7 @@ describe('SosBackupService.cancelSos — R13-N4 withdrawn SOS negates the penalt
       user_id: originalHelperId,
       service_ids: [],
       rating: 5,
+      completed_jobs: 14,
       verification_status: 'approved',
       cancellation_timestamps: [
         new Date(now.getTime() - 6 * day),
@@ -128,7 +129,7 @@ describe('SosBackupService.cancelSos — R13-N4 withdrawn SOS negates the penalt
       cancellations_last_7_days: 4,
       penalty_points: 5,
       performance_score: 37,
-      score_breakdown: { distance: 0, skill: 12, rating: 20, kyc: 10 },
+      score_breakdown: { distance: 0, jobs: 7, rating: 20, completion: 15 },
       score_updated_at: now,
       save: jest.fn(async () => true),
     };
@@ -154,7 +155,7 @@ describe('SosBackupService.cancelSos — R13-N4 withdrawn SOS negates the penalt
     expect(profile.cancellations_last_7_days).toBe(3);
     expect(profile.penalty_points).toBe(0);
     expect(profile.performance_score).toBe(42);
-    expect(profile.score_breakdown).toEqual({ distance: 0, skill: 12, rating: 20, kyc: 10 });
+    expect(profile.score_breakdown).toEqual({ distance: 0, jobs: 7, rating: 20, completion: 15 });
     expect(profile.save).toHaveBeenCalled();
     expect(penaltyEventModel.findOneAndUpdate).toHaveBeenCalledWith(
       { sos_id: sosId, status: { $ne: 'waived' } },

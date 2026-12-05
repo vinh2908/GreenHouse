@@ -85,10 +85,14 @@ import {
 } from '../helpers/schemas/helper-profile.schema';
 import { GoongRouteError, RoutingService } from './routing.service';
 import {
+  computeCompletionRatePercent,
   computeHelperScore,
   countCancellationsInWindow,
+  countHelperSelfCancellations,
+  countHelperSelfCancellationsBatch,
   helperScoreConfigFromEnv,
 } from '../helpers/utils/helper-score';
+import { refreshHelperScoreSnapshot } from '../helpers/utils/refresh-score-snapshot';
 import {
   calculatePriceBreakdown,
   pickTop3ByTier,
@@ -2971,26 +2975,19 @@ export class JobsService implements OnModuleInit {
       distanceEstimated = true;
     }
 
-    const serviceIdStr = serviceDoc?._id
-      ? String(serviceDoc._id)
-      : job.service_id
-        ? String(job.service_id)
-        : null;
-    const hasService =
-      !serviceIdStr ||
-      (helperProfile?.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
     const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
     const cancellationsInWindow = countCancellationsInWindow(
       helperProfile?.cancellation_timestamps ?? [],
       new Date(),
       scoreCfg.windowDays,
     );
+    const helperCancels = await countHelperSelfCancellations(this.jobModel, helperId);
     const scoreRes = computeHelperScore(
       {
         distanceKm: distanceKm !== null ? distanceKm : -1,
-        hasService,
+        completedJobs: Number(helperProfile?.completed_jobs ?? 0) || 0,
+        helperCancels,
         rating: helperProfile?.rating ?? null,
-        isVerified: helperProfile?.verification_status === VerificationStatus.APPROVED,
         cancellationsInWindow,
       },
       scoreCfg,
@@ -3311,11 +3308,10 @@ export class JobsService implements OnModuleInit {
 
     const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
     const now = new Date();
-    const serviceIdStr = serviceDoc?._id
-      ? String(serviceDoc._id)
-      : job.service_id
-        ? String(job.service_id)
-        : null;
+    const helperCancelsMap = await countHelperSelfCancellationsBatch(
+      this.jobModel,
+      eligibleProfiles.map((p: any) => (p.user_id?._id ?? p.user_id) as any),
+    );
 
     const scoredCandidates = eligibleProfiles.map((p: any) => {
       const userObj = p.user_id as any;
@@ -3344,8 +3340,6 @@ export class JobsService implements OnModuleInit {
         distanceEstimated = true;
       }
 
-      const hasService =
-        !serviceIdStr || (p.service_ids ?? []).some((id: any) => String(id) === serviceIdStr);
       const cancellationsInWindow = countCancellationsInWindow(
         p.cancellation_timestamps ?? [],
         now,
@@ -3354,9 +3348,9 @@ export class JobsService implements OnModuleInit {
       const scoreResult = computeHelperScore(
         {
           distanceKm: distanceKm !== null ? distanceKm : -1,
-          hasService,
+          completedJobs: Number(p.completed_jobs ?? 0) || 0,
+          helperCancels: helperCancelsMap.get(hId) ?? 0,
           rating: p.rating ?? null,
-          isVerified: p.verification_status === VerificationStatus.APPROVED,
           cancellationsInWindow,
         },
         scoreCfg,
@@ -3832,6 +3826,14 @@ export class JobsService implements OnModuleInit {
       throw new ConflictException(`Đơn đã chọn đủ ${helpersNeeded} thợ`);
     }
 
+    const prevAcceptedTeam = (job.team ?? []).filter(m => m.status === 'accepted');
+    const prevTeamTotal = prevAcceptedTeam.reduce(
+      (s, m) => s + ((m as any).total_price ?? 0),
+      0,
+    );
+    const leadTotal = Math.max(0, (job.total_price ?? 0) - prevTeamTotal);
+    const runningTotal = leadTotal + prevTeamTotal + calc.total_price;
+
     const isFinalSelection = newTotalCount >= helpersNeeded;
     const memberEntry = {
       helper_id: helperOid,
@@ -3875,7 +3877,10 @@ export class JobsService implements OnModuleInit {
         },
         {
           $push: { team: memberEntry },
-          $set: { status: isFinalSelection ? JobStatus.CONFIRMED : JobStatus.RECEIVING_QUOTES },
+          $set: {
+            status: isFinalSelection ? JobStatus.CONFIRMED : JobStatus.RECEIVING_QUOTES,
+            total_price: runningTotal,
+          },
         },
         { new: true },
       )
@@ -3917,7 +3922,6 @@ export class JobsService implements OnModuleInit {
 
     const leadLabor = job.labor_cost ?? 0;
     const leadKm = job.km_surcharge ?? 0;
-    const leadTotal = job.total_price ?? 0;
     const leadFee = job.platform_fee ?? 0;
     const leadReceives = job.helper_receives ?? 0;
 
@@ -4864,6 +4868,20 @@ export class JobsService implements OnModuleInit {
       await this.helperModel
         .updateOne({ user_id: job.helper_id }, { $inc: { completed_jobs: 1 } })
         .exec();
+      try {
+        const helperDoc = await this.unwrapQuery(
+          this.helperModel?.findOne?.({ user_id: job.helper_id }),
+        );
+        if (helperDoc) {
+          const cancels = await countHelperSelfCancellations(this.jobModel, String(job.helper_id));
+          const nextRate = computeCompletionRatePercent(helperDoc.completed_jobs ?? 0, cancels);
+          await this.helperModel
+            .updateOne({ user_id: job.helper_id }, { $set: { completion_rate: nextRate } })
+            .exec();
+        }
+      } catch {
+        // Bỏ qua nếu mock unit test không có helperModel.findOne
+      }
       await this.setHelperBusy(job.helper_id, false);
     }
 
@@ -5703,6 +5721,14 @@ export class JobsService implements OnModuleInit {
     }
 
     if (job.helper_id) await this.setHelperBusy(job.helper_id, false);
+
+    if (actorRole === 'helper' && job.helper_id && this.helperModel) {
+      await refreshHelperScoreSnapshot({
+        helperModel: this.helperModel,
+        jobModel: this.jobModel,
+        helperId: String(job.helper_id),
+      }).catch(() => undefined);
+    }
 
     await this.restoreJobBenefitsOnCancel(job);
 

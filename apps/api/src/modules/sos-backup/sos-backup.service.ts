@@ -280,6 +280,7 @@ export class SosBackupService implements OnModuleInit, OnModuleDestroy {
       cancellationScore = await recordHelperCancellation({
         helperModel: this.helperModel,
         penaltyEventModel: this.penaltyEventModel,
+        jobModel: this.jobModel,
         helperId,
         source: 'sos_initiation',
         jobId,
@@ -1548,6 +1549,7 @@ export class SosBackupService implements OnModuleInit, OnModuleDestroy {
       await removeCancellationTimestamp({
         helperModel: this.helperModel,
         penaltyEventModel: this.penaltyEventModel,
+        jobModel: this.jobModel,
         helperId,
         near: (sos as any).created_at ? new Date((sos as any).created_at) : null,
         sosId: String(sos._id),

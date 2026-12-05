@@ -18,6 +18,11 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { useThemeColors } from '@/components/ui';
 import apiClient from '@/services/api-client';
+import {
+  consumePendingColdStartNotificationRoute,
+  markSplashComplete,
+  waitForColdStartPushCheck,
+} from '@/utils/notification-route';
 
 const { width, height } = Dimensions.get('window');
 
@@ -100,6 +105,29 @@ export default function SplashScreen() {
     ).start();
 
     // 3. Tự động chuyển trang sau khi hết thời gian splash (1.8s) và auth đã hydrate xong
+    const finishNavigation = async () => {
+      await waitForColdStartPushCheck(400);
+      const curr = useAuthStore.getState();
+      const baseTab =
+        curr.isAuthenticated && curr.user?.active_role === 'helper'
+          ? '/(helper)/dashboard'
+          : '/(customer)/home';
+      router.replace(baseTab);
+      markSplashComplete();
+
+      if (curr.isAuthenticated && curr.user) {
+        const pendingRoute = consumePendingColdStartNotificationRoute(
+          curr.user.active_role,
+          (curr.user as { roles?: string[] } | null)?.roles,
+        );
+        if (pendingRoute) {
+          setTimeout(() => {
+            router.push(pendingRoute as never);
+          }, 50);
+        }
+      }
+    };
+
     const navigateNext = () => {
       if (hasNavigated.current) return;
 
@@ -110,22 +138,14 @@ export default function SplashScreen() {
           if (!curr.isLoading && !hasNavigated.current) {
             hasNavigated.current = true;
             unsub();
-            if (curr.isAuthenticated && curr.user?.active_role === 'helper') {
-              router.replace('/(helper)/dashboard');
-            } else {
-              router.replace('/(customer)/home');
-            }
+            void finishNavigation();
           }
         });
         return;
       }
 
       hasNavigated.current = true;
-      if (state.isAuthenticated && state.user?.active_role === 'helper') {
-        router.replace('/(helper)/dashboard');
-      } else {
-        router.replace('/(customer)/home');
-      }
+      void finishNavigation();
     };
 
     const timer = setTimeout(navigateNext, 1800);

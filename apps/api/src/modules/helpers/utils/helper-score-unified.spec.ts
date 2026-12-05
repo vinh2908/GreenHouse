@@ -31,6 +31,7 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
   const serviceId = new Types.ObjectId();
   const helperNoCoords = {
     service_ids: [serviceId],
+    completed_jobs: 50,
     rating: 4.25,
     verification_status: 'approved',
     location: undefined,
@@ -38,12 +39,12 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
   };
   const jobNoCoords = { service_id: serviceId, address: undefined };
   const profileNoCoords = {
-    service_ids: [serviceId],
+    completed_jobs: 50,
+    helperCancels: 0,
     rating: 4.25,
-    verification_status: 'approved',
   };
 
-  it('thợ A không có tọa độ: gợi ý = xếp hạng admin = 57 (0 + 30 + 17 + 10)', () => {
+  it('thợ A không có tọa độ: gợi ý = xếp hạng admin = 57 (0 + 25 + 17 + 15)', () => {
     const utility = matching.computeUtilityScore(helperNoCoords, jobNoCoords);
     expect(utility.distance_km).toBe(-1);
 
@@ -52,9 +53,9 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
 
     expect(adminInput).toEqual({
       distanceKm: -1,
-      hasService: true,
+      completedJobs: 50,
+      helperCancels: 0,
       rating: 4.25,
-      isVerified: true,
       cancellationsInWindow: 0,
     });
     expect(utility.score).toBe(57);
@@ -79,9 +80,9 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
     // không đo được khoảng cách; khi có cùng input thì số trùng nhau).
     const direct = computeHelperScore({
       distanceKm: 6,
-      hasService: true,
+      completedJobs: 50,
+      helperCancels: 0,
       rating: 4.25,
-      isVerified: true,
       cancellationsInWindow: 0,
     });
     expect(direct.total).toBe(85);
@@ -104,11 +105,11 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
     expect(utility.score).toBe(adminResult.total);
   });
 
-  it('thợ cách 2km, rating 5, đã KYC, đúng chuyên môn: gợi ý = 96, admin = 60 — chênh 36đ đúng bằng điểm khoảng cách, theo thiết kế', () => {
+  it('thợ cách 2km, rating 5, 50 việc, 0 tự hủy: gợi ý = 96, admin = 60 — chênh 36đ đúng bằng điểm khoảng cách, theo thiết kế', () => {
     const profileTop = {
-      service_ids: [serviceId],
+      completed_jobs: 50,
+      helperCancels: 0,
       rating: 5,
-      verification_status: 'approved',
     };
     const helperTop = {
       ...profileTop,
@@ -122,16 +123,16 @@ describe('G8/B87 — 1 công thức điểm thợ cho cả gợi ý và xếp h�
 
     const utility = matching.computeUtilityScore(helperTop, jobTop);
     expect(utility.distance_km).toBe(2);
-    // 36 (khoảng cách 2km) + 30 (đúng chuyên môn) + 20 (rating 5) + 10 (KYC) = 96
+    // 36 (khoảng cách 2km) + 25 (50 việc) + 20 (rating 5) + 15 (100% hoàn thành) = 96
     expect(utility.score).toBe(96);
 
     // Đường admin không có đơn tham chiếu → distanceKm = −1 → 0đ khoảng cách
-    // THEO THIẾT KẾ (quyết định (c) của chủ 2026-11-07, G8/H6), KHÔNG phải bug.
+    // THEO THIẾT KẾ, KHÔNG phải bug.
     const adminInput = helperScoreInputFromProfile(profileTop, 0);
     expect(adminInput.distanceKm).toBe(-1);
     const adminResult = computeHelperScore(adminInput);
-    expect(adminResult.breakdown).toEqual({ distance: 0, skill: 30, rating: 20, kyc: 10 });
-    // 0 + 30 + 20 + 10 = 60
+    expect(adminResult.breakdown).toEqual({ distance: 0, jobs: 25, rating: 20, completion: 15 });
+    // 0 + 25 + 20 + 15 = 60
     expect(adminResult.total).toBe(60);
 
     // Chênh lệch đúng bằng điểm khoảng cách của gợi ý — và chỉ phần đó.

@@ -477,15 +477,15 @@ function computeAdminHelperScore(hp: any): number {
   const hasPrecomputedOnly =
     typeof hp?.score === 'number' &&
     Number.isFinite(hp.score) &&
-    hp?.service_ids === undefined &&
-    hp?.verification_status === undefined &&
+    hp?.completed_jobs === undefined &&
     hp?.rating === undefined;
   if (hasPrecomputedOnly) {
     return hp.score;
   }
   const cfg = helperScoreConfigFromEnv(key => process.env[key]);
   const cancels = countAdminHelperCancellations(hp, cfg.windowDays);
-  const input = helperScoreInputFromProfile(hp, cancels);
+  const helperCancels = Number(hp?.helperCancels ?? hp?.helper_cancels ?? 0) || 0;
+  const input = helperScoreInputFromProfile(hp, cancels, helperCancels);
   return computeHelperScore(input, cfg).total;
 }
 
@@ -1105,11 +1105,20 @@ export class AdminExportService {
       };
     });
 
+    const helperCancelCountMap = new Map<string, number>();
+    for (const j of jobs as any[]) {
+      if (j.status === 'cancelled' && j.cancelled_by_role === 'helper' && j.helper_id) {
+        const hId = String(j.helper_id);
+        helperCancelCountMap.set(hId, (helperCancelCountMap.get(hId) ?? 0) + 1);
+      }
+    }
+
     const scoreCfg = helperScoreConfigFromEnv(key => process.env[key]);
     const formattedHelpers = helperProfiles.map((hp: any) => {
       const usr = userMap.get(String(hp.user_id));
       const wal = walletByUserMap.get(String(hp.user_id));
       const cancels = countAdminHelperCancellations(hp, scoreCfg.windowDays);
+      const helperCancels = helperCancelCountMap.get(String(hp.user_id)) ?? 0;
       return {
         id: String(hp.user_id),
         full_name: usr?.full_name || '',
@@ -1121,6 +1130,7 @@ export class AdminExportService {
         cancellations_last_7_days: cancels,
         score: computeAdminHelperScore({
           ...hp,
+          helperCancels,
           cancellations_last_7_days: cancels,
         }),
         completed_jobs: Number(hp.completed_jobs ?? 0),

@@ -2208,8 +2208,12 @@ export default function JobDetailScreen() {
                           }}
                         >
                           {lang === 'en'
-                            ? `Selected ${selectedCount}/${needed} helpers — select ${remaining} more`
-                            : `Đã chọn ${selectedCount}/${needed} thợ — chọn thêm ${remaining} thợ nữa`}
+                            ? (job.total_price ?? 0) > 0
+                              ? `Selected ${selectedCount}/${needed} helpers · Subtotal ${(job.total_price ?? 0).toLocaleString('vi-VN')}₫ — select ${remaining} more`
+                              : `Selected ${selectedCount}/${needed} helpers — select ${remaining} more`
+                            : (job.total_price ?? 0) > 0
+                              ? `Đã chọn ${selectedCount}/${needed} thợ · Tạm tính ${(job.total_price ?? 0).toLocaleString('vi-VN')}₫ — chọn thêm ${remaining} thợ nữa`
+                              : `Đã chọn ${selectedCount}/${needed} thợ — chọn thêm ${remaining} thợ nữa`}
                         </Text>
                       </View>
                     );

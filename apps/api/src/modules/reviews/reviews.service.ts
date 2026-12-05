@@ -16,8 +16,10 @@ import { JobStatus } from '@homemate/types';
 import { NOTIFICATION_TYPES } from '@homemate/constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
+  computeCompletionRatePercent,
   computeHelperScore,
   countCancellationsInWindow,
+  countHelperSelfCancellations,
   helperScoreConfigFromEnv,
   helperScoreInputFromProfile,
   pruneCancellationTimestamps,
@@ -103,12 +105,20 @@ export class ReviewsService {
         config.windowDays,
       );
       const count = countCancellationsInWindow(pruned, now, config.windowDays);
-      const result = computeHelperScore(helperScoreInputFromProfile(profile, count), config);
+      const helperCancels = await countHelperSelfCancellations(this.jobModel, helperId);
+      const result = computeHelperScore(
+        helperScoreInputFromProfile(profile, count, helperCancels),
+        config,
+      );
       profile.cancellation_timestamps = pruned;
       profile.cancellations_last_7_days = count;
       profile.penalty_points = result.penaltyPoints;
       profile.performance_score = result.total;
       profile.score_breakdown = result.breakdown;
+      profile.completion_rate = computeCompletionRatePercent(
+        profile.completed_jobs ?? 0,
+        helperCancels,
+      );
       profile.score_updated_at = now;
       await profile.save();
     } catch (err) {

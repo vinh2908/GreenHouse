@@ -5,7 +5,9 @@ import {
   HelperScoreConfig,
   HelperScoreResult,
   cancellationPenaltyPoints,
+  computeCompletionRatePercent,
   computeHelperScore,
+  countHelperSelfCancellations,
   helperScoreConfigFromEnv,
   helperScoreInputFromProfile,
   pruneCancellationTimestamps,
@@ -20,19 +22,15 @@ export interface CancellationScoreSummary extends HelperScoreResult {
 
 /**
  * Ghi nhận 1 lần hủy DO THỢ KHỞI XƯỚNG (hủy đơn thường sau khi chốt, hoặc gửi
- * SOS Backup) rồi tính lại điểm thợ bằng CÔNG THỨC DUY NHẤT (G8/B87 —
- * computeHelperScore, Distance 40 / Skill 30 / Rating 20 / KYC 10, trừ phạt
- * hủy đơn vượt ngưỡng):
- *  1. Cắt các mốc hủy ngoài cửa sổ trượt, thêm mốc mới vào HelperProfile.
- *  2. Tính lại penalty + performance_score (snapshot) trên hồ sơ.
- *  3. Nếu lần hủy này làm phát sinh điểm trừ → ghi HelperPenaltyEvent (audit admin).
- * Trả về tóm tắt điểm để nơi gọi hiển thị cảnh báo cho thợ; null nếu thợ chưa có hồ sơ.
- * Hàm này KHÔNG ném lỗi ra ngoài ý muốn — nơi gọi vẫn nên bọc try/catch để việc
- * ghi điểm không bao giờ chặn luồng hủy đơn/SOS chính.
+ * SOS Backup) rồi tính lại điểm thợ bằng CÔNG THỨC DUY NHẤT (R41 —
+ * computeHelperScore: Distance 40 / Jobs 25 / Rating 20 / Completion 15, trừ phạt
+ * hủy đơn vượt ngưỡng) đồng thời cập nhật `completion_rate`.
  */
 export async function recordHelperCancellation(args: {
   helperModel: Model<HelperProfileDocument>;
   penaltyEventModel?: Model<HelperPenaltyEventDocument>;
+  jobModel?: { countDocuments?: (filter: any) => any };
+  helperCancels?: number;
   helperId: string;
   source: 'job_cancel' | 'sos_initiation';
   jobId: string;
@@ -49,13 +47,6 @@ export async function recordHelperCancellation(args: {
     .exec();
   if (!profile) return null;
 
-  // H2 (R11): SOS ĐƯỢC tính vào cửa sổ hủy 7 ngày (điểm UY TÍN) như hủy đơn
-  // thường — 1 lần SOS = 1 lần thợ không thể hoàn thành đơn (xem comment
-  // trong createSos, sos-backup.service.ts). Nhánh này KHÔNG cộng
-  // late_cancellation_count / risk_score cho chính đơn SOS (phần "không bị
-  // phạt" của SOS) — hai trường đó chỉ được cộng trong cancelJob khi thợ hủy
-  // đơn thường, không nằm trong hàm này. Vì vậy SOS đi chung đường code với
-  // hủy đơn thường ở dưới: append mốc mới rồi recompute điểm.
   const pruned = pruneCancellationTimestamps(
     profile.cancellation_timestamps ?? [],
     now,
@@ -63,8 +54,10 @@ export async function recordHelperCancellation(args: {
   );
   const penaltyBefore = cancellationPenaltyPoints(pruned.length, config);
   const timestamps = [...pruned, now];
+  const helperCancels =
+    args.helperCancels ?? (await countHelperSelfCancellations(args.jobModel, args.helperId));
   const result = computeHelperScore(
-    helperScoreInputFromProfile(profile, timestamps.length),
+    helperScoreInputFromProfile(profile, timestamps.length, helperCancels),
     config,
   );
   const pointsDeductedNow = Math.max(0, result.penaltyPoints - penaltyBefore);
@@ -74,6 +67,10 @@ export async function recordHelperCancellation(args: {
   profile.penalty_points = result.penaltyPoints;
   profile.performance_score = result.total;
   profile.score_breakdown = result.breakdown;
+  profile.completion_rate = computeCompletionRatePercent(
+    profile.completed_jobs ?? 0,
+    helperCancels,
+  );
   profile.score_updated_at = now;
   await profile.save();
 

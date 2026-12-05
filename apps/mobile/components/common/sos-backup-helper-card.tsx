@@ -268,15 +268,15 @@ export function SosBackupHelperCard({
                     : '',
               })}
             </Text>
-            {/* R13-N2-I3: thợ phải đối chiếu được tổng điểm — hiện chi tiết
-                4 tiêu chí + điểm trừ phạt ngay dưới tổng điểm. */}
+            {/* R41: thợ phải đối chiếu được tổng điểm — hiện chi tiết
+                4 tiêu chí mới (Khoảng cách 40 / Số đơn 25 / Đánh giá 20 / Hoàn thành 15) + điểm trừ phạt. */}
             {profile?.score_breakdown && (
               <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 18 }}>
                 {t('sos_helper.score_breakdown', {
                   distance: profile.score_breakdown.distance ?? 0,
-                  skill: profile.score_breakdown.skill ?? 0,
+                  jobs: profile.score_breakdown.jobs ?? 0,
                   rating: profile.score_breakdown.rating ?? 0,
-                  kyc: profile.score_breakdown.kyc ?? 0,
+                  completion: profile.score_breakdown.completion ?? 0,
                   penalty:
                     (profile?.penalty_points ?? 0) > 0
                       ? t('sos_helper.score_penalty_suffix', { points: profile.penalty_points })

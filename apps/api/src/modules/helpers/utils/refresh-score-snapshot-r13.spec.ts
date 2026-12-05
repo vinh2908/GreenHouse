@@ -18,13 +18,15 @@ describe('refreshHelperScoreSnapshot — R13-N2-I2 lazy refresh on read', () => 
     const base: Record<string, unknown> = {
       user_id: new Types.ObjectId(),
       service_ids: [],
+      completed_jobs: 0,
+      completion_rate: 50,
       rating: null,
       verification_status: 'unsubmitted',
       cancellation_timestamps: [],
       cancellations_last_7_days: 0,
       penalty_points: 0,
-      performance_score: 12,
-      score_breakdown: { distance: 0, skill: 12, rating: 0, kyc: 0 },
+      performance_score: 7.5,
+      score_breakdown: { distance: 0, jobs: 0, rating: 0, completion: 7.5 },
       score_updated_at: new Date(),
       save: jest.fn(async () => true),
     };
@@ -37,8 +39,8 @@ describe('refreshHelperScoreSnapshot — R13-N2-I2 lazy refresh on read', () => 
     } as any;
   }
 
-  it('KYC approved after creation: stored 12 → refreshed 22 (KYC +10), saved once', async () => {
-    const profile = makeProfile({ verification_status: 'approved' });
+  it('completed_jobs increased (0 → 10): stored 7.5 → refreshed 20 (jobs 5 + completion 15), saved once', async () => {
+    const profile = makeProfile({ completed_jobs: 10 });
     const helperModel = makeHelperModel(profile);
 
     const out = await refreshHelperScoreSnapshot({
@@ -47,29 +49,29 @@ describe('refreshHelperScoreSnapshot — R13-N2-I2 lazy refresh on read', () => 
     });
 
     expect(out).toBe(profile);
-    expect(profile.performance_score).toBe(22);
-    expect(profile.score_breakdown).toEqual({ distance: 0, skill: 12, rating: 0, kyc: 10 });
+    expect(profile.performance_score).toBe(20);
+    expect(profile.completion_rate).toBe(100);
+    expect(profile.score_breakdown).toEqual({ distance: 0, jobs: 5, rating: 0, completion: 15 });
     expect(profile.save).toHaveBeenCalledTimes(1);
   });
 
-  it('service registered after creation: skill 12 → 30, total 42 → 60', async () => {
+  it('rating + jobs reached 5★ / 50 jobs: total 40 → 60', async () => {
     const profile = makeProfile({
-      service_ids: [new Types.ObjectId()],
+      completed_jobs: 50,
       rating: 5,
-      verification_status: 'approved',
-      performance_score: 42,
-      score_breakdown: { distance: 0, skill: 12, rating: 20, kyc: 10 },
+      performance_score: 40,
+      score_breakdown: { distance: 0, jobs: 25, rating: 0, completion: 15 },
     });
     const helperModel = makeHelperModel(profile);
 
     await refreshHelperScoreSnapshot({ helperModel, helperId: String(profile.user_id) });
 
     expect(profile.performance_score).toBe(60);
-    expect(profile.score_breakdown).toEqual({ distance: 0, skill: 30, rating: 20, kyc: 10 });
+    expect(profile.score_breakdown).toEqual({ distance: 0, jobs: 25, rating: 20, completion: 15 });
     expect(profile.save).toHaveBeenCalledTimes(1);
   });
 
-  it('penalty timestamp aged out of the 7-day window: 4 → 3 cancels, score 37 → 42, stamp pruned', async () => {
+  it('penalty timestamp aged out of the 7-day window: 4 → 3 cancels, score 55 → 60, stamp pruned', async () => {
     const now = new Date();
     const day = 24 * 60 * 60 * 1000;
     const oldStamp = new Date(now.getTime() - 8 * day);
@@ -80,13 +82,14 @@ describe('refreshHelperScoreSnapshot — R13-N2-I2 lazy refresh on read', () => 
       oldStamp,
     ];
     const profile = makeProfile({
+      completed_jobs: 50,
+      completion_rate: 100,
       rating: 5,
-      verification_status: 'approved',
       cancellation_timestamps: stamps,
       cancellations_last_7_days: 4,
       penalty_points: 5,
-      performance_score: 37,
-      score_breakdown: { distance: 0, skill: 12, rating: 20, kyc: 10 },
+      performance_score: 55,
+      score_breakdown: { distance: 0, jobs: 25, rating: 20, completion: 15 },
     });
     const helperModel = makeHelperModel(profile);
 
@@ -96,22 +99,23 @@ describe('refreshHelperScoreSnapshot — R13-N2-I2 lazy refresh on read', () => 
     expect(profile.cancellation_timestamps).not.toContain(oldStamp);
     expect(profile.cancellations_last_7_days).toBe(3);
     expect(profile.penalty_points).toBe(0);
-    expect(profile.performance_score).toBe(42);
+    expect(profile.performance_score).toBe(60);
     expect(profile.save).toHaveBeenCalledTimes(1);
   });
 
   it('already-current snapshot: no save at all', async () => {
     const profile = makeProfile({
+      completed_jobs: 50,
+      completion_rate: 100,
       rating: 5,
-      verification_status: 'approved',
-      performance_score: 42,
-      score_breakdown: { distance: 0, skill: 12, rating: 20, kyc: 10 },
+      performance_score: 60,
+      score_breakdown: { distance: 0, jobs: 25, rating: 20, completion: 15 },
     });
     const helperModel = makeHelperModel(profile);
 
     await refreshHelperScoreSnapshot({ helperModel, helperId: String(profile.user_id) });
 
-    expect(profile.performance_score).toBe(42);
+    expect(profile.performance_score).toBe(60);
     expect(profile.save).not.toHaveBeenCalled();
   });
 

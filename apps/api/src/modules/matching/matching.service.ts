@@ -12,6 +12,8 @@ import { SOCKET_EVENTS } from '@homemate/constants';
 import {
   computeHelperScore,
   countCancellationsInWindow,
+  countHelperSelfCancellations,
+  countHelperSelfCancellationsBatch,
   helperScoreConfigFromEnv,
 } from '../helpers/utils/helper-score';
 
@@ -64,13 +66,12 @@ export class MatchingService {
   /**
    * Tính điểm số tương thích giữa 1 Thợ và 1 Công việc (0 - 100 điểm)
    */
-  // G8/B87: 1 công thức điểm thợ duy nhất — helpers/utils/helper-score.ts
-  // (computeHelperScore, Distance 40 + Skill 30 + Rating 20 + KYC 10).
-  // Hàm này chỉ trích xuất đầu vào từ helper/job rồi gọi hàm dùng chung
-  // (cùng hàm mà đường xếp hạng admin dùng).
+  // R41: 1 công thức điểm thợ duy nhất — helpers/utils/helper-score.ts
+  // (computeHelperScore, Distance 40 + Jobs 25 + Rating 20 + Completion 15).
   public computeUtilityScore(
     helper: any,
     job: any,
+    helperCancels?: number,
   ): { score: number; distance_km: number; reasons: string[] } {
     const jobCoords = job.address?.location?.coordinates; // [lon, lat]
     const helperCoords = helper.location?.coordinates;
@@ -78,23 +79,17 @@ export class MatchingService {
     const distanceKm = hasCoords
       ? this.calculateDistanceKm(helperCoords[1], helperCoords[0], jobCoords[1], jobCoords[0])
       : -1;
-    const jobServiceId = job.service_id?._id?.toString() || job.service_id?.toString();
-    const hasService = (helper.service_ids || []).some(
-      (sId: any) => sId.toString() === jobServiceId,
-    );
-    // R13-N2-I1: dùng cấu hình env như mọi đường ghi điểm khác
-    // (record-cancellation / reviews / admin) thay vì hard-code default —
-    // hôm nay các biến env chưa được đặt nên không đổi hành vi, nhưng khi
-    // chủ đổi ngưỡng/phạt thì gợi ý phải đổi theo.
     const config = helperScoreConfigFromEnv(key => process.env[key]);
+    const resolvedCancels =
+      typeof helperCancels === 'number'
+        ? helperCancels
+        : Number(helper.helperCancels ?? helper.helper_cancels ?? 0) || 0;
     const result = computeHelperScore(
       {
         distanceKm,
-        hasService,
+        completedJobs: Number(helper.completed_jobs ?? 0) || 0,
+        helperCancels: resolvedCancels,
         rating: helper.rating || 0,
-        isVerified: helper.verification_status === VerificationStatus.APPROVED,
-        // G8: gợi ý và xếp hạng dùng cùng 1 hàm + cùng quy tắc phạt hủy đơn —
-        // thợ đang bị phạt phải bị trừ điểm ở cả 2 nơi (≤ ngưỡng → 0, không đổi điểm).
         cancellationsInWindow: countCancellationsInWindow(
           helper.cancellation_timestamps ?? [],
           new Date(),
@@ -141,16 +136,23 @@ export class MatchingService {
     }
 
     // 3. Xây dựng ma trận điểm lợi ích Score Matrix [Helpers x Jobs]
+    const helperCancelsMap = await countHelperSelfCancellationsBatch(
+      this.jobModel,
+      onlineHelpers.map(h => (h.user_id as any)?._id ?? h.user_id),
+    );
     const scoreMatrix: number[][] = [];
     const detailsMatrix: { distance_km: number; reasons: string[] }[][] = [];
 
     for (let i = 0; i < onlineHelpers.length; i++) {
       scoreMatrix[i] = [];
       detailsMatrix[i] = [];
+      const hId = String((onlineHelpers[i].user_id as any)?._id ?? onlineHelpers[i].user_id);
+      const cancels = helperCancelsMap.get(hId) ?? 0;
       for (let j = 0; j < openJobs.length; j++) {
         const { score, distance_km, reasons } = this.computeUtilityScore(
           onlineHelpers[i],
           openJobs[j],
+          cancels,
         );
         scoreMatrix[i][j] = score;
         detailsMatrix[i][j] = { distance_km, reasons };
@@ -215,8 +217,9 @@ export class MatchingService {
       })
       .limit(20)
       .exec();
+    const helperCancels = await countHelperSelfCancellations(this.jobModel, helperId);
     for (const job of openJobs) {
-      const { score, distance_km } = this.computeUtilityScore(helper, job);
+      const { score, distance_km } = this.computeUtilityScore(helper, job, helperCancels);
       // Chỉ báo khi thợ thật sự phù hợp: điểm >= 50 hoặc (không có GPS thì
       // chỉ cần đúng dịch vụ). Tránh spam khách với thợ ở xa/điểm thấp.
       // computeUtilityScore trả distance_km = -1 khi thiếu tọa độ
@@ -285,8 +288,17 @@ export class MatchingService {
       return this.calculateDistanceKm(coords[1], coords[0], jobCoords[1], jobCoords[0]) <= 20;
     });
 
+    const helperCancelsMap = await countHelperSelfCancellationsBatch(
+      this.jobModel,
+      inArea.map(h => (h.user_id as any)?._id ?? h.user_id),
+    );
     const scored = inArea.map(h => {
-      const { score, distance_km, reasons } = this.computeUtilityScore(h, job);
+      const hId = String((h.user_id as any)?._id ?? h.user_id);
+      const { score, distance_km, reasons } = this.computeUtilityScore(
+        h,
+        job,
+        helperCancelsMap.get(hId) ?? 0,
+      );
       const user = h.user_id as any;
       return {
         job: {
