@@ -3970,7 +3970,7 @@ export class JobsService implements OnModuleInit {
           { _id: job._id },
           {
             $pull: { team: { helper_id: helperOid } },
-            $set: { status: job.status },
+            $set: { status: job.status, total_price: leadTotal + prevTeamTotal },
           },
         )
         .exec()
