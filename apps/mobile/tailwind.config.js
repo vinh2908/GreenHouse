@@ -5,15 +5,16 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primary: '#15803D',
-        'primary-vivid': '#16A34A',
-        'primary-dark': '#14532D',
-        'primary-light': '#DCFCE7',
+        primary: '#4ADE80',
+        'primary-vivid': '#22C55E',
+        'primary-dark': '#22C55E',
+        'primary-light': '#86EFAC',
+        'primary-deep': '#15803D',
         secondary: '#0F766E',
-        success: '#15803D',
+        success: '#22C55E',
         warning: '#D97706',
         error: '#DC2626',
-        canvas: '#F7F7F4',
+        canvas: '#F8FCF9',
       },
     },
   },

@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { ScalePressable } from '@/components/common/scale-pressable';
+import { ServiceIcon } from '@/components/common/service-icon';
 import { useTranslation } from '@/hooks/use-i18n';
 import { useServices } from '@/hooks/use-api';
 import { formatCurrency, I18nKey } from '@/services/i18n';
@@ -429,7 +430,9 @@ export default function AllServicesScreen() {
           >
             <EmptyState
               icon={<Search size={28} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
-              title={lang === 'en' ? 'No matching services found' : 'Không tìm thấy dịch vụ phù hợp'}
+              title={
+                lang === 'en' ? 'No matching services found' : 'Không tìm thấy dịch vụ phù hợp'
+              }
               subtitle={
                 lang === 'en'
                   ? 'Try another search term or choose "Custom Service" to post any request.'
@@ -491,23 +494,20 @@ export default function AllServicesScreen() {
                     </View>
                   )}
 
-                  {/* Icon pastel container */}
+                  {/* Icon container — unified GreenHouse SVG style */}
                   <View
                     style={{
                       width: 44,
                       height: 44,
                       borderRadius: RADII.md,
-                      backgroundColor: svc.pastelBg,
+                      backgroundColor: PALETTE.brandTint,
                       borderWidth: 1,
-                      borderColor: PALETTE.border,
+                      borderColor: PALETTE.brandBorder,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    {React.createElement(svc.icon, {
-                      size: 22,
-                      color: svc.pastelColor,
-                    })}
+                    <ServiceIcon slug={svc.slug} size={22} color={PALETTE.brandDeep} />
                   </View>
 
                   {/* Name and Price */}
@@ -526,10 +526,10 @@ export default function AllServicesScreen() {
 
                     <Text
                       style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: isCustom ? PALETTE.brand : PALETTE.inkMuted,
-                        marginTop: 4,
+                        fontSize: 13.5,
+                        fontWeight: '800',
+                        color: PALETTE.brandDeep,
+                        marginTop: 5,
                         ...TABULAR_NUMS,
                       }}
                       numberOfLines={1}

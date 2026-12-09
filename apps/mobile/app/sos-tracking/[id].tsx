@@ -270,7 +270,14 @@ export default function SosTrackingScreen() {
         </TouchableOpacity>
         <Text
           numberOfLines={1}
-          style={{ fontSize: fs(15.5), fontWeight: '900', color: '#FFFFFF', flex: 1, textAlign: 'center', marginHorizontal: 8 }}
+          style={{
+            fontSize: fs(15.5),
+            fontWeight: '900',
+            color: '#FFFFFF',
+            flex: 1,
+            textAlign: 'center',
+            marginHorizontal: 8,
+          }}
         >
           {isTerminal
             ? lang === 'en'

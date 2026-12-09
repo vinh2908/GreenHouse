@@ -28,13 +28,7 @@ import {
 import { useSupportSocket } from '@/hooks/use-socket';
 import { getSupportFaqs } from '@/components/common/support-faq';
 import { useTranslation } from '@/hooks/use-i18n';
-import {
-  COLORS,
-  PALETTE,
-  ScreenHeader,
-  LoadingSpinner,
-  useThemeColors,
-} from '@/components/ui';
+import { COLORS, PALETTE, ScreenHeader, LoadingSpinner, useThemeColors } from '@/components/ui';
 
 // Bong bóng cục bộ (FAQ tĩnh, không lưu server)
 interface LocalBubble {

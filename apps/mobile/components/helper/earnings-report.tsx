@@ -34,10 +34,9 @@ function ChangeChip({ percent, lang }: { percent: number | null; lang?: string }
       }}
     >
       <Text
-        style={{ fontSize: fs(12), fontWeight: '800', color: up ? COLORS.success : COLORS.error }}
+        style={{ fontSize: fs(12.5), fontWeight: '800', color: up ? PALETTE.brandDeep : COLORS.error }}
       >
-        {up ? '▲' : '▼'} {up ? '+' : ''}
-        {percent}% {lang === 'en' ? 'vs prior period' : 'so với kỳ trước'}
+        {`${up ? '▲' : '▼'} ${up ? '+' : ''}${percent}% ${lang === 'en' ? 'vs prior period' : 'so với kỳ trước'}`}
       </Text>
     </View>
   );
@@ -156,24 +155,33 @@ export function EarningsReport() {
           style={{
             flexDirection: 'row',
             alignItems: 'flex-end',
-            height: 110,
+            height: 116,
             gap: 6,
           }}
         >
           {report.week.days.map((d, i) => {
-            const heightPct = Math.max(3, (Math.max(0, d.amount) / weekMax) * 100);
+            const heightPct = d.amount > 0 ? Math.max(14, (d.amount / weekMax) * 100) : 10;
             const isToday = d.date === vnDateKey();
             return (
               <View key={d.date} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                <Text style={{ fontSize: fs(9.5), color: tc.textMuted, fontWeight: '600' }}>
-                  {d.amount > 0 ? `${Math.round(d.amount / 1000)}k` : ''}
+                <Text
+                  style={{
+                    fontSize: fs(10.5),
+                    color: d.amount > 0 ? PALETTE.ink : PALETTE.inkMuted,
+                    fontWeight: '700',
+                    ...TABULAR_NUMS,
+                  }}
+                >
+                  {d.amount > 0 ? `${Math.round(d.amount / 1000)}k` : '0'}
                 </Text>
                 <View
                   style={{
                     width: '100%',
-                    height: 70,
+                    height: 74,
                     justifyContent: 'flex-end',
-                    backgroundColor: tc.subtle,
+                    backgroundColor: '#F1F5F9',
+                    borderWidth: 1,
+                    borderColor: '#CBD5E1',
                     borderRadius: 8,
                     overflow: 'hidden',
                   }}
@@ -181,16 +189,22 @@ export function EarningsReport() {
                   <View
                     style={{
                       height: `${heightPct}%`,
-                      backgroundColor: isToday ? PALETTE.brand : PALETTE.brandBorder,
-                      borderRadius: 8,
+                      minHeight: 8,
+                      backgroundColor:
+                        d.amount > 0
+                          ? isToday
+                            ? PALETTE.brand
+                            : PALETTE.brandBright
+                          : '#94A3B8',
+                      borderRadius: 6,
                     }}
                   />
                 </View>
                 <Text
                   style={{
-                    fontSize: fs(11),
-                    fontWeight: isToday ? '800' : '600',
-                    color: isToday ? COLORS.primaryDark : COLORS.gray[500],
+                    fontSize: fs(11.5),
+                    fontWeight: isToday ? '800' : '700',
+                    color: isToday ? PALETTE.brandDeep : PALETTE.inkSecondary,
                   }}
                 >
                   {weekLabels[i]}
@@ -214,27 +228,36 @@ export function EarningsReport() {
             {fmt(report.month.total)}₫
           </Text>
         </View>
-        <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-          {lang === 'en' ? 'From ' : 'Từ '}
-          {report.month.jobs_earning_count}{' '}
-          {lang === 'en' ? 'income entries · Prev month: ' : 'khoản thu nhập · Tháng trước: '}
-          {fmt(report.month.prev_month_total)}₫
+        <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary, fontWeight: '600', ...TABULAR_NUMS }}>
+          {`${lang === 'en' ? 'From' : 'Từ'} ${report.month.jobs_earning_count} ${lang === 'en' ? 'income entries · Prev month:' : 'khoản thu nhập · Tháng trước:'} ${fmt(report.month.prev_month_total)}₫`}
         </Text>
         <ChangeChip percent={report.month.change_percent} lang={lang} />
 
         <View
-          style={{ flexDirection: 'row', alignItems: 'flex-end', height: 64, gap: 8, marginTop: 4 }}
+          style={{ flexDirection: 'row', alignItems: 'flex-end', height: 76, gap: 8, marginTop: 6 }}
         >
           {report.month.by_week.map(w => {
-            const heightPct = Math.max(4, (Math.max(0, w.amount) / monthWeekMax) * 100);
+            const heightPct = w.amount > 0 ? Math.max(16, (w.amount / monthWeekMax) * 100) : 12;
             return (
               <View key={w.week} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                <Text
+                  style={{
+                    fontSize: fs(10.5),
+                    fontWeight: '700',
+                    color: w.amount > 0 ? PALETTE.ink : PALETTE.inkMuted,
+                    ...TABULAR_NUMS,
+                  }}
+                >
+                  {w.amount > 0 ? `${Math.round(w.amount / 1000)}k` : '0đ'}
+                </Text>
                 <View
                   style={{
                     width: '100%',
-                    height: 40,
+                    height: 44,
                     justifyContent: 'flex-end',
-                    backgroundColor: tc.subtle,
+                    backgroundColor: '#F1F5F9',
+                    borderWidth: 1,
+                    borderColor: '#CBD5E1',
                     borderRadius: 8,
                     overflow: 'hidden',
                   }}
@@ -242,14 +265,14 @@ export function EarningsReport() {
                   <View
                     style={{
                       height: `${heightPct}%`,
-                      backgroundColor: COLORS.secondary,
-                      borderRadius: 8,
+                      minHeight: 8,
+                      backgroundColor: w.amount > 0 ? PALETTE.brand : '#94A3B8',
+                      borderRadius: 6,
                     }}
                   />
                 </View>
-                <Text style={{ fontSize: fs(11), fontWeight: '600', color: tc.textMuted }}>
-                  {lang === 'en' ? 'Wk ' : 'Tuần '}
-                  {w.week}
+                <Text style={{ fontSize: fs(11.5), fontWeight: '700', color: PALETTE.inkSecondary }}>
+                  {`${lang === 'en' ? 'Wk' : 'Tuần'} ${w.week}`}
                 </Text>
               </View>
             );
@@ -355,7 +378,7 @@ export function EarningsReport() {
       </Card>
 
       {/* R38: chỉ ghi chú số liệu là thu nhập ròng (đã trừ phí sàn đối với đơn tiền mặt). */}
-      <Text style={{ fontSize: fs(11.5), color: tc.textMuted }}>
+      <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600', lineHeight: 19 }}>
         {lang === 'en'
           ? '* Figures represent net earnings (platform fees deducted).'
           : '* Số liệu là thu nhập ròng (đã trừ phí sàn đối với đơn tiền mặt).'}

@@ -61,11 +61,7 @@ export default function PolicyInsuranceScreen() {
       <ScreenHeader
         title={lang === 'en' ? 'Privacy & Insurance' : 'Bảo mật & Bảo hiểm'}
         right={
-          <Badge
-            label={lang === 'en' ? '100% Guaranteed' : 'Bảo đảm 100%'}
-            tone="success"
-            pill
-          />
+          <Badge label={lang === 'en' ? '100% Guaranteed' : 'Bảo đảm 100%'} tone="success" pill />
         }
       />
 
@@ -233,8 +229,8 @@ export default function PolicyInsuranceScreen() {
               </Text>
               <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
                 {lang === 'en'
-                  ? '• Green House connects households with verified helpers for home cleaning, electrical, plumbing, air conditioning, and emergency SOS repairs.\n• Customers can post jobs to receive helper quotes or choose fixed-price booking. All helpers are required to complete identity e-KYC verification before accepting jobs.'
-                  : '• Green House cung cấp nền tảng kết nối nhu cầu giúp việc nhà, vệ sinh công nghiệp, sửa điện nước, điện lạnh và cứu hộ sự cố khẩn cấp SOS.\n• Khách hàng có thể đăng việc nhận báo giá hoặc đặt theo giá cam kết niêm yết. Mọi đối tác thợ bắt buộc hoàn thành xác thực danh tính e-KYC trước khi nhận việc.'}
+                  ? '• Green House connects households with verified helpers for home cleaning, electrical, plumbing, air conditioning, and emergency SOS repairs.\n• Customers choose their service tier or fixed-price booking, and the system automatically matches an eligible helper. All helpers must complete identity e-KYC verification before accepting jobs.'
+                  : '• Green House cung cấp nền tảng kết nối nhu cầu giúp việc nhà, vệ sinh công nghiệp, sửa điện nước, điện lạnh và cứu hộ sự cố khẩn cấp SOS.\n• Khách hàng chọn hạng thợ hoặc đặt theo giá cam kết niêm yết để hệ thống tự động ghép thợ phù hợp. Mọi đối tác thợ bắt buộc hoàn thành xác thực danh tính e-KYC trước khi nhận việc.'}
               </Text>
             </Card>
 

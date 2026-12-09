@@ -2,15 +2,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Badge,
-  Button,
-  Input,
-  Card,
-  NoticeBanner,
-  ScreenHeader,
-  PALETTE,
-} from '@/components/ui';
+import { Badge, Button, Input, Card, NoticeBanner, ScreenHeader, PALETTE } from '@/components/ui';
 import apiClient from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
@@ -92,7 +84,9 @@ export default function FeedbackScreen() {
                 />
               )}
             </Card>
-            <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink, marginTop: 4 }}>
+            <Text
+              style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink, marginTop: 4 }}
+            >
               {lang === 'en' ? 'Submitted feedback' : 'Góp ý đã gửi'}
             </Text>
             {history.isError && (

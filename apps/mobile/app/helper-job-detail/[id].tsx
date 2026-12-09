@@ -386,8 +386,8 @@ export default function HelperJobDetailScreen() {
           subtitle={
             isCancelled
               ? lang === 'en'
-                ? 'This job was cancelled, so its details can no longer be opened. The cancellation reason is shown to the customer, the assigned helper, and helpers who quoted on it.'
-                : 'Đơn đã bị hủy nên không còn mở được chi tiết nữa. Lý do hủy chỉ hiển thị cho khách đặt đơn, thợ được giao và thợ đã báo giá.'
+                ? 'This job was cancelled, so its details can no longer be opened. The cancellation reason is shown to the customer, the assigned helper, and helpers who registered.'
+                : 'Đơn đã bị hủy nên không còn mở được chi tiết nữa. Lý do hủy chỉ hiển thị cho khách đặt đơn, thợ được giao và thợ đã đăng ký.'
               : lang === 'en'
                 ? 'This job was cancelled, expired, or has already been assigned to another helper.'
                 : 'Đơn đã bị hủy, đã hết hạn hoặc đã được giao cho thợ khác.'
@@ -493,7 +493,14 @@ export default function HelperJobDetailScreen() {
     | undefined;
   const formulaRangeCard = helperPricePreview ? (
     <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 4 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+        }}
+      >
         <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
           {lang === 'en'
             ? `Price (${helperPricePreview.tier_label}): ${formatCurrency(helperPricePreview.total_price, 'en')}₫`
@@ -533,8 +540,8 @@ export default function HelperJobDetailScreen() {
       </Text>
       <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 18 }}>
         {lang === 'en'
-          ? 'Final price is locked by Top 3 ranking when the customer selects a helper.'
-          : 'Giá thật chốt theo Top 3 khi khách chọn thợ'}
+          ? "Final price is locked to the customer's selected tier (+ distance fee)."
+          : 'Giá thật chốt theo hạng khách đã chọn (+ phụ thu khoảng cách)'}
       </Text>
     </Card>
   ) : null;
@@ -558,7 +565,10 @@ export default function HelperJobDetailScreen() {
       const status = (err as any)?.response?.status;
       const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
         ?.message;
-      if (status === 409 || (typeof serverMsg === 'string' && serverMsg.includes('đã có thợ khác nhận'))) {
+      if (
+        status === 409 ||
+        (typeof serverMsg === 'string' && serverMsg.includes('đã có thợ khác nhận'))
+      ) {
         Toast.show({ type: 'error', text1: 'Đơn này đã có thợ khác nhận' });
         qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
         void refetchJob();
@@ -1199,17 +1209,15 @@ export default function HelperJobDetailScreen() {
                 tone="success"
               />
             )}
-            {job.is_warranty && (
-              <Badge label={t('helper_job.warranty_badge')} tone="warning" />
-            )}
+            {job.is_warranty && <Badge label={t('helper_job.warranty_badge')} tone="warning" />}
             {job.preferred_date && (
               <Badge label={formatDate(job.preferred_date, lang)} tone="neutral" />
             )}
-            {job.preferred_time_start && (
-              <Badge label={job.preferred_time_start} tone="neutral" />
-            )}
+            {job.preferred_time_start && <Badge label={job.preferred_time_start} tone="neutral" />}
           </View>
-          <Text style={{ fontSize: fs(14.5), color: PALETTE.ink, lineHeight: 21, fontWeight: '500' }}>
+          <Text
+            style={{ fontSize: fs(14.5), color: PALETTE.ink, lineHeight: 21, fontWeight: '500' }}
+          >
             {job.description}
           </Text>
           {job.is_warranty && (
@@ -1371,7 +1379,9 @@ export default function HelperJobDetailScreen() {
                   borderColor: PALETTE.border,
                 }}
               >
-                <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, fontStyle: 'italic' }}>
+                <Text
+                  style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, fontStyle: 'italic' }}
+                >
                   "{String(jobReview.comment).trim()}"
                 </Text>
               </View>
@@ -1927,8 +1937,8 @@ export default function HelperJobDetailScreen() {
                     </View>
                     <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
                       {lang === 'en'
-                        ? 'Fixed price jobs require no bidding — tap accept to confirm immediately at the price above.'
-                        : 'Đơn giá cam kết không cần gửi báo giá — bấm nhận việc là chốt ngay với mức giá trên.'}
+                        ? 'Fixed price job — tap accept to confirm immediately at the price above.'
+                        : 'Đơn giá cam kết — bấm nhận việc là chốt ngay với mức giá trên.'}
                     </Text>
                   </>
                 )}

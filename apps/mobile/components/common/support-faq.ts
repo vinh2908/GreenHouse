@@ -10,11 +10,11 @@ export interface SupportFaq {
 export const SUPPORT_FAQS: SupportFaq[] = [
   {
     q: 'Làm thế nào để đặt lịch / đặt lại một đơn?',
-    a: 'Vào tab "Đăng việc" ở menu dưới, chọn dịch vụ, địa chỉ, thời gian và mô tả công việc — thợ gần bạn sẽ gửi báo giá để bạn chọn. Muốn đặt lại đơn cũ: mở đơn đã hoàn thành trong "Hoạt động" và bấm "Đặt lại", hoặc lưu thợ vào mục Yêu thích để đặt lại 1 chạm.',
+    a: 'Vào tab "Đăng việc" ở menu dưới, chọn dịch vụ, địa chỉ, thời gian và hạng thợ (Thường / Plus / Premium) — hệ thống sẽ tự động ghép thợ phù hợp trong khoảng 30 giây. Muốn đặt lại đơn cũ: mở đơn đã hoàn thành trong "Hoạt động" và bấm "Đặt lại", hoặc lưu thợ vào mục Yêu thích để đặt lại 1 chạm.',
   },
   {
     q: 'Thanh toán Escrow (giữ tiền bảo đảm) hoạt động thế nào?',
-    a: 'Khi bạn chọn báo giá và thanh toán online (VietQR / MoMo / ZaloPay), tiền được Green House GIỮ bảo đảm, chưa chuyển cho thợ. Chỉ khi bạn bấm "Nghiệm thu" sau khi thợ hoàn thành, tiền mới được giải ngân cho thợ. Nếu có tranh chấp, tiền vẫn được giữ an toàn cho tới khi có phán quyết.',
+    a: 'Khi đơn được ghép và thanh toán online (VietQR / MoMo / ZaloPay), tiền được Green House GIỮ bảo đảm, chưa chuyển cho thợ. Chỉ khi bạn bấm "Nghiệm thu" sau khi thợ hoàn thành, tiền mới được giải ngân cho thợ. Nếu có tranh chấp, tiền vẫn được giữ an toàn cho tới khi có phán quyết.',
   },
   {
     q: 'Tôi muốn hủy đơn thì làm sao, có mất phí không?',

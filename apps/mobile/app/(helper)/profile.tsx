@@ -176,7 +176,7 @@ export default function HelperProfileScreen() {
     loading: { label: t('kyc_status_loading'), color: tc.textMuted, bg: COLORS.gray[100] },
     unsubmitted: { label: t('kyc_status_unsubmitted'), color: COLORS.error, bg: '#FEF2F2' },
     pending: { label: t('kyc_status_pending'), color: '#D97706', bg: '#FFFBEB' },
-    approved: { label: t('kyc_status_approved'), color: COLORS.success, bg: '#ECFDF5' },
+    approved: { label: t('kyc_status_approved'), color: PALETTE.brandDeep, bg: '#F0FDF4' },
     rejected: { label: t('kyc_status_rejected'), color: COLORS.error, bg: '#FEF2F2' },
   };
 
@@ -227,8 +227,8 @@ export default function HelperProfileScreen() {
             </Text>
             <Text
               style={{
-                fontSize: fs(13.5),
-                color: PALETTE.inkMuted,
+                fontSize: fs(14),
+                color: PALETTE.inkSecondary,
                 marginTop: 3,
                 fontWeight: '600',
                 ...TABULAR_NUMS,
@@ -268,11 +268,23 @@ export default function HelperProfileScreen() {
             >
               <View style={{ alignItems: 'center', flex: 1 }}>
                 <Text
-                  style={{ fontSize: fs(19), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}
+                  style={{
+                    fontSize: fs(19),
+                    fontWeight: '800',
+                    color: PALETTE.ink,
+                    ...TABULAR_NUMS,
+                  }}
                 >
                   {completedCount}
                 </Text>
-                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
+                <Text
+                  style={{
+                    fontSize: fs(12),
+                    color: PALETTE.inkMuted,
+                    fontWeight: '600',
+                    marginTop: 2,
+                  }}
+                >
                   {t('helper_profile.completed_jobs')}
                 </Text>
               </View>
@@ -281,23 +293,47 @@ export default function HelperProfileScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Star size={16} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
                   <Text
-                    style={{ fontSize: fs(19), fontWeight: '800', color: '#B45309', ...TABULAR_NUMS }}
+                    style={{
+                      fontSize: fs(19),
+                      fontWeight: '800',
+                      color: '#B45309',
+                      ...TABULAR_NUMS,
+                    }}
                   >
                     {ratingScore > 0 ? ratingScore.toFixed(1) : '5.0'}
                   </Text>
                 </View>
-                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
+                <Text
+                  style={{
+                    fontSize: fs(12),
+                    color: PALETTE.inkMuted,
+                    fontWeight: '600',
+                    marginTop: 2,
+                  }}
+                >
                   {t('helper_profile.reputation_points')}
                 </Text>
               </View>
               <View style={{ width: 1, backgroundColor: PALETTE.border }} />
               <View style={{ alignItems: 'center', flex: 1 }}>
                 <Text
-                  style={{ fontSize: fs(19), fontWeight: '800', color: PALETTE.brand, ...TABULAR_NUMS }}
+                  style={{
+                    fontSize: fs(19),
+                    fontWeight: '800',
+                    color: PALETTE.brandDeep,
+                    ...TABULAR_NUMS,
+                  }}
                 >
                   {profile.completion_rate ?? 100}%
                 </Text>
-                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
+                <Text
+                  style={{
+                    fontSize: fs(12),
+                    color: PALETTE.inkMuted,
+                    fontWeight: '600',
+                    marginTop: 2,
+                  }}
+                >
                   {t('helper_profile.acceptance_rate')}
                 </Text>
               </View>
@@ -325,9 +361,20 @@ export default function HelperProfileScreen() {
                 backgroundColor: PALETTE.brandTint,
               }}
             >
-              <Home size={17} color={PALETTE.brand} strokeWidth={ICON_STROKE} style={{ flexShrink: 0 }} />
+              <Home
+                size={17}
+                color={PALETTE.brand}
+                strokeWidth={ICON_STROKE}
+                style={{ flexShrink: 0 }}
+              />
               <Text
-                style={{ fontSize: fs(14), fontWeight: '800', color: PALETTE.brandDeep, flexShrink: 1, textAlign: 'center' }}
+                style={{
+                  fontSize: fs(14),
+                  fontWeight: '800',
+                  color: PALETTE.brandDeep,
+                  flexShrink: 1,
+                  textAlign: 'center',
+                }}
               >
                 {isSwitching ? t('profile_switching') : t('profile_switch_customer')}
               </Text>
@@ -346,7 +393,7 @@ export default function HelperProfileScreen() {
                   color: isWorking
                     ? PALETTE.warningText
                     : effectiveOnline
-                      ? PALETTE.brand
+                      ? PALETTE.brandDeep
                       : PALETTE.inkMuted,
                   fontWeight: effectiveOnline ? '700' : '500',
                   marginTop: 2,
@@ -418,7 +465,10 @@ export default function HelperProfileScreen() {
                   },
                 });
               }}
-              trackColor={{ false: PALETTE.borderStrong, true: isWorking ? PALETTE.warning : PALETTE.brandVivid }}
+              trackColor={{
+                false: PALETTE.borderStrong,
+                true: isWorking ? PALETTE.warning : PALETTE.brandVivid,
+              }}
               thumbColor="#fff"
             />
           </Card>
@@ -539,7 +589,9 @@ export default function HelperProfileScreen() {
             ].map((item, i, arr) => (
               <MenuRow
                 key={item.label}
-                icon={<item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />}
+                icon={
+                  <item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />
+                }
                 label={item.label}
                 subtitle={item.subtitle}
                 divider={i < arr.length - 1}
@@ -578,9 +630,9 @@ export default function HelperProfileScreen() {
           <Text
             style={{
               textAlign: 'center',
-              fontSize: fs(12),
-              color: PALETTE.inkMuted,
-              fontWeight: '500',
+              fontSize: fs(13),
+              color: PALETTE.inkSecondary,
+              fontWeight: '600',
             }}
           >
             {t('helper_profile.footer_version')}

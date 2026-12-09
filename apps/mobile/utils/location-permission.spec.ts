@@ -32,11 +32,19 @@ Module._load = function patchedLoad(request: string, parent: unknown, isMain: bo
       Accuracy: { Balanced: 3, High: 5 },
       getForegroundPermissionsAsync: async () => {
         getPermCalls += 1;
-        return { status: currentPermStatus, granted: currentPermStatus === 'granted', canAskAgain: currentCanAskAgain };
+        return {
+          status: currentPermStatus,
+          granted: currentPermStatus === 'granted',
+          canAskAgain: currentCanAskAgain,
+        };
       },
       requestForegroundPermissionsAsync: async () => {
         requestPermCalls += 1;
-        return { status: currentPermStatus, granted: currentPermStatus === 'granted', canAskAgain: currentCanAskAgain };
+        return {
+          status: currentPermStatus,
+          granted: currentPermStatus === 'granted',
+          canAskAgain: currentCanAskAgain,
+        };
       },
       getLastKnownPositionAsync: async () => {
         lastKnownCalls += 1;
@@ -46,7 +54,11 @@ Module._load = function patchedLoad(request: string, parent: unknown, isMain: bo
         currentPosCalls += 1;
         // Simulate GPS hang that would wait 2500ms if wrongly called while denied
         return new Promise(resolve =>
-          setTimeout(() => resolve({ coords: { latitude: 16.05, longitude: 108.18 }, timestamp: Date.now() }), 1500),
+          setTimeout(
+            () =>
+              resolve({ coords: { latitude: 16.05, longitude: 108.18 }, timestamp: Date.now() }),
+            1500,
+          ),
         );
       },
     };
@@ -101,10 +113,17 @@ async function run() {
       );
     }
     if (elapsedMs > 500) {
-      throw new Error(`Denied syncs took too long (${elapsedMs}ms > 500ms) — timeout loop not bypassed`);
+      throw new Error(
+        `Denied syncs took too long (${elapsedMs}ms > 500ms) — timeout loop not bypassed`,
+      );
     }
-    if (typeof locationService.getPermissionState !== 'function' || locationService.getPermissionState() !== 'denied') {
-      throw new Error(`Expected permissionState === 'denied', got ${locationService.getPermissionState?.()}`);
+    if (
+      typeof locationService.getPermissionState !== 'function' ||
+      locationService.getPermissionState() !== 'denied'
+    ) {
+      throw new Error(
+        `Expected permissionState === 'denied', got ${locationService.getPermissionState?.()}`,
+      );
     }
 
     // Now user enables permission in Settings and returns to app ("active")
@@ -118,7 +137,9 @@ async function run() {
     console.warn = origWarn;
   }
 
-  console.log(`location-permission: all cases passed (getPerm=${getPermCalls}, req=${requestPermCalls})`);
+  console.log(
+    `location-permission: all cases passed (getPerm=${getPermCalls}, req=${requestPermCalls})`,
+  );
 }
 
 run().catch(err => {

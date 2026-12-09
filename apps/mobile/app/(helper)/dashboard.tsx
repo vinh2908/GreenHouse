@@ -591,17 +591,17 @@ export default function HelperDashboardScreen() {
                 : isWorking
                   ? PALETTE.warningBg
                   : effectiveOnline
-                    ? PALETTE.surfaceDark
+                    ? PALETTE.brandTint
                     : PALETTE.surface,
               borderRadius: RADII.lg,
               padding: 16,
-              borderWidth: 1,
+              borderWidth: effectiveOnline && !isWorking && !pLoading ? 1.5 : 1,
               borderColor: pLoading
                 ? PALETTE.border
                 : isWorking
                   ? PALETTE.warningBorder
                   : effectiveOnline
-                    ? '#1F3A2B'
+                    ? PALETTE.brandVivid
                     : PALETTE.border,
               ...SHADOWS.card,
             }}
@@ -654,13 +654,13 @@ export default function HelperDashboardScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View
                       style={{
-                        width: 9,
-                        height: 9,
-                        borderRadius: 8,
+                        width: 10,
+                        height: 10,
+                        borderRadius: 9,
                         backgroundColor: isWorking
                           ? PALETTE.warning
                           : effectiveOnline
-                            ? PALETTE.brandBright
+                            ? PALETTE.brand
                             : PALETTE.inkSubtle,
                       }}
                     />
@@ -668,7 +668,11 @@ export default function HelperDashboardScreen() {
                       style={{
                         fontSize: fs(16),
                         fontWeight: '800',
-                        color: isWorking ? PALETTE.warningText : effectiveOnline ? '#FFFFFF' : PALETTE.ink,
+                        color: isWorking
+                          ? PALETTE.warningText
+                          : effectiveOnline
+                            ? PALETTE.brandDeep
+                            : PALETTE.ink,
                       }}
                     >
                       {isWorking
@@ -680,13 +684,14 @@ export default function HelperDashboardScreen() {
                   </View>
                   <Text
                     style={{
-                      fontSize: fs(13),
+                      fontSize: fs(13.5),
                       color: isWorking
                         ? PALETTE.warningText
                         : effectiveOnline
-                          ? 'rgba(255,255,255,0.78)'
+                          ? PALETTE.inkSecondary
                           : PALETTE.inkMuted,
-                      marginTop: 4,
+                      fontWeight: '500',
+                      marginTop: 5,
                       lineHeight: 19,
                     }}
                   >
@@ -741,7 +746,10 @@ export default function HelperDashboardScreen() {
           ) : (
             <View style={{ gap: 10 }}>
               {/* Ví thu nhập — full width strip so balance never wraps "đ" */}
-              <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/(helper)/earnings')}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => router.push('/(helper)/earnings')}
+              >
                 <Card
                   style={{
                     padding: 15,
@@ -764,14 +772,14 @@ export default function HelperDashboardScreen() {
                         justifyContent: 'center',
                       }}
                     >
-                      <TrendingUp size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                      <TrendingUp size={20} color={PALETTE.brandDeep} strokeWidth={ICON_STROKE} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text
                         style={{
-                          fontSize: fs(11.5),
-                          color: PALETTE.inkMuted,
-                          fontWeight: '700',
+                          fontSize: fs(13),
+                          color: PALETTE.inkSecondary,
+                          fontWeight: '800',
                           letterSpacing: 0.4,
                           textTransform: 'uppercase',
                         }}
@@ -780,7 +788,9 @@ export default function HelperDashboardScreen() {
                       </Text>
                       <WalletBalanceDisplay
                         balance={
-                          wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                          wallet
+                            ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0)
+                            : undefined
                         }
                         isLoading={wLoading}
                         isError={wError}
@@ -797,19 +807,17 @@ export default function HelperDashboardScreen() {
                   </View>
                   <View
                     style={{
-                      backgroundColor: PALETTE.brandTint,
-                      borderWidth: 1,
-                      borderColor: PALETTE.brandBorder,
+                      backgroundColor: PALETTE.brand,
                       borderRadius: RADII.pill,
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
                     }}
                   >
                     <Text
                       style={{
-                        fontSize: fs(12),
-                        color: PALETTE.brandDeep,
-                        fontWeight: '700',
+                        fontSize: fs(13),
+                        color: '#FFFFFF',
+                        fontWeight: '800',
                       }}
                     >
                       {t('dash_withdraw')}
@@ -830,9 +838,9 @@ export default function HelperDashboardScreen() {
                   >
                     <Text
                       style={{
-                        fontSize: fs(11),
-                        color: PALETTE.inkMuted,
-                        fontWeight: '700',
+                        fontSize: fs(12.5),
+                        color: PALETTE.inkSecondary,
+                        fontWeight: '800',
                         letterSpacing: 0.3,
                       }}
                     >
@@ -850,7 +858,7 @@ export default function HelperDashboardScreen() {
                   >
                     {t('dash_jobs_unit', { count: totalCompleted })}
                   </Text>
-                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted }}>
+                  <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}>
                     {t('dash_acceptance_rate')}
                   </Text>
                 </Card>
@@ -865,9 +873,9 @@ export default function HelperDashboardScreen() {
                   >
                     <Text
                       style={{
-                        fontSize: fs(11),
-                        color: PALETTE.inkMuted,
-                        fontWeight: '700',
+                        fontSize: fs(12.5),
+                        color: PALETTE.inkSecondary,
+                        fontWeight: '800',
                         letterSpacing: 0.3,
                       }}
                     >
@@ -886,11 +894,13 @@ export default function HelperDashboardScreen() {
                     >
                       {avgRating.toFixed(1)}
                     </Text>
-                    <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: PALETTE.inkMuted }}>
+                    <Text
+                      style={{ fontSize: fs(13), fontWeight: '700', color: PALETTE.inkSecondary }}
+                    >
                       / 5.0
                     </Text>
                   </View>
-                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted }}>
+                  <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}>
                     {t('dash_top_helper')}
                   </Text>
                 </Card>
@@ -1037,9 +1047,7 @@ export default function HelperDashboardScreen() {
             >
               <ActivityIndicator size="small" color="#1D4ED8" />
               <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
-                {lang === 'en'
-                  ? 'Updating latest nearby jobs...'
-                  : 'Đang cập nhật dữ liệu...'}
+                {lang === 'en' ? 'Updating latest nearby jobs...' : 'Đang cập nhật dữ liệu...'}
               </Text>
             </View>
           )}
@@ -1090,17 +1098,17 @@ export default function HelperDashboardScreen() {
               </Text>
             </Card>
           ) : !effectiveOnline ? (
-            <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+            <Card style={{ alignItems: 'center', paddingVertical: 8, paddingHorizontal: 14 }}>
               <EmptyState
-                icon={<PowerOff size={36} color={COLORS.gray[400]} />}
+                icon={<PowerOff size={32} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />}
                 title={t('dash_offline_empty_title')}
                 subtitle={t('dash_offline_empty_sub')}
               />
             </Card>
           ) : profile?.verification_status !== 'approved' ? (
-            <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+            <Card style={{ alignItems: 'center', paddingVertical: 8, paddingHorizontal: 14 }}>
               <EmptyState
-                icon={<ShieldCheck size={36} color={COLORS.gray[400]} />}
+                icon={<ShieldCheck size={32} color={PALETTE.brandDeep} strokeWidth={ICON_STROKE} />}
                 title={t('dash_kyc_needed_title')}
                 subtitle={
                   profile?.verification_status === 'pending'
@@ -1110,13 +1118,13 @@ export default function HelperDashboardScreen() {
               />
             </Card>
           ) : !availableJobs?.jobs?.length ? (
-            <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+            <Card style={{ alignItems: 'center', paddingVertical: 8, paddingHorizontal: 14 }}>
               <EmptyState
                 icon={
                   availableJobs?.empty_reason === 'outside_working_hours' ? (
-                    <Clock size={36} color={COLORS.gray[400]} />
+                    <Clock size={32} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />
                   ) : (
-                    <Search size={36} color={COLORS.gray[400]} />
+                    <Search size={32} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />
                   )
                 }
                 title={

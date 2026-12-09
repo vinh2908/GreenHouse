@@ -32,13 +32,7 @@ function helperIdOf(job: any): string | null {
   return typeof job.helper_id === 'string' ? job.helper_id : (job.helper_id._id ?? null);
 }
 
-export function SosBackupHelperCard({
-  job,
-  openSignal = 0,
-}: {
-  job: any;
-  openSignal?: number;
-}) {
+export function SosBackupHelperCard({ job, openSignal = 0 }: { job: any; openSignal?: number }) {
   const { t, lang, fs } = useTranslation();
   const tc = useThemeColors();
   const getReasonLabel = (code: string) => {

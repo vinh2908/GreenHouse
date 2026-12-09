@@ -160,10 +160,7 @@ export default function OtpScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
-      <ScreenHeader
-        title={lang === 'en' ? 'Verify OTP' : 'Xác minh OTP'}
-        onBack={handleBack}
-      />
+      <ScreenHeader title={lang === 'en' ? 'Verify OTP' : 'Xác minh OTP'} onBack={handleBack} />
 
       <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 24 }}>
         <Card padding="lg" style={{ gap: 24 }}>

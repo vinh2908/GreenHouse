@@ -297,20 +297,20 @@ export default function HelperEarningsScreen() {
         >
           <View
             style={{
-              backgroundColor: PALETTE.surfaceDark,
+              backgroundColor: PALETTE.brandTint,
               borderRadius: RADII.xl,
               padding: 20,
-              borderWidth: 1,
-              borderColor: '#1F3A2B',
+              borderWidth: 1.5,
+              borderColor: PALETTE.brandBorder,
               ...SHADOWS.card,
             }}
           >
             <Text
               style={{
-                color: 'rgba(255,255,255,0.72)',
-                fontSize: fs(12.5),
+                color: PALETTE.brandDeep,
+                fontSize: fs(13),
                 marginBottom: 6,
-                fontWeight: '700',
+                fontWeight: '800',
                 letterSpacing: 0.4,
                 textTransform: 'uppercase',
               }}
@@ -320,13 +320,13 @@ export default function HelperEarningsScreen() {
             <PriceText
               amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
               size={32}
-              color="#fff"
+              color={PALETTE.ink}
             />
             {(wallet?.commission_debt ?? 0) > 0 && (
               <Text
                 style={{
-                  color: '#FDE68A',
-                  fontSize: fs(12),
+                  color: PALETTE.warningText,
+                  fontSize: fs(12.5),
                   marginTop: 6,
                   fontWeight: '600',
                   ...TABULAR_NUMS,
@@ -339,14 +339,14 @@ export default function HelperEarningsScreen() {
             )}
             <Text
               style={{
-                color: '#86EFAC',
-                fontSize: fs(13),
+                color: PALETTE.inkSecondary,
+                fontSize: fs(13.5),
                 marginTop: 8,
-                fontWeight: '600',
+                fontWeight: '700',
                 ...TABULAR_NUMS,
               }}
             >
-              {t('earn_total_received')} {fmt(wallet?.total_earned ?? 0)}₫
+              {`${t('earn_total_received')} ${fmt(wallet?.total_earned ?? 0)}₫`}
             </Text>
           </View>
         </View>
@@ -431,10 +431,11 @@ export default function HelperEarningsScreen() {
           )}
           <Text
             style={{
-              fontSize: fs(12),
-              color: tc.textMuted,
+              fontSize: fs(13),
+              color: PALETTE.inkSecondary,
+              fontWeight: '500',
               textAlign: 'center',
-              lineHeight: 18,
+              lineHeight: 19,
             }}
           >
             {t('earn_note')}
@@ -460,8 +461,16 @@ export default function HelperEarningsScreen() {
           </Text>
           {/* A97: Thời gian cập nhật lần cuối */}
           {txUpdatedAt ? (
-            <Text style={{ fontSize: fs(11), color: tc.textMuted, marginBottom: 12 }}>
-              {lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} {formatTime(txUpdatedAt)}
+            <Text
+              style={{
+                fontSize: fs(13),
+                color: PALETTE.inkSecondary,
+                fontWeight: '600',
+                marginBottom: 12,
+                ...TABULAR_NUMS,
+              }}
+            >
+              {`${lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} ${formatTime(txUpdatedAt)}`}
             </Text>
           ) : null}
 

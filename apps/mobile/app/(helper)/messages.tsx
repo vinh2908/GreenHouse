@@ -15,6 +15,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingSpinner,
+  TABULAR_NUMS,
   useThemeColors,
 } from '@/components/ui';
 
@@ -54,8 +55,16 @@ export default function HelperConversationsScreen() {
         </Text>
         {/* A97: Thời gian cập nhật lần cuối — đổi mỗi khi tải lại dữ liệu */}
         {dataUpdatedAt ? (
-          <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted, marginTop: 2 }}>
-            {lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} {formatTime(dataUpdatedAt)}
+          <Text
+            style={{
+              fontSize: fs(12.5),
+              color: PALETTE.inkSecondary,
+              fontWeight: '600',
+              marginTop: 2,
+              ...TABULAR_NUMS,
+            }}
+          >
+            {`${lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} ${formatTime(dataUpdatedAt)}`}
           </Text>
         ) : null}
       </View>

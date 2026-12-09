@@ -7,11 +7,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useOfflineStore } from '@/stores/offline.store';
 import apiClient from '@/services/api-client';
 import { socketService, SOCKET_EVENTS } from '@/services/socket.service';
-import {
-  createHeartbeatTrackingPoint,
-  TrackingPoint,
-  validCoordinate,
-} from '@/services/tracking';
+import { createHeartbeatTrackingPoint, TrackingPoint, validCoordinate } from '@/services/tracking';
 
 export const useLiveGpsStore = create<{
   point: TrackingPoint | null;

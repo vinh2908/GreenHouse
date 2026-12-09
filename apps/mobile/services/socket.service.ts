@@ -135,18 +135,14 @@ class SocketService {
 
     this.socket.on('connect', () => {
       const now = Date.now();
-      console.info(
-        `[Socket] Connected id=${this.socket?.id} at ${new Date(now).toISOString()}`,
-      );
+      console.info(`[Socket] Connected id=${this.socket?.id} at ${new Date(now).toISOString()}`);
       this.notifyStatus({ status: 'connected', error: null, lastConnectedAt: now });
       this.rooms.forEach(({ event, payload }) => this.socket?.emit(event, payload));
     });
 
     this.socket.on('disconnect', reason => {
       const now = Date.now();
-      console.warn(
-        `[Socket] Disconnected (${reason}) at ${new Date(now).toISOString()}`,
-      );
+      console.warn(`[Socket] Disconnected (${reason}) at ${new Date(now).toISOString()}`);
       this.notifyStatus({
         status: 'disconnected',
         error: reason || 'disconnected',

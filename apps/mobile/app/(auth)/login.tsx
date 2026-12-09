@@ -282,13 +282,14 @@ export default function LoginScreen() {
           contentContainerStyle={{
             flexGrow: 1,
             paddingHorizontal: 20,
-            paddingVertical: 24,
-            justifyContent: 'center',
+            paddingTop: 12,
+            paddingBottom: 32,
           }}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center' }}>
           {/* ── Brand Logo & Header ────────────────────────────────────── */}
-          <View style={{ alignItems: 'center', marginBottom: 24 }}>
+          <View style={{ alignItems: 'center', marginBottom: 18 }}>
             <View
               style={{
                 width: 78,
@@ -313,7 +314,7 @@ export default function LoginScreen() {
                 style={{
                   fontSize: fs(28),
                   fontWeight: '900',
-                  color: PALETTE.brand,
+                  color: PALETTE.brandDeep,
                   letterSpacing: -0.6,
                 }}
               >
@@ -333,9 +334,9 @@ export default function LoginScreen() {
             <Text
               style={{
                 fontSize: fs(13.5),
-                color: PALETTE.inkMuted,
+                color: PALETTE.inkSecondary,
                 marginTop: 4,
-                fontWeight: '500',
+                fontWeight: '600',
               }}
             >
               {lang === 'en'
@@ -354,7 +355,7 @@ export default function LoginScreen() {
               autoCapitalize="none"
               value={phone}
               onChangeText={setPhone}
-              leftIcon={<Phone size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+              leftIcon={<Phone size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
             />
             <Input
               label={lang === 'en' ? 'Password' : 'Mật khẩu'}
@@ -362,7 +363,7 @@ export default function LoginScreen() {
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
-              leftIcon={<Lock size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+              leftIcon={<Lock size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
               rightIcon={
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
@@ -383,10 +384,16 @@ export default function LoginScreen() {
                 setForgotStep('phone');
                 setShowForgotModal(true);
               }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={{ alignSelf: 'flex-end', minHeight: 32, justifyContent: 'center' }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={{
+                alignSelf: 'flex-end',
+                minHeight: 40,
+                paddingVertical: 6,
+                paddingHorizontal: 4,
+                justifyContent: 'center',
+              }}
             >
-              <Text style={{ color: PALETTE.brand, fontSize: fs(13), fontWeight: '700' }}>
+              <Text style={{ color: PALETTE.brandDeep, fontSize: fs(14.5), fontWeight: '800' }}>
                 {lang === 'en' ? 'Forgot password?' : 'Quên mật khẩu?'}
               </Text>
             </TouchableOpacity>
@@ -402,33 +409,33 @@ export default function LoginScreen() {
           </Card>
 
           {/* ── Divider ────────────────────────────────────────────────── */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 20 }}>
-            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.border }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
             <Text
               style={{
                 marginHorizontal: 12,
-                color: PALETTE.inkMuted,
-                fontSize: fs(12.5),
-                fontWeight: '500',
+                color: PALETTE.inkSecondary,
+                fontSize: fs(13.5),
+                fontWeight: '700',
               }}
             >
               {lang === 'en' ? 'or' : 'hoặc'}
             </Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.border }} />
+            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
           </View>
 
           {/* ── Register Link & Guest Mode ──────────────────────────────────────── */}
           <View
             style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 14 }}
           >
-            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14) }}>
+            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14), fontWeight: '500' }}>
               {lang === 'en' ? "Don't have an account?" : 'Chưa có tài khoản?'}
             </Text>
             <TouchableOpacity
               onPress={() => router.push('/(auth)/register')}
               hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <Text style={{ color: PALETTE.brand, fontWeight: '800', fontSize: fs(14) }}>
+              <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
                 {lang === 'en' ? 'Register now' : 'Đăng ký ngay'}
               </Text>
             </TouchableOpacity>
@@ -444,14 +451,15 @@ export default function LoginScreen() {
               paddingHorizontal: 16,
               borderRadius: RADII.pill,
               borderWidth: 1,
-              borderColor: PALETTE.border,
+              borderColor: PALETTE.borderStrong,
               backgroundColor: PALETTE.surface,
             }}
           >
-            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(13), fontWeight: '700' }}>
+            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(13.5), fontWeight: '700' }}>
               {lang === 'en' ? 'Skip, explore services now →' : 'Bỏ qua, khám phá dịch vụ ngay →'}
             </Text>
           </TouchableOpacity>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -554,12 +562,14 @@ export default function LoginScreen() {
                   {lang === 'en' ? (
                     <>
                       Enter the 6-digit OTP sent to the email registered with{' '}
-                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text> and your new password.
+                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text>{' '}
+                      and your new password.
                     </>
                   ) : (
                     <>
                       Nhập mã OTP 6 chữ số đã gửi tới email đăng ký với số{' '}
-                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text> và mật khẩu mới.
+                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text> và
+                      mật khẩu mới.
                     </>
                   )}
                 </Text>

@@ -1021,8 +1021,7 @@ export function useHelperJobs(status?: string, page?: number, limit?: number) {
         return payload;
       } catch (err) {
         const prev = qc.getQueryData(queryKey);
-        const cached =
-          !status || status.includes('confirmed') ? await getCachedActiveJobs() : null;
+        const cached = !status || status.includes('confirmed') ? await getCachedActiveJobs() : null;
         const fallback = resolveListFallbackOnError(err, prev, cached);
         if (fallback) {
           useOfflineStore.getState().setFromCache(true);

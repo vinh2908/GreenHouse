@@ -34,7 +34,10 @@ export function SosBackupCustomerBanner({ job }: { job: any }) {
 
   const shouldFetchSos =
     Boolean(job?._id) &&
-    (isActive || Boolean((job as any)?.sos_backup_searching) || Boolean(replacement) || isSosCancelled);
+    (isActive ||
+      Boolean((job as any)?.sos_backup_searching) ||
+      Boolean(replacement) ||
+      isSosCancelled);
 
   // Poll nhanh hơn (5s) khi đang ở trạng thái tìm thợ thay thế
   const { data: sosResp } = useSosBackupByJob(

@@ -277,9 +277,7 @@ export default function MonthlyContractCreateScreen() {
             ? 'Helper will review the contract before it takes effect'
             : 'Thợ sẽ duyệt hợp đồng trước khi có hiệu lực'
         }
-        onBack={() =>
-          router.canGoBack() ? router.back() : router.replace('/monthly-contracts')
-        }
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/monthly-contracts'))}
       />
 
       <ScrollView

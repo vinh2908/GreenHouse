@@ -33,7 +33,18 @@ export function WalletBalanceDisplay({
   if (isLoading && (balance === undefined || balance === null)) {
     return (
       <View style={containerStyle}>
-        <Text style={textStyle}>...</Text>
+        <Text
+          style={[
+            textStyle,
+            {
+              fontSize: fs(14),
+              fontWeight: '600',
+              opacity: 0.9,
+            },
+          ]}
+        >
+          {lang === 'en' ? 'Loading balance...' : 'Đang tải số dư...'}
+        </Text>
       </View>
     );
   }

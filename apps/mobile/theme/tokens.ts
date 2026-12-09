@@ -1,7 +1,7 @@
 // apps/mobile/theme/tokens.ts
 // Unified Design System for GreenHouse Mobile (Customer & Helper)
-// Style: Editorial Craft Utility — Trustworthy Forest Emerald + Warm Porcelain Neutrals
-// Every color, radius, spacing step (4/8pt grid), type role, and elevation lives here.
+// Fresh Friendly Emerald (#22C55E CTA, #4ADE80 highlight, #86EFAC/#DCFCE7 mint, #15803D deep ink on mint)
+// Clean white / whisper-mint canvas (#F8FCF9) with accessible, crisp typography.
 
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
@@ -28,42 +28,44 @@ export const RADII = {
 } as const;
 
 export const TOUCH_MIN = 44;
-export const ICON_STROKE = 1.9;
+export const ICON_STROKE = 1.75;
 
 export const TABULAR_NUMS: TextStyle = {
   fontVariant: ['tabular-nums'],
 };
 
 export const PALETTE = {
-  // Brand — Trustworthy Deep Emerald & Fresh Leaf Mint
-  brand: '#15803D', // Primary filled CTA, active indicators, price emphasis
-  brandHover: '#166534', // Pressed dark emerald
-  brandVivid: '#16A34A', // Interactive icons, brand strokes, active borders
-  brandBright: '#22C55E', // Mascot harmony highlight only
-  brandSoft: '#DCFCE7', // Soft mint badge background
-  brandTint: '#F0FDF4', // Whisper tint for selected cards/callouts
-  brandBorder: '#BBF7D0', // Crisp mint container border
-  brandDeep: '#14532D', // High-contrast text on mint surfaces
+  // Brand — Fresh Friendly Leaf Green (#22C55E CTA / #4ADE80 highlight / #86EFAC mint / #15803D text on mint)
+  brand: '#22C55E', // Primary CTA button background (white text), active accents
+  brandHover: '#15803D', // Pressed button state & high-contrast green ink on light/mint
+  brandVivid: '#4ADE80', // Fresh highlight stroke / focus / indicator
+  brandBright: '#4ADE80', // Legacy alias for bright highlight
+  brandSoft: '#DCFCE7', // Friendly mint surface for badges & active tiles
+  brandLight: '#86EFAC', // Mint fill/highlight
+  brandTint: '#F0FDF4', // Whisper mint container tint
+  brandBorder: '#86EFAC', // Crisp mint container border
+  brandDeep: '#15803D', // Readable forest green ink on mint/white surfaces
 
-  // Warm Porcelain & Botanical Charcoal Neutrals
-  canvas: '#F7F7F4', // Warm porcelain app canvas
-  surface: '#FFFFFF', // Crisp elevated card & sheet surface
-  surfaceMuted: '#F1F2EE', // Warm stone inset wells / muted tracks
-  surfaceWarm: '#FAF9F5', // Soft linen summary / subtle callout surface
-  surfaceDark: '#14241B', // Deep botanical inkwell (wallet / focal dark cards)
-  border: '#E5E7E1', // Hairline warm neutral border
-  borderStrong: '#CFD4CA',
+  // Clean White & Soft Mint-White Neutrals
+  canvas: '#F8FCF9', // Fresh whisper-mint app canvas (never muddy gray)
+  surface: '#FFFFFF', // Pure white card, header & sheet surface
+  surfaceMuted: '#F1F5F9', // Cool neutral wells & inactive track surface
+  surfaceWarm: '#F8FAFC', // Clean light summary surface
+  surfaceDark: '#22C55E', // Friendly fresh green hero card (replaces heavy dark slabs)
+  border: '#E2E8F0', // Hairline neutral border
+  borderStrong: '#CBD5E1',
 
-  ink: '#111827', // Primary headings & high-emphasis copy
-  inkSecondary: '#374151', // Standard body copy & labels
-  inkMuted: '#525C69', // Accessible AA secondary metadata (>= 5.7:1 on white)
-  inkSubtle: '#6B7280', // Placeholders & micro helper captions on white
+  // High-Contrast Accessible Ink Scale (readable metadata & labels)
+  ink: '#0F172A', // Primary headings & high-emphasis text
+  inkSecondary: '#334155', // Body text & form labels
+  inkMuted: '#475569', // Readable timestamps, captions & wallet labels (WCAG AA+ on white)
+  inkSubtle: '#64748B', // Readable placeholders & micro captions (WCAG AA on white)
 
   // Semantic Roles
-  success: '#15803D',
-  successBg: '#ECFDF5',
-  successBorder: '#BBF7D0',
-  successText: '#166534',
+  success: '#22C55E',
+  successBg: '#F0FDF4',
+  successBorder: '#86EFAC',
+  successText: '#15803D',
 
   warning: '#D97706',
   warningBg: '#FFFBEB',
@@ -82,56 +84,81 @@ export const PALETTE = {
 } as const;
 
 export const TYPOGRAPHY = {
-  display: { fontSize: 26, fontWeight: '800', letterSpacing: -0.6, lineHeight: 32 } satisfies TextStyle,
+  display: {
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    lineHeight: 32,
+  } satisfies TextStyle,
   h1: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5, lineHeight: 28 } satisfies TextStyle,
   h2: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3, lineHeight: 24 } satisfies TextStyle,
   h3: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2, lineHeight: 22 } satisfies TextStyle,
-  cardTitle: { fontSize: 15, fontWeight: '700', letterSpacing: -0.1, lineHeight: 21 } satisfies TextStyle,
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.1,
+    lineHeight: 21,
+  } satisfies TextStyle,
   body: { fontSize: 14, fontWeight: '400', lineHeight: 20 } satisfies TextStyle,
   bodyMedium: { fontSize: 14, fontWeight: '600', lineHeight: 20 } satisfies TextStyle,
-  caption: { fontSize: 12.5, fontWeight: '500', lineHeight: 17 } satisfies TextStyle,
-  micro: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, lineHeight: 15 } satisfies TextStyle,
-  priceHero: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, ...TABULAR_NUMS } satisfies TextStyle,
-  priceCard: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, ...TABULAR_NUMS } satisfies TextStyle,
+  caption: { fontSize: 13, fontWeight: '500', lineHeight: 18 } satisfies TextStyle,
+  micro: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    lineHeight: 16,
+  } satisfies TextStyle,
+  priceHero: {
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    ...TABULAR_NUMS,
+  } satisfies TextStyle,
+  priceCard: {
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+    ...TABULAR_NUMS,
+  } satisfies TextStyle,
 } as const;
 
 export const SHADOWS: Record<'none' | 'card' | 'cta' | 'sticky' | 'floating', ViewStyle> = {
   none: {},
   card:
     Platform.OS === 'web'
-      ? { boxShadow: '0 1px 3px rgba(17, 24, 39, 0.04)' } as unknown as ViewStyle
+      ? ({ boxShadow: '0 1px 4px rgba(15, 23, 42, 0.05)' } as unknown as ViewStyle)
       : {
-          shadowColor: '#111827',
+          shadowColor: '#0F172A',
           shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.04,
+          shadowOpacity: 0.05,
           shadowRadius: 4,
           elevation: 1,
         },
   cta:
     Platform.OS === 'web'
-      ? { boxShadow: '0 2px 8px rgba(21, 128, 61, 0.18)' } as unknown as ViewStyle
+      ? ({ boxShadow: '0 2px 8px rgba(34, 197, 94, 0.22)' } as unknown as ViewStyle)
       : {
-          shadowColor: '#15803D',
+          shadowColor: '#22C55E',
           shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.18,
+          shadowOpacity: 0.22,
           shadowRadius: 6,
           elevation: 3,
         },
   sticky:
     Platform.OS === 'web'
-      ? { boxShadow: '0 -2px 10px rgba(17, 24, 39, 0.05)' } as unknown as ViewStyle
+      ? ({ boxShadow: '0 -2px 10px rgba(15, 23, 42, 0.06)' } as unknown as ViewStyle)
       : {
-          shadowColor: '#111827',
+          shadowColor: '#0F172A',
           shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.05,
+          shadowOpacity: 0.06,
           shadowRadius: 8,
           elevation: 6,
         },
   floating:
     Platform.OS === 'web'
-      ? { boxShadow: '0 6px 20px rgba(17, 24, 39, 0.10)' } as unknown as ViewStyle
+      ? ({ boxShadow: '0 6px 20px rgba(15, 23, 42, 0.10)' } as unknown as ViewStyle)
       : {
-          shadowColor: '#111827',
+          shadowColor: '#0F172A',
           shadowOffset: { width: 0, height: 6 },
           shadowOpacity: 0.1,
           shadowRadius: 14,

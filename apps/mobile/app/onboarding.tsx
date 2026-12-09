@@ -63,9 +63,18 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: PALETTE.canvas, paddingTop: Math.max(insets.top, 16) }}>
+    <View
+      style={{ flex: 1, backgroundColor: PALETTE.canvas, paddingTop: Math.max(insets.top, 16) }}
+    >
       {/* Bỏ qua */}
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20, paddingTop: 4 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'flex-end',
+          paddingHorizontal: 20,
+          paddingTop: 4,
+        }}
+      >
         <TouchableOpacity
           onPress={() => void goHome()}
           hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}

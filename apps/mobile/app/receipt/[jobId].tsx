@@ -122,10 +122,7 @@ export default function ReceiptScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        title={lang === 'en' ? 'Payment Receipt' : 'Biên lai thanh toán'}
-        centerTitle
-      />
+      <ScreenHeader title={lang === 'en' ? 'Payment Receipt' : 'Biên lai thanh toán'} centerTitle />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Receipt Card */}

@@ -20,9 +20,9 @@ export function SosCustomerDecisionPopup() {
   const decision = useSosBackupStore(s => s.decision);
   const clearDecision = useSosBackupStore(s => s.clearDecision);
   const decide = useCustomerSosDecision();
-  const [submittedChoice, setSubmittedChoice] = useState<'accept_replacement' | 'cancel_job' | null>(
-    null,
-  );
+  const [submittedChoice, setSubmittedChoice] = useState<
+    'accept_replacement' | 'cancel_job' | null
+  >(null);
   const now = useNowTick(!!decision);
   const { t, tService, fs, lang } = useTranslation();
   const tc = useThemeColors();

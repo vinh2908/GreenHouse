@@ -416,7 +416,9 @@ class LocationService {
         const permTimeoutPromise = new Promise<{ status: string }>(resolve =>
           setTimeout(() => resolve({ status: 'timeout' }), 2500),
         );
-        const permRes = await Promise.race([permissionPromise, permTimeoutPromise]).catch(() => null);
+        const permRes = await Promise.race([permissionPromise, permTimeoutPromise]).catch(
+          () => null,
+        );
         if (!permRes || permRes.status !== 'granted') {
           if (permRes?.status !== 'timeout') {
             this.setPermissionState('denied');

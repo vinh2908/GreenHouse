@@ -395,9 +395,7 @@ export default function CustomerJobsScreen() {
                       </Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         {/* B109: badge SOS đỏ cho đơn SOS */}
-                        {job.is_sos ? (
-                          <Badge tone="error" size="sm" label="SOS" />
-                        ) : null}
+                        {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
                         <JobStatusBadge status={job.status} />
                       </View>
                     </View>
@@ -416,11 +414,7 @@ export default function CustomerJobsScreen() {
                         size="sm"
                       />
                       {job.recurring_plan_id ? (
-                        <Badge
-                          label={t('jobs_badge_recurring')}
-                          size="sm"
-                          tone="info"
-                        />
+                        <Badge label={t('jobs_badge_recurring')} size="sm" tone="info" />
                       ) : null}
                       {job.private_offer_helper_id ? (
                         <Badge
@@ -432,16 +426,16 @@ export default function CustomerJobsScreen() {
                         />
                       ) : null}
                       {job.is_warranty ? (
-                        <Badge
-                          label={t('jobs_badge_warranty')}
-                          size="sm"
-                          tone="warning"
-                        />
+                        <Badge label={t('jobs_badge_warranty')} size="sm" tone="warning" />
                       ) : null}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <MapPin size={13} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
                         <Text
-                          style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, fontWeight: '500' }}
+                          style={{
+                            fontSize: fs(12.5),
+                            color: PALETTE.inkSecondary,
+                            fontWeight: '500',
+                          }}
                         >
                           {job.address?.district || job.address?.city || t('jobs_unspecified')}
                         </Text>
@@ -468,7 +462,11 @@ export default function CustomerJobsScreen() {
                         if (job.status === 'cancelled') {
                           return (
                             <Text
-                              style={{ fontSize: fs(12.5), color: PALETTE.errorText, fontWeight: '700' }}
+                              style={{
+                                fontSize: fs(12.5),
+                                color: PALETTE.errorText,
+                                fontWeight: '700',
+                              }}
                             >
                               {t('jobs_customer_cancelled')}
                             </Text>
@@ -490,7 +488,11 @@ export default function CustomerJobsScreen() {
                         if (job.status === 'disputed') {
                           return (
                             <Text
-                              style={{ fontSize: fs(12.5), color: PALETTE.errorText, fontWeight: '700' }}
+                              style={{
+                                fontSize: fs(12.5),
+                                color: PALETTE.errorText,
+                                fontWeight: '700',
+                              }}
                             >
                               {t('status_disputed')}
                             </Text>

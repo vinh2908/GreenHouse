@@ -339,8 +339,8 @@ export default function NotificationsScreen() {
             title={lang === 'en' ? 'Log in to see notifications' : 'Đăng nhập để xem thông báo'}
             subtitle={
               lang === 'en'
-                ? 'Quotes updates, order status, and payments will appear here after you log in.'
-                : 'Đăng nhập để xem cập nhật báo giá, tình trạng đơn hàng và thanh toán tại đây.'
+                ? 'Order updates, matching status, and payments will appear here after you log in.'
+                : 'Đăng nhập để xem cập nhật ghép đơn, tình trạng công việc và thanh toán tại đây.'
             }
             action={lang === 'en' ? 'Log in' : 'Đăng nhập'}
             onAction={() => router.push('/(auth)/login')}
@@ -371,8 +371,8 @@ export default function NotificationsScreen() {
             }
             subtitle={
               lang === 'en'
-                ? 'Quotes updates, order status, and payments will appear here'
-                : 'Các cập nhật báo giá, tình trạng đơn hàng và thanh toán sẽ xuất hiện tại đây'
+                ? 'Order updates, matching status, and payments will appear here'
+                : 'Các cập nhật ghép đơn, tình trạng công việc và thanh toán sẽ xuất hiện tại đây'
             }
           />
         ) : (

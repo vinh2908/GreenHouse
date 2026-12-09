@@ -28,7 +28,15 @@ Module._load = function patchedLoad(request: string, parent: unknown, isMain: bo
     return { __esModule: true, default: { defaults: { baseURL: 'https://example.test/api/v1' } } };
   }
   if (request === '@/services/query-client') {
-    return { __esModule: true, queryClient: { invalidateQueries: () => undefined, getQueryData: () => undefined, setQueryData: () => undefined, setQueriesData: () => undefined } };
+    return {
+      __esModule: true,
+      queryClient: {
+        invalidateQueries: () => undefined,
+        getQueryData: () => undefined,
+        setQueryData: () => undefined,
+        setQueriesData: () => undefined,
+      },
+    };
   }
   if (request === '@/stores/offline.store') {
     return {
@@ -66,7 +74,11 @@ async function run() {
   await offline.cacheActiveJobs(sampleJobs);
   await offline.cacheActiveJobs([]);
   const cachedAfterEmptyWrite = await offline.getCachedActiveJobs();
-  if (!Array.isArray(cachedAfterEmptyWrite) || cachedAfterEmptyWrite.length !== 1 || cachedAfterEmptyWrite[0]._id !== 'job-1') {
+  if (
+    !Array.isArray(cachedAfterEmptyWrite) ||
+    cachedAfterEmptyWrite.length !== 1 ||
+    cachedAfterEmptyWrite[0]._id !== 'job-1'
+  ) {
     throw new Error(
       `cacheActiveJobs([]) wiped valid cached job! got=${JSON.stringify(cachedAfterEmptyWrite)}`,
     );
@@ -77,17 +89,28 @@ async function run() {
   if (typeof offline.resolveListFallbackOnError !== 'function') {
     throw new Error('offline.resolveListFallbackOnError is missing');
   }
-  const keptPrev = offline.resolveListFallbackOnError(err429, { items: sampleJobs, page: 1, total_pages: 1 }, []);
+  const keptPrev = offline.resolveListFallbackOnError(
+    err429,
+    { items: sampleJobs, page: 1, total_pages: 1 },
+    [],
+  );
   if (!keptPrev || keptPrev.items?.length !== 1) {
-    throw new Error(`Expected previous non-empty list to be preserved on 429, got ${JSON.stringify(keptPrev)}`);
+    throw new Error(
+      `Expected previous non-empty list to be preserved on 429, got ${JSON.stringify(keptPrev)}`,
+    );
   }
   const neverEmptyCache = offline.resolveListFallbackOnError(err429, { items: [] }, []);
   if (neverEmptyCache !== null) {
-    throw new Error(`Expected null (do not fallback to empty cache) on 429 when both prev & cache empty, got ${JSON.stringify(neverEmptyCache)}`);
+    throw new Error(
+      `Expected null (do not fallback to empty cache) on 429 when both prev & cache empty, got ${JSON.stringify(neverEmptyCache)}`,
+    );
   }
 
   // 3. 429 retry/backoff checks
-  if (typeof offline.shouldRetryRateLimit !== 'function' || typeof offline.getRateLimitRetryDelayMs !== 'function') {
+  if (
+    typeof offline.shouldRetryRateLimit !== 'function' ||
+    typeof offline.getRateLimitRetryDelayMs !== 'function'
+  ) {
     throw new Error('offline rate limit retry helpers missing');
   }
   if (!offline.shouldRetryRateLimit({ method: 'get', _rateLimitRetryCount: 0 }, err429)) {

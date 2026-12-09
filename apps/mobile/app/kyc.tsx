@@ -546,15 +546,23 @@ export default function KycScreen() {
                 );
               })()}
               {/* Card hướng dẫn */}
-              <Card style={{ backgroundColor: '#1E1E24', padding: 18, gap: 8 }}>
+              <Card
+                style={{
+                  backgroundColor: PALETTE.brandTint,
+                  borderColor: PALETTE.brandBorder,
+                  borderWidth: 1,
+                  padding: 18,
+                  gap: 8,
+                }}
+              >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ShieldCheck size={20} color={COLORS.primary} />
-                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(16) }}>
+                  <ShieldCheck size={20} color={PALETTE.brandDeep} />
+                  <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(16) }}>
                     {lang === 'en' ? 'e-KYC Photo Guidelines' : 'Quy chuẩn chụp ảnh e-KYC'}
                   </Text>
                 </View>
                 <Text
-                  style={{ color: 'rgba(255,255,255,0.7)', fontSize: fs(12.5), lineHeight: 18 }}
+                  style={{ color: PALETTE.inkSecondary, fontSize: fs(13.5), lineHeight: 20, fontWeight: '500' }}
                 >
                   {lang === 'en'
                     ? '1. Clearly capture all 4 corners of original Citizen ID, without glare.\n2. Portrait selfie clearly shows face, without sunglasses or masks.'

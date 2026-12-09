@@ -53,35 +53,35 @@ export function CustomTabBar({
   const dims = useMemo(() => {
     if (isNarrow) {
       return {
-        tabFontSize: 9.5,
+        tabFontSize: 10.5,
         iconSize: 20,
         centerIconWrapperSize: 44,
         centerIconInnerSize: 22,
         centerButtonTop: -14,
-        letterSpacing: -0.4,
-        tabBarHeight: Platform.OS === 'ios' ? 82 : 64,
+        letterSpacing: -0.3,
+        tabBarHeight: Platform.OS === 'ios' ? 82 : 66,
       };
     }
     if (isTabletOrDesktop) {
       return {
-        tabFontSize: 11,
+        tabFontSize: 12,
         iconSize: 22,
         centerIconWrapperSize: 52,
-        centerIconInnerSize: 26,
-        centerButtonTop: -18,
-        letterSpacing: -0.2,
-        tabBarHeight: Platform.OS === 'ios' ? 86 : 68,
+        centerIconInnerSize: 25,
+        centerButtonTop: -16,
+        letterSpacing: -0.1,
+        tabBarHeight: Platform.OS === 'ios' ? 86 : 70,
       };
     }
     // Mặc định (375px - 430px, gồm 390px, 412px)
     return {
-      tabFontSize: 10,
+      tabFontSize: 11.5,
       iconSize: 21,
       centerIconWrapperSize: 48,
       centerIconInnerSize: 24,
-      centerButtonTop: -16,
-      letterSpacing: -0.3,
-      tabBarHeight: Platform.OS === 'ios' ? 84 : 66,
+      centerButtonTop: -15,
+      letterSpacing: -0.2,
+      tabBarHeight: Platform.OS === 'ios' ? 84 : 68,
     };
   }, [isNarrow, isTabletOrDesktop]);
 
@@ -202,7 +202,7 @@ export function CustomTabBar({
           if (route.name === 'dashboard') label = t('tab_overview');
           if (route.name === 'earnings') label = t('tab_earnings');
 
-          const iconColor = isFocused ? PALETTE.brand : PALETTE.inkSubtle;
+          const iconColor = isFocused ? PALETTE.brandDeep : PALETTE.inkMuted;
           const iconSize = dims.iconSize;
 
           const renderIcon = () => {
@@ -264,7 +264,7 @@ export function CustomTabBar({
                   paddingHorizontal: 12,
                   paddingVertical: 4,
                   borderRadius: 999,
-                  backgroundColor: isFocused ? PALETTE.brandTint : 'transparent',
+                  backgroundColor: isFocused ? PALETTE.brandSoft : 'transparent',
                 }}
               >
                 {renderIcon()}
@@ -305,8 +305,8 @@ export function CustomTabBar({
                   {
                     fontSize: fs(dims.tabFontSize),
                     letterSpacing: dims.letterSpacing,
-                    color: isFocused ? PALETTE.brand : PALETTE.inkMuted,
-                    fontWeight: isFocused ? '700' : '500',
+                    color: isFocused ? PALETTE.brandDeep : PALETTE.inkSecondary,
+                    fontWeight: isFocused ? '700' : '600',
                   },
                 ]}
                 numberOfLines={1}
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: Platform.OS === 'web' ? '#FFFFFF' : 'transparent',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     zIndex: 999,
   },
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 24 : 8,
     paddingTop: 6,
     paddingHorizontal: 4,
-    maxWidth: 640,
+    maxWidth: 680,
     width: '100%',
     ...SHADOWS.sticky,
   },
@@ -375,9 +375,9 @@ const styles = StyleSheet.create({
     ...SHADOWS.cta,
   },
   centerLabel: {
-    fontSize: fs(10),
+    fontSize: fs(11.5),
     fontWeight: '700',
-    color: PALETTE.brand,
+    color: PALETTE.brandDeep,
     marginTop: 2,
     textAlign: 'center',
   },

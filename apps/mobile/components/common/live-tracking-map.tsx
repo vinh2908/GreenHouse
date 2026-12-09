@@ -380,12 +380,7 @@ function LiveTrackingMapComponent({
     <View style={{ width: '100%', gap: 8 }}>
       {/* Banner trạng thái đặt TRÊN khung map — Thẻ riêng ngoài map, 1 dòng không cắt chữ */}
       <View style={styles.topStatusCard}>
-        <View
-          style={[
-            styles.dot,
-            isCustomerLost && { backgroundColor: '#F59E0B' },
-          ]}
-        />
+        <View style={[styles.dot, isCustomerLost && { backgroundColor: '#F59E0B' }]} />
         <Text style={styles.statusText} numberOfLines={2}>
           {topBannerText}
         </Text>

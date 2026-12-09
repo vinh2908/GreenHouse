@@ -68,7 +68,7 @@ const SLUG_TEMPLATES: Record<string, ServicePrefillTemplate> = {
   custom: {
     title: 'Yêu cầu dịch vụ khác',
     description:
-      'Cần tìm người hỗ trợ công việc theo yêu cầu riêng tại nhà hoặc địa điểm chỉ định. Vui lòng xem kỹ nội dung công việc cụ thể, thời gian mong muốn và trao đổi trực tiếp nếu cần làm rõ thêm trước khi báo giá.',
+      'Cần tìm người hỗ trợ công việc theo yêu cầu riêng tại nhà hoặc địa điểm chỉ định. Vui lòng xem kỹ nội dung công việc cụ thể, thời gian mong muốn và trao đổi trực tiếp nếu cần làm rõ thêm trước khi nhận việc.',
   },
 };
 
@@ -145,14 +145,23 @@ const SLUG_ALIASES: Record<string, string> = {
 };
 
 const NAME_PATTERNS: { match: string[]; slug: string }[] = [
-  { match: ['vệ sinh máy lạnh', 'máy lạnh', 'điều hòa', 'ac cleaning', 'ac repair'], slug: 'ac_repair' },
+  {
+    match: ['vệ sinh máy lạnh', 'máy lạnh', 'điều hòa', 'ac cleaning', 'ac repair'],
+    slug: 'ac_repair',
+  },
   { match: ['chuyển nhà', 'home moving', 'moving'], slug: 'moving_help' },
-  { match: ['bốc hàng', 'vận chuyển', 'bốc xếp', 'cargo', 'logistics', 'handyman'], slug: 'handyman' },
+  {
+    match: ['bốc hàng', 'vận chuyển', 'bốc xếp', 'cargo', 'logistics', 'handyman'],
+    slug: 'handyman',
+  },
   { match: ['giúp việc', 'housekeeping'], slug: 'housekeeping_hourly' },
   { match: ['tổng vệ sinh', 'dọn nhà', 'deep cleaning', 'house cleaning'], slug: 'deep_cleaning' },
   { match: ['nấu ăn', 'cooking'], slug: 'cooking' },
   { match: ['giặt ủi', 'giặt', 'laundry'], slug: 'laundry' },
-  { match: ['người già', 'trẻ nhỏ', 'chăm sóc người', 'elderly', 'child care', 'babysit'], slug: 'caregiving' },
+  {
+    match: ['người già', 'trẻ nhỏ', 'chăm sóc người', 'elderly', 'child care', 'babysit'],
+    slug: 'caregiving',
+  },
   { match: ['thú cưng', 'pet care'], slug: 'pet_care' },
   { match: ['sửa điện', 'điện', 'electric'], slug: 'electrician' },
   { match: ['ống nước', 'sửa nước', 'plumb'], slug: 'plumber' },
@@ -175,7 +184,8 @@ function resolveCanonicalSlug(slug?: string, name?: string): string {
   return 'custom';
 }
 
-const HAS_VN_DIACRITICS_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]/;
+const HAS_VN_DIACRITICS_RE =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]/;
 
 /**
  * Tạo prefill tiêu đề & mô tả cho wizard Đăng việc.

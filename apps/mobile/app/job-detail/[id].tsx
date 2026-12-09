@@ -1080,8 +1080,8 @@ export default function JobDetailScreen() {
         text2:
           message ||
           (lang === 'en'
-            ? 'Top 3 helpers may have updated. Please refresh and try again.'
-            : 'Danh sách Top 3 vừa được cập nhật. Hãy tải lại rồi thử lại.'),
+            ? 'Matching helpers may have updated. Please refresh and try again.'
+            : 'Danh sách thợ phù hợp vừa được cập nhật. Hãy tải lại rồi thử lại.'),
         visibilityTime: 5000,
       });
       setHelperToAccept(null);
@@ -1424,8 +1424,8 @@ export default function JobDetailScreen() {
             </Text>
             <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
               {lang === 'en'
-                ? `Only selected helper can view and quote this job until ${formatDateTime(dayjs(job.private_offer_expires_at), lang)}. Afterward, job opens publicly.`
-                : `Chỉ thợ được chọn mới thấy và báo giá đơn này đến ${formatDateTime(dayjs(job.private_offer_expires_at), lang)}. Hết thời gian chờ, đơn tự mở công khai cho mọi thợ.`}
+                ? `Only selected helper can view and accept this job until ${formatDateTime(dayjs(job.private_offer_expires_at), lang)}. Afterward, job opens publicly.`
+                : `Chỉ thợ được chọn mới thấy và nhận đơn này đến ${formatDateTime(dayjs(job.private_offer_expires_at), lang)}. Hết thời gian chờ, đơn tự mở công khai cho mọi thợ.`}
             </Text>
             <Button
               title={
@@ -1785,7 +1785,14 @@ export default function JobDetailScreen() {
             no entry for them, so it rendered every step as "Upcoming". */}
         {!['cancelled', 'expired', 'disputed', 'refunded'].includes(job.status) && (
           <Card style={{ gap: 4, padding: 16 }}>
-            <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink, marginBottom: 10 }}>
+            <Text
+              style={{
+                fontWeight: '800',
+                fontSize: fs(15.5),
+                color: PALETTE.ink,
+                marginBottom: 10,
+              }}
+            >
               {lang === 'en' ? 'Job Progress' : 'Tiến trình thực hiện'}
             </Text>
             {(() => {
@@ -1807,7 +1814,10 @@ export default function JobDetailScreen() {
                       : null;
 
                 return (
-                  <View key={s.key} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                  <View
+                    key={s.key}
+                    style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}
+                  >
                     <View style={{ alignItems: 'center', width: 24 }}>
                       <View
                         style={{
@@ -1874,7 +1884,9 @@ export default function JobDetailScreen() {
                           {stepTime}
                         </Text>
                       ) : !done && !active ? (
-                        <Text style={{ fontSize: fs(11.5), color: PALETTE.inkSubtle, marginTop: 2 }}>
+                        <Text
+                          style={{ fontSize: fs(11.5), color: PALETTE.inkSubtle, marginTop: 2 }}
+                        >
                           {lang === 'en' ? 'Upcoming' : 'Chưa tới'}
                         </Text>
                       ) : null}
@@ -2174,8 +2186,8 @@ export default function JobDetailScreen() {
                 </View>
                 <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
                   {lang === 'en'
-                    ? 'Waiting for helper to accept with fixed price — no bidding round, first helper to accept starts immediately.'
-                    : 'Đang chờ thợ nhận việc với giá cam kết — đơn này không qua vòng báo giá, thợ đầu tiên nhận việc sẽ thực hiện ngay với mức giá đã cam kết.'}
+                    ? 'Waiting for helper to accept with fixed price — first helper to accept starts immediately.'
+                    : 'Đang chờ thợ nhận việc với giá cam kết — thợ đầu tiên nhận việc sẽ thực hiện ngay với mức giá đã cam kết.'}
                 </Text>
               </Card>
             ) : (job as any).matching_mode === 'batch_hungarian' ||
@@ -2205,7 +2217,9 @@ export default function JobDetailScreen() {
                     <>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <ActivityIndicator size="small" color={COLORS.primary} />
-                        <Text style={{ fontWeight: '800', fontSize: fs(16), color: COLORS.primaryDark }}>
+                        <Text
+                          style={{ fontWeight: '800', fontSize: fs(16), color: COLORS.primaryDark }}
+                        >
                           {lang === 'en'
                             ? `Finding a ${tierLabel} helper...`
                             : `Đang tìm thợ ${tierLabel}...`}
@@ -2439,8 +2453,8 @@ export default function JobDetailScreen() {
                   <View style={{ paddingVertical: 14, alignItems: 'center' }}>
                     <Text style={{ fontSize: fs(13), color: tc.textMuted, textAlign: 'center' }}>
                       {lang === 'en'
-                        ? 'No helper has accepted yet — nearby helpers have been notified. The Top 3 ranked helpers will appear here once they respond.'
-                        : 'Chưa có thợ nào bấm nhận đơn — hệ thống đã gửi đơn tới các thợ lân cận, Top 3 thợ phù hợp nhất sẽ hiển thị tại đây ngay khi có thợ nhận đơn.'}
+                        ? 'No helper has registered yet — nearby helpers have been notified. Registered helpers are matched every 30 seconds.'
+                        : 'Đơn đang chờ ghép — hệ thống đã gửi đơn tới các thợ đủ hạng lân cận. Thợ đã đăng ký sẽ được hệ thống tự động ghép mỗi 30 giây.'}
                     </Text>
                   </View>
                 )}

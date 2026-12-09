@@ -279,7 +279,13 @@ export default function FavoriteHelpersScreen() {
                         {hasReviews ? (
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                             <StarRating rating={p?.rating ?? 0} size={12.5} />
-                            <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, ...TABULAR_NUMS }}>
+                            <Text
+                              style={{
+                                fontSize: fs(12.5),
+                                color: PALETTE.inkMuted,
+                                ...TABULAR_NUMS,
+                              }}
+                            >
                               ({p?.total_reviews ?? 0})
                             </Text>
                           </View>
@@ -290,7 +296,13 @@ export default function FavoriteHelpersScreen() {
                         )}
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                           <Briefcase size={13} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
-                          <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, ...TABULAR_NUMS }}>
+                          <Text
+                            style={{
+                              fontSize: fs(12.5),
+                              color: PALETTE.inkSecondary,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
                             {(p?.completed_jobs ?? 0) +
                               (lang === 'en' ? ' jobs done' : ' đơn đã xong')}
                           </Text>

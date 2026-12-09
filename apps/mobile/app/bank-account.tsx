@@ -48,6 +48,7 @@ import {
   ICON_STROKE,
   Separator,
   EmptyState,
+  TABULAR_NUMS,
   useThemeColors,
 } from '@/components/ui';
 
@@ -294,7 +295,13 @@ export default function BankAccountScreen() {
               <View style={{ gap: 4 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <WalletIcon size={16} color="#4ADE80" strokeWidth={ICON_STROKE} />
-                  <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: fs(12.5), fontWeight: '700' }}>
+                  <Text
+                    style={{
+                      color: 'rgba(255,255,255,0.72)',
+                      fontSize: fs(12.5),
+                      fontWeight: '700',
+                    }}
+                  >
                     {lang === 'en' ? 'GreenHouse Wallet Balance' : 'Số dư ví GreenHouse'}
                   </Text>
                 </View>
@@ -416,8 +423,16 @@ export default function BankAccountScreen() {
           </Text>
           {/* A97: Thời gian cập nhật lần cuối */}
           {txUpdatedAt ? (
-            <Text style={{ fontSize: fs(11), color: tc.textMuted, marginTop: 2 }}>
-              {lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} {formatTime(txUpdatedAt)}
+            <Text
+              style={{
+                fontSize: fs(12.5),
+                color: PALETTE.inkSecondary,
+                fontWeight: '600',
+                marginTop: 2,
+                ...TABULAR_NUMS,
+              }}
+            >
+              {`${lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} ${formatTime(txUpdatedAt)}`}
             </Text>
           ) : null}
 

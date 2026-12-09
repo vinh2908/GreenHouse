@@ -194,8 +194,7 @@ export default function SelectRoleScreen() {
                         selectedRole === 'customer' ? PALETTE.brand : PALETTE.borderStrong,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor:
-                        selectedRole === 'customer' ? PALETTE.brand : 'transparent',
+                      backgroundColor: selectedRole === 'customer' ? PALETTE.brand : 'transparent',
                     }}
                   >
                     {selectedRole === 'customer' && <CheckCircle2 size={16} color="#fff" />}
@@ -247,8 +246,7 @@ export default function SelectRoleScreen() {
                       backgroundColor:
                         selectedRole === 'helper' ? PALETTE.surface : PALETTE.surfaceMuted,
                       borderWidth: 1,
-                      borderColor:
-                        selectedRole === 'helper' ? PALETTE.brandBorder : PALETTE.border,
+                      borderColor: selectedRole === 'helper' ? PALETTE.brandBorder : PALETTE.border,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
@@ -265,8 +263,7 @@ export default function SelectRoleScreen() {
                       height: 24,
                       borderRadius: RADII.pill,
                       borderWidth: 2,
-                      borderColor:
-                        selectedRole === 'helper' ? PALETTE.brand : PALETTE.borderStrong,
+                      borderColor: selectedRole === 'helper' ? PALETTE.brand : PALETTE.borderStrong,
                       alignItems: 'center',
                       justifyContent: 'center',
                       backgroundColor: selectedRole === 'helper' ? PALETTE.brand : 'transparent',

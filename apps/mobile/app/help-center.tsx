@@ -30,11 +30,11 @@ import Toast from 'react-native-toast-message';
 const FAQS_VI = [
   {
     q: 'Làm thế nào để đặt dịch vụ và chọn thợ phù hợp?',
-    a: 'Bạn vào mục "Đăng việc" ở menu dưới, chọn ngành nghề cần làm (điện nước, sửa máy lạnh, vệ sinh...), điền mô tả công việc và thời gian mong muốn. Hệ thống sẽ phát thông tin đến các thợ uy tín gần bạn để gửi báo giá cạnh tranh nhất. Bạn có thể xem hồ sơ thợ, điểm đánh giá và chọn thợ ưng ý.',
+    a: 'Bạn vào mục "Đăng việc" ở menu dưới, chọn dịch vụ, chọn thời gian và chọn hạng thợ (Thường / Plus / Premium). Hệ thống sẽ ghép thợ phù hợp nhất gần bạn trong khoảng 30 giây với giá chốt minh bạch theo hạng bạn chọn.',
   },
   {
     q: 'Tiền công được thanh toán và bảo vệ như thế nào?',
-    a: 'Green House giữ tiền an toàn (Escrow). Sau khi bạn chọn báo giá và thợ hoàn thành công việc, thợ sẽ chụp ảnh/video bằng chứng bàn giao. Chỉ khi bạn kiểm tra hài lòng và bấm "Nghiệm thu", tiền công mới được cộng vào ví của thợ.',
+    a: 'Green House giữ tiền an toàn (Escrow). Sau khi hệ thống ghép thợ và thợ hoàn thành công việc, thợ sẽ chụp ảnh/video bằng chứng bàn giao. Chỉ khi bạn kiểm tra hài lòng và bấm "Nghiệm thu", tiền công mới được cộng vào ví của thợ.',
   },
   {
     q: 'Dịch vụ Cứu hộ khẩn cấp SOS hoạt động ra sao?',
@@ -122,7 +122,7 @@ export default function HelpCenterScreen() {
     }
 
     if (q.includes('giá') || q.includes('tiền') || q.includes('chi phí')) {
-      return 'Giá dịch vụ trên Green House được tính minh bạch dựa trên báo giá trực tiếp từ thợ hoặc biểu phí ước tính chuẩn của AI. Bạn luôn biết rõ giá công và vật tư trước khi xác nhận!';
+      return 'Giá dịch vụ trên Green House được tính minh bạch = giá gốc × hệ số hạng bạn chọn + phụ thu khoảng cách (2.000đ/km sau 2km). Bạn luôn biết rõ mức giá trước khi xác nhận!';
     }
     if (q.includes('hủy') || q.includes('hoàn tiền')) {
       return 'Bạn có thể hủy yêu cầu miễn phí trước khi thợ di chuyển đến. Nếu đơn có phát sinh tranh chấp, Green House sẽ đối soát và hoàn tiền trong 24h làm việc.';

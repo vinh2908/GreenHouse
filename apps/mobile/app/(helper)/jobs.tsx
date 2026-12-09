@@ -567,9 +567,7 @@ export default function HelperJobsScreen() {
           >
             <ActivityIndicator size="small" color="#1D4ED8" />
             <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
-              {lang === 'en'
-                ? 'Updating latest jobs...'
-                : 'Đang cập nhật dữ liệu mới nhất...'}
+              {lang === 'en' ? 'Updating latest jobs...' : 'Đang cập nhật dữ liệu mới nhất...'}
             </Text>
           </View>
         )}
@@ -611,8 +609,8 @@ export default function HelperJobsScreen() {
                       ? `Profile rejected${helperProfile?.rejection_reason ? ': ' + helperProfile.rejection_reason : ''}. Please resubmit.`
                       : `Hồ sơ bị từ chối${helperProfile?.rejection_reason ? ': ' + helperProfile.rejection_reason : ''}. Vui lòng nộp lại.`
                     : lang === 'en'
-                      ? 'Only verified helpers can view jobs and submit quotes.'
-                      : 'Chỉ thợ đã xác thực danh tính mới được xem đơn và gửi báo giá cho khách.'
+                      ? 'Only verified helpers can view and apply for jobs.'
+                      : 'Chỉ thợ đã xác thực danh tính mới được xem đơn và đăng ký nhận việc.'
               }
             />
             {kycStatus !== 'pending' && (
@@ -743,24 +741,27 @@ export default function HelperJobsScreen() {
                       flexDirection: 'row',
                       justifyContent: 'space-between',
                       alignItems: 'flex-start',
+                      gap: 8,
                     }}
                   >
                     <Text
                       style={{
                         fontWeight: '800',
                         fontSize: fs(15),
-                        color: tc.text,
+                        color: PALETTE.ink,
                         flex: 1,
-                        marginRight: 8,
-                        lineHeight: Math.round(fs(20)),
+                        minWidth: 0,
+                        lineHeight: Math.round(fs(21)),
                       }}
                       numberOfLines={2}
                     >
                       {job.title}
                     </Text>
-                    {/* B109: badge SOS đỏ cho đơn SOS */}
-                    {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
-                    <JobStatusBadge status={job.status} role="helper" lang={lang} />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      {/* B109: badge SOS đỏ cho đơn SOS */}
+                      {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
+                      <JobStatusBadge status={job.status} role="helper" lang={lang} />
+                    </View>
                   </View>
                   <View
                     style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
@@ -856,16 +857,15 @@ export default function HelperJobsScreen() {
                     </View>
                     {job.distance_km != null ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Navigation size={13} color={COLORS.primary} />
+                        <Navigation size={13} color={PALETTE.brandDeep} />
                         <Text
-                          style={{ fontSize: fs(12), color: COLORS.primary, fontWeight: '700' }}
+                          style={{ fontSize: fs(12.5), color: PALETTE.brandDeep, fontWeight: '700' }}
                         >
-                          {job.distance_km === 0 ? '< 100m' : `${job.distance_km} km`} ~{' '}
-                          {(job.estimated_minutes ?? (job as any).estimated_travel_minutes)
-                            ? `${job.estimated_minutes ?? (job as any).estimated_travel_minutes} ${t('jobs_minutes_unit')}`
-                            : lang === 'en'
-                              ? 'unspecified'
-                              : 'chưa xác định'}
+                          {`${job.distance_km === 0 ? '< 100m' : `${job.distance_km} km`}${
+                            job.estimated_minutes ?? (job as any).estimated_travel_minutes
+                              ? ` · ${job.estimated_minutes ?? (job as any).estimated_travel_minutes} ${t('jobs_minutes_unit')}`
+                              : ''
+                          }`}
                         </Text>
                       </View>
                     ) : (job as any).routing_error ? (
@@ -889,16 +889,16 @@ export default function HelperJobsScreen() {
                       </TouchableOpacity>
                     ) : (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Navigation size={13} color={COLORS.gray[400]} />
-                        <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                        <Navigation size={13} color={PALETTE.inkMuted} />
+                        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
                           {lang === 'en' ? 'Location not specified' : 'Chưa xác định vị trí'}
                         </Text>
                       </View>
                     )}
                     {job.preferred_time_start && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Clock size={13} color={COLORS.gray[400]} />
-                        <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                        <Clock size={13} color={PALETTE.inkMuted} />
+                        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, ...TABULAR_NUMS }}>
                           {job.preferred_time_start}
                         </Text>
                       </View>
@@ -909,12 +909,22 @@ export default function HelperJobsScreen() {
                       flexDirection: 'row',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      paddingTop: 8,
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      paddingTop: 10,
                       borderTopWidth: 1,
                       borderTopColor: tc.border,
                     }}
                   >
-                    <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                    <Text
+                      style={{
+                        fontSize: fs(12.5),
+                        color: PALETTE.inkSecondary,
+                        fontWeight: '500',
+                        flexShrink: 1,
+                        minWidth: 0,
+                      }}
+                    >
                       {formatRelativeTime(job.created_at, lang)}
                     </Text>
                     {tabIndex === 0 && (job.is_fixed_price || job.is_warranty) ? (
@@ -1091,13 +1101,13 @@ export default function HelperJobsScreen() {
                         </TouchableOpacity>
                       </View>
                     ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 }}>
                         <Text
-                          style={{ fontSize: fs(13), fontWeight: '800', color: COLORS.primary }}
+                          style={{ fontSize: fs(13), fontWeight: '800', color: PALETTE.brandDeep }}
                         >
                           {t('helper_jobs_view_detail')}
                         </Text>
-                        <ChevronRight size={14} color={COLORS.primary} />
+                        <ChevronRight size={14} color={PALETTE.brandDeep} />
                       </View>
                     )}
                   </View>
@@ -1175,11 +1185,16 @@ export default function HelperJobsScreen() {
         <Text style={{ fontSize: fs(20), fontWeight: '800', color: PALETTE.ink }}>
           {t('helper_jobs_title')}
         </Text>
-        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 2 }}>
-          {t('helper_jobs_subtitle')} • {lang === 'en' ? 'Updated' : 'Cập nhật'} lúc{' '}
-          <Text style={TABULAR_NUMS}>
-            {formatTime(Math.max(aUpdatedAt || 0, acUpdatedAt || 0, hUpdatedAt || 0) || Date.now())}
-          </Text>
+        <Text
+          style={{
+            fontSize: fs(13),
+            color: PALETTE.inkSecondary,
+            fontWeight: '600',
+            marginTop: 4,
+            ...TABULAR_NUMS,
+          }}
+        >
+          {`${t('helper_jobs_subtitle')} • ${lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} ${formatTime(Math.max(aUpdatedAt || 0, acUpdatedAt || 0, hUpdatedAt || 0) || Date.now())}`}
         </Text>
         {/* Bản đồ nhu cầu (Feature 15) */}
         <TouchableOpacity

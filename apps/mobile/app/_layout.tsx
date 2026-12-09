@@ -28,7 +28,7 @@ import { useBackgroundGps } from '@/hooks/use-background-gps';
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { translate } from '@/services/i18n';
-import { COLORS, useThemeColors } from '@/components/ui';
+import { COLORS, PALETTE, useThemeColors } from '@/components/ui';
 import { takePendingToastRoute } from '@/services/toast-navigation';
 
 // Do not hold native splash synchronously — let React draw the animated Splash directly
@@ -225,6 +225,7 @@ function ToastCard() {
         onPress={handlePress}
         style={{
           width: '90%',
+          maxWidth: Platform.OS === 'web' ? 640 : undefined,
           backgroundColor: tc.surface,
           borderRadius: 14,
           paddingVertical: 14,
@@ -350,41 +351,64 @@ export default function RootLayout() {
 
   return (
     <RootErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-        <QueryClientProvider client={queryClient}>
-          <SocketManager />
-          <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(customer)" options={{ headerShown: false }} />
-            <Stack.Screen name="(helper)" options={{ headerShown: false }} />
-            <Stack.Screen name="notifications" options={{ headerShown: false }} />
-            <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-            <Stack.Screen name="job-detail/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="helper-job-detail/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="helper-profile/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="kyc" options={{ headerShown: false }} />
-            <Stack.Screen name="bank-account" options={{ headerShown: false }} />
-            <Stack.Screen name="delete-account" options={{ headerShown: false }} />
-            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-            <Stack.Screen name="help-center" options={{ headerShown: false }} />
-            <Stack.Screen name="support-chat" options={{ headerShown: false }} />
-            <Stack.Screen name="policy-insurance" options={{ headerShown: false }} />
-            <Stack.Screen name="sos" options={{ headerShown: false }} />
-            <Stack.Screen name="sos-tracking/[id]" options={{ headerShown: false }} />
-            <Stack.Screen name="chat/[jobId]" options={{ headerShown: false }} />
-          </Stack>
-          <Toast config={toastConfig} swipeable={false} />
-          <ToastCard />
-          <AppAlertHost />
-          <IncomingCallModal />
-          <StringeeHost />
-          <SosBackupPopup />
-          <SosCustomerDecisionPopup />
-          <InitialPermissionsModal />
-        </QueryClientProvider>
+      <GestureHandlerRootView
+        style={{
+          flex: 1,
+          backgroundColor: Platform.OS === 'web' ? '#EEF4EF' : PALETTE.canvas,
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            width: '100%',
+            backgroundColor: PALETTE.canvas,
+            ...(Platform.OS === 'web'
+              ? {
+                  maxWidth: 680,
+                  alignSelf: 'center',
+                  overflow: 'hidden',
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderColor: PALETTE.border,
+                }
+              : {}),
+          }}
+        >
+          <QueryClientProvider client={queryClient}>
+            <SocketManager />
+            <StatusBar style="auto" />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+              <Stack.Screen name="(customer)" options={{ headerShown: false }} />
+              <Stack.Screen name="(helper)" options={{ headerShown: false }} />
+              <Stack.Screen name="notifications" options={{ headerShown: false }} />
+              <Stack.Screen name="notification-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+              <Stack.Screen name="job-detail/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="helper-job-detail/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="helper-profile/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="kyc" options={{ headerShown: false }} />
+              <Stack.Screen name="bank-account" options={{ headerShown: false }} />
+              <Stack.Screen name="delete-account" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              <Stack.Screen name="help-center" options={{ headerShown: false }} />
+              <Stack.Screen name="support-chat" options={{ headerShown: false }} />
+              <Stack.Screen name="policy-insurance" options={{ headerShown: false }} />
+              <Stack.Screen name="sos" options={{ headerShown: false }} />
+              <Stack.Screen name="sos-tracking/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="chat/[jobId]" options={{ headerShown: false }} />
+            </Stack>
+            <Toast config={toastConfig} swipeable={false} />
+            <ToastCard />
+            <AppAlertHost />
+            <IncomingCallModal />
+            <StringeeHost />
+            <SosBackupPopup />
+            <SosCustomerDecisionPopup />
+            <InitialPermissionsModal />
+          </QueryClientProvider>
+        </View>
       </GestureHandlerRootView>
     </RootErrorBoundary>
   );

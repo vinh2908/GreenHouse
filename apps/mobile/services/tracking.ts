@@ -78,14 +78,22 @@ export function resolveCustomerTrackingTopBanner(params: {
   }
   if (viewerRole === 'customer') {
     if (!helperPos) {
-      if (!socketConnected || hadHelperPos || (helperAgeMs !== null && helperAgeMs > GPS_MAX_AGE_MS)) {
+      if (
+        !socketConnected ||
+        hadHelperPos ||
+        (helperAgeMs !== null && helperAgeMs > GPS_MAX_AGE_MS)
+      ) {
         return lang === 'en'
           ? 'Helper GPS connection lost, retrying…'
           : 'Đã mất kết nối GPS thợ, đang thử lại…';
       }
       return lang === 'en' ? 'Waiting for helper location…' : 'Đang chờ vị trí thợ…';
     }
-    if (helperAgeMs !== null && helperAgeMs > GPS_FRESH_MS && shouldKeepCustomerHelperMarker(helperAgeMs)) {
+    if (
+      helperAgeMs !== null &&
+      helperAgeMs > GPS_FRESH_MS &&
+      shouldKeepCustomerHelperMarker(helperAgeMs)
+    ) {
       return customerStaleBannerText(helperAgeMs, lang);
     }
   }

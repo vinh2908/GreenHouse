@@ -5,7 +5,7 @@ export const JOB_STATUS_CONFIG: Record<
   string,
   { label: string; color: string; textColor: string; borderColor?: string }
 > = {
-  draft: { label: 'Bản nháp', color: '#F1F2EE', textColor: '#525C69', borderColor: '#E5E7E1' },
+  draft: { label: 'Bản nháp', color: '#F1F5F9', textColor: '#475569', borderColor: '#E2E8F0' },
   open: { label: 'Đang tìm thợ', color: '#F0FDFA', textColor: '#0F766E', borderColor: '#99F6E4' },
   receiving_quotes: {
     label: 'Có báo giá',

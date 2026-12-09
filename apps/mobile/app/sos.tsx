@@ -298,7 +298,9 @@ export default function SosScreen() {
         </TouchableOpacity>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
           <ShieldAlert size={20} color="#FFFFFF" strokeWidth={2.2} />
-          <Text style={{ fontSize: fs(16.5), fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 }}>
+          <Text
+            style={{ fontSize: fs(16.5), fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 }}
+          >
             {lang === 'en' ? 'EMERGENCY SOS DISPATCH' : 'CỨU HỘ KHẨN CẤP SOS'}
           </Text>
         </View>

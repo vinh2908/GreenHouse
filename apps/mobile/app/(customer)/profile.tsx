@@ -243,8 +243,8 @@ export default function CustomerProfileScreen() {
               </Text>
               <Text
                 style={{
-                  fontSize: fs(13.5),
-                  color: PALETTE.inkMuted,
+                  fontSize: fs(14),
+                  color: PALETTE.inkSecondary,
                   marginTop: 3,
                   fontWeight: '600',
                   ...TABULAR_NUMS,
@@ -334,10 +334,12 @@ export default function CustomerProfileScreen() {
         <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
           <TouchableOpacity activeOpacity={0.88} onPress={() => router.push('/bank-account')}>
             <Card
-              variant="dark"
               style={{
                 gap: 8,
                 padding: 18,
+                backgroundColor: PALETTE.brandTint,
+                borderColor: PALETTE.brandBorder,
+                borderWidth: 1.5,
               }}
             >
               <View
@@ -348,8 +350,8 @@ export default function CustomerProfileScreen() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <WalletIcon size={18} color="#4ADE80" strokeWidth={ICON_STROKE} />
-                  <Text style={{ fontWeight: '800', fontSize: fs(14), color: '#FFFFFF' }}>
+                  <WalletIcon size={18} color={PALETTE.brandDeep} strokeWidth={ICON_STROKE} />
+                  <Text style={{ fontWeight: '800', fontSize: fs(14.5), color: PALETTE.brandDeep }}>
                     {lang === 'en' ? 'GreenHouse Wallet' : 'Ví GreenHouse'}
                   </Text>
                 </View>
@@ -358,8 +360,8 @@ export default function CustomerProfileScreen() {
                   onPress={() => router.push('/bank-account')}
                   style={{
                     backgroundColor: PALETTE.brand,
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
+                    paddingHorizontal: 14,
+                    paddingVertical: 7,
                     borderRadius: RADII.pill,
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -367,7 +369,7 @@ export default function CustomerProfileScreen() {
                   }}
                 >
                   <PlusCircle size={14} color="#fff" strokeWidth={2.2} />
-                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12) }}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(12.5) }}>
                     {lang === 'en' ? 'Top up' : 'Nạp tiền'}
                   </Text>
                 </TouchableOpacity>
@@ -379,9 +381,10 @@ export default function CustomerProfileScreen() {
                 isLoading={isWalletLoading}
                 isError={isWalletError}
                 onRetry={refetchWallet}
-                textStyle={{ fontSize: fs(24), fontWeight: '800', color: '#FFFFFF' }}
+                tone="light"
+                textStyle={{ fontSize: fs(26), fontWeight: '800', color: PALETTE.ink }}
               />
-              <Text style={{ fontSize: fs(12), color: 'rgba(255,255,255,0.72)' }}>
+              <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '500', lineHeight: 19 }}>
                 {lang === 'en'
                   ? 'Tap to manage payment methods and top up'
                   : 'Bấm để quản lý phương thức thanh toán và nạp tiền'}
@@ -402,12 +405,21 @@ export default function CustomerProfileScreen() {
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Star size={18} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
-                <Text style={{ flex: 1, fontWeight: '800', fontSize: fs(14.5), color: PALETTE.warningText }}>
+                <Text
+                  style={{
+                    flex: 1,
+                    fontWeight: '800',
+                    fontSize: fs(14.5),
+                    color: PALETTE.warningText,
+                  }}
+                >
                   {t('profile_loyalty_title', { tier: tLoyaltyTier(loyalty?.tier_label) })}
                 </Text>
                 <ChevronRight size={16} color={PALETTE.warningText} />
               </View>
-              <Text style={{ fontSize: fs(21), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}>
+              <Text
+                style={{ fontSize: fs(21), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}
+              >
                 {isLoyaltyLoading && !loyalty ? (
                   <ActivityIndicator size="small" color="#D97706" />
                 ) : (
@@ -418,7 +430,7 @@ export default function CustomerProfileScreen() {
                   })
                 )}
               </Text>
-              <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
+              <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '500', lineHeight: 19 }}>
                 {t('profile_loyalty_redeem_desc', { cap: loyalty?.redemption_cap_percent ?? 20 })}
               </Text>
             </Card>
@@ -446,7 +458,9 @@ export default function CustomerProfileScreen() {
                 {section.items.map((item, i) => (
                   <MenuRow
                     key={item.labelKey}
-                    icon={<item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />}
+                    icon={
+                      <item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />
+                    }
                     label={t(item.labelKey)}
                     divider={i < section.items.length - 1}
                     onPress={() => {

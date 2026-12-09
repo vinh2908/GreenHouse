@@ -25,9 +25,11 @@ export function IncomingCallModal() {
     if (!incoming?.session_id) return;
     let cancelled = false;
     apiClient
-      .post<{ data?: { token?: string; my_user_id?: string }; token?: string; my_user_id?: string }>(
-        `/calls/sessions/${incoming.session_id}/join-token`,
-      )
+      .post<{
+        data?: { token?: string; my_user_id?: string };
+        token?: string;
+        my_user_id?: string;
+      }>(`/calls/sessions/${incoming.session_id}/join-token`)
       .then(res => {
         const payload = res.data?.data ?? res.data;
         if (cancelled || !payload?.token || !payload?.my_user_id) return;

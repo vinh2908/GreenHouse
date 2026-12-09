@@ -57,10 +57,9 @@ export {
   TOKENS,
 };
 
-// ─── Green House Color Palette (Editorial Emerald + Warm Neutrals) ────────────
-// primary (#15803D): CTA chính, trạng thái chọn, nhấn giá tiền (tương phản WCAG AA với chữ trắng).
-// primaryVivid (#16A34A): icon, viền kích hoạt, điểm nhấn tương tác.
-// primaryDark (#14532D): chữ/icon trên nền mint nhạt.
+// ─── Green House Color Palette (Fresh Friendly Leaf Green & Clean White/Mint) ─
+// primary (#4ADE80): highlight tươi. primaryDark (#22C55E): CTA chính (chữ trắng).
+// brandDeep (#15803D): chữ/icon trên nền mint (#DCFCE7/#86EFAC) và nền trắng.
 export const RADIUS = { sm: 8, md: 14, lg: 16, xl: 20, full: 999 } as const;
 
 export const COLORS: {
@@ -82,33 +81,33 @@ export const COLORS: {
   dark: string;
   gray: Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
 } = {
-  primary: PALETTE.brand,
-  primaryVivid: PALETTE.brandVivid,
-  primaryDark: PALETTE.brandDeep,
-  primaryLight: PALETTE.brandSoft,
-  primaryTint: PALETTE.brandTint,
-  primaryBorder: PALETTE.brandBorder,
-  primaryGlow: 'rgba(21, 128, 61, 0.14)',
+  primary: '#22C55E',
+  primaryVivid: '#4ADE80',
+  primaryDark: '#15803D',
+  primaryLight: '#DCFCE7',
+  primaryTint: '#F0FDF4',
+  primaryBorder: '#86EFAC',
+  primaryGlow: 'rgba(34, 197, 94, 0.18)',
   secondary: PALETTE.info,
   secondaryLight: PALETTE.infoBg,
-  success: PALETTE.success,
-  successLight: PALETTE.successBg,
+  success: '#22C55E',
+  successLight: '#F0FDF4',
   warning: PALETTE.warning,
   warningLight: PALETTE.warningBg,
   error: PALETTE.error,
   errorLight: PALETTE.errorBg,
-  dark: PALETTE.surfaceDark,
+  dark: '#22C55E',
   gray: {
-    50: '#FAF9F5',
-    100: '#F1F2EE',
-    200: '#E5E7E1',
-    300: '#CFD4CA',
-    400: '#6B7280',
-    500: '#525C69',
-    600: '#374151',
-    700: '#27302A',
-    800: '#1D2520',
-    900: '#111827',
+    50: '#F8FCF9',
+    100: '#F1F5F9',
+    200: '#E2E8F0',
+    300: '#CBD5E1',
+    400: '#64748B',
+    500: '#475569',
+    600: '#334155',
+    700: '#1E293B',
+    800: '#1E293B',
+    900: '#0F172A',
   },
 };
 
@@ -308,10 +307,10 @@ export function Button({
       : isSoftDanger
         ? PALETTE.errorText
         : isOutline
-          ? PALETTE.brand
+          ? PALETTE.brandDeep
           : isSecondary
             ? PALETTE.ink
-            : PALETTE.brand;
+            : PALETTE.brandDeep;
 
   const { fs } = useTranslation();
   const minHeight = { sm: TOUCH_MIN, md: 48, lg: 52 }[size];
@@ -342,7 +341,7 @@ export function Button({
           opacity: disabled || loading ? 0.55 : 1,
           borderWidth: isOutline ? 1.5 : isSecondary || isSoftDanger ? 1 : 0,
           borderColor: isOutline
-            ? PALETTE.brand
+            ? PALETTE.brandBorder
             : isSoftDanger
               ? PALETTE.errorBorder
               : isSecondary
@@ -411,11 +410,7 @@ export function Input({
           alignItems: 'center',
           minHeight: 48,
           borderWidth: 1.5,
-          borderColor: error
-            ? PALETTE.error
-            : focused
-              ? PALETTE.brandVivid
-              : PALETTE.borderStrong,
+          borderColor: error ? PALETTE.error : focused ? PALETTE.brandVivid : PALETTE.borderStrong,
           borderRadius: RADII.sm,
           backgroundColor: props.editable === false ? PALETTE.surfaceMuted : PALETTE.surface,
           paddingHorizontal: 14,
@@ -441,7 +436,7 @@ export function Input({
             },
             style as object,
           ]}
-          placeholderTextColor={PALETTE.inkSubtle}
+          placeholderTextColor={PALETTE.inkMuted}
           {...props}
         />
         {rightIcon}
@@ -483,11 +478,7 @@ export function Card({
             : PALETTE.surface;
 
   const borderColor =
-    variant === 'accent'
-      ? PALETTE.brandBorder
-      : variant === 'dark'
-        ? '#1F3A2B'
-        : PALETTE.border;
+    variant === 'accent' ? PALETTE.brandBorder : variant === 'dark' ? '#16A34A' : PALETTE.border;
 
   const pad = { none: 0, sm: 12, md: 16, lg: 20 }[padding];
 
@@ -700,7 +691,7 @@ export function Avatar({ uri, name, size = 44 }: AvatarProps) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: PALETTE.brand, fontSize: size * 0.36, fontWeight: '800' }}>
+      <Text style={{ color: PALETTE.brandDeep, fontSize: size * 0.36, fontWeight: '800' }}>
         {initials || 'GH'}
       </Text>
     </View>
@@ -723,13 +714,7 @@ interface SectionHeaderProps {
   subtitle?: string;
 }
 
-export function SectionHeader({
-  title,
-  eyebrow,
-  action,
-  onAction,
-  subtitle,
-}: SectionHeaderProps) {
+export function SectionHeader({ title, eyebrow, action, onAction, subtitle }: SectionHeaderProps) {
   const { fs } = useTranslation();
   return (
     <View style={{ marginBottom: 12 }}>
@@ -765,10 +750,10 @@ export function SectionHeader({
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
           >
-            <Text style={{ fontSize: fs(13), color: PALETTE.brand, fontWeight: '700' }}>
+            <Text style={{ fontSize: fs(13), color: PALETTE.brandDeep, fontWeight: '700' }}>
               {action}
             </Text>
-            <ChevronRight size={15} color={PALETTE.brand} strokeWidth={2.2} />
+            <ChevronRight size={15} color={PALETTE.brandDeep} strokeWidth={2.2} />
           </TouchableOpacity>
         )}
       </View>
@@ -909,14 +894,18 @@ export function MenuRow({
           )}
         </View>
       </View>
-      {trailing ?? (onPress ? <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} /> : null)}
+      {trailing ??
+        (onPress ? <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} /> : null)}
     </TouchableOpacity>
   );
 }
 
 // ─── NoticeBanner ──────────────────────────────────────────────────────────────
 
-const BANNER_STYLES: Record<BadgeTone, { bg: string; border: string; title: string; body: string }> = {
+const BANNER_STYLES: Record<
+  BadgeTone,
+  { bg: string; border: string; title: string; body: string }
+> = {
   brand: {
     bg: PALETTE.brandTint,
     border: PALETTE.brandBorder,
@@ -1059,7 +1048,11 @@ export function EmptyState({ icon, title, subtitle, action, onAction }: EmptySta
           marginBottom: 14,
         }}
       >
-        {icon ? icon : <ClipboardList size={30} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
+        {icon ? (
+          icon
+        ) : (
+          <ClipboardList size={30} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+        )}
       </View>
       <Text
         style={{
@@ -1286,7 +1279,7 @@ export function StarRating({ rating, size = 13 }: { rating: number; size?: numbe
 export function PriceText({
   amount,
   size = 16,
-  color = PALETTE.brand,
+  color = PALETTE.brandDeep,
   bold = true,
 }: {
   amount: number;

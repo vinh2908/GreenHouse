@@ -51,9 +51,7 @@ export function OfflineBanner() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <RefreshCw size={14} color="#1D4ED8" />
           <Text style={{ fontSize: fs(12.5), fontWeight: '700', color: '#1D4ED8' }}>
-            {lang === 'en'
-              ? 'Updating latest data...'
-              : 'Đang cập nhật dữ liệu...'}
+            {lang === 'en' ? 'Updating latest data...' : 'Đang cập nhật dữ liệu...'}
           </Text>
         </View>
       )}

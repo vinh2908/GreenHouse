@@ -112,6 +112,7 @@ import type { VoucherPreview } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { isEmailNotVerifiedError } from '@/utils/booking-email-verified-error';
 import { buildServicePrefill } from '@/utils/service-prefill';
+import { ServiceIcon } from '@/components/common/service-icon';
 
 const BOOKING_TIER_OPTIONS: Array<{
   key: 'standard' | 'plus' | 'premium';
@@ -172,35 +173,8 @@ type BookingServiceOption = {
   fixed_price?: number;
 };
 
-function renderServiceIcon(slug: string, size = 26, color = COLORS.primary) {
-  switch (slug) {
-    case 'housekeeping_hourly':
-      return <Sparkles size={size} color={color} />;
-    case 'deep_cleaning':
-      return <Home size={size} color={color} />;
-    case 'cooking':
-      return <UtensilsCrossed size={size} color={color} />;
-    case 'laundry':
-      return <Shirt size={size} color={color} />;
-    case 'caregiving':
-      return <HeartHandshake size={size} color={color} />;
-    case 'pet_care':
-      return <PawPrint size={size} color={color} />;
-    case 'electrician':
-      return <Zap size={size} color={color} />;
-    case 'plumber':
-      return <Wrench size={size} color={color} />;
-    case 'ac_repair':
-      return <Wind size={size} color={color} />;
-    case 'moving_help':
-      return <Package size={size} color={color} />;
-    case 'handyman':
-      return <Truck size={size} color={color} />;
-    case 'custom':
-      return <Lightbulb size={size} color={color} />;
-    default:
-      return <Briefcase size={size} color={color} />;
-  }
+function renderServiceIcon(slug: string, size = 22, color = PALETTE.brandDeep) {
+  return <ServiceIcon slug={slug} size={size} color={color} />;
 }
 
 export default function BookingScreen() {
@@ -1327,7 +1301,9 @@ export default function BookingScreen() {
           if (!hasEligibleHelper) {
             const matchedOpt = BOOKING_TIER_OPTIONS.find(opt => opt.key === requestedTier);
             const tierLabel =
-              lang === 'en' ? (matchedOpt?.label_en ?? 'Standard') : (matchedOpt?.label ?? 'Thường');
+              lang === 'en'
+                ? (matchedOpt?.label_en ?? 'Standard')
+                : (matchedOpt?.label ?? 'Thường');
             const proceed = await new Promise<boolean>(resolve => {
               Alert.alert(
                 lang === 'en' ? 'Nearby helper availability' : 'Thông báo thợ gần bạn',
@@ -1340,7 +1316,10 @@ export default function BookingScreen() {
                     style: 'cancel',
                     onPress: () => resolve(false),
                   },
-                  { text: lang === 'en' ? 'Post anyway' : 'Vẫn đăng', onPress: () => resolve(true) },
+                  {
+                    text: lang === 'en' ? 'Post anyway' : 'Vẫn đăng',
+                    onPress: () => resolve(true),
+                  },
                 ],
               );
             });
@@ -1569,7 +1548,7 @@ export default function BookingScreen() {
       >
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ padding: 16, paddingBottom: 185 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 240 }}
           keyboardShouldPersistTaps="handled"
         >
           {/* ── STEP 0: Chọn dịch vụ ─────────────────────────────────── */}
@@ -1827,8 +1806,7 @@ export default function BookingScreen() {
                       }}
                       style={{
                         borderWidth: selectedService === svc._id ? 2 : 1,
-                        borderColor:
-                          selectedService === svc._id ? PALETTE.brand : PALETTE.border,
+                        borderColor: selectedService === svc._id ? PALETTE.brand : PALETTE.border,
                         borderRadius: RADII.lg,
                         padding: 15,
                         flexDirection: 'row',
@@ -1853,25 +1831,20 @@ export default function BookingScreen() {
                           justifyContent: 'center',
                         }}
                       >
-                        {renderServiceIcon(
-                          svc.slug,
-                          24,
-                          selectedService === svc._id ? PALETTE.brand : PALETTE.inkSecondary,
-                        )}
+                        {renderServiceIcon(svc.slug, 22, PALETTE.brandDeep)}
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                        <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink }}>
                           {tService(svc)}
                         </Text>
                         {svc.description && (
                           <Text
                             style={{
-                              fontSize: fs(12.5),
-                              color: PALETTE.inkMuted,
-                              marginTop: 2,
-                              lineHeight: 17,
+                              fontSize: fs(13),
+                              color: PALETTE.inkSecondary,
+                              marginTop: 3,
+                              lineHeight: 19,
                             }}
-                            numberOfLines={2}
                           >
                             {tServiceDesc(svc)}
                           </Text>
@@ -1879,10 +1852,10 @@ export default function BookingScreen() {
                         {svc.pricing_model === 'fixed' && svc.fixed_price ? (
                           <Text
                             style={{
-                              fontSize: fs(12.5),
-                              color: PALETTE.brand,
-                              marginTop: 5,
-                              fontWeight: '700',
+                              fontSize: fs(14.5),
+                              color: PALETTE.brandDeep,
+                              marginTop: 6,
+                              fontWeight: '800',
                               ...TABULAR_NUMS,
                             }}
                           >
@@ -1892,10 +1865,10 @@ export default function BookingScreen() {
                         ) : svc.base_price_min ? (
                           <Text
                             style={{
-                              fontSize: fs(12.5),
-                              color: PALETTE.brand,
-                              marginTop: 5,
-                              fontWeight: '700',
+                              fontSize: fs(14.5),
+                              color: PALETTE.brandDeep,
+                              marginTop: 6,
+                              fontWeight: '800',
                               ...TABULAR_NUMS,
                             }}
                           >
@@ -1960,7 +1933,14 @@ export default function BookingScreen() {
                     <Lightbulb size={22} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                      }}
+                    >
                       <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                         {t('booking_other_service_title')}
                       </Text>

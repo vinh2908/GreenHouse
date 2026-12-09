@@ -156,7 +156,10 @@ export default function RecurringPlansScreen() {
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() =>
-              router.push({ pathname: '/(customer)/booking', params: { package_mode: 'recurring' } })
+              router.push({
+                pathname: '/(customer)/booking',
+                params: { package_mode: 'recurring' },
+              })
             }
             style={{
               backgroundColor: PALETTE.brand,

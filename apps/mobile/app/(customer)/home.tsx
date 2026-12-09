@@ -88,7 +88,8 @@ import { LocationPicker, PickerCoords } from '@/components/common/location-picke
 import { OverdueJobBanner } from '@/components/common/overdue-job-banner';
 import { isOverdueUnassigned } from '@/utils/job-overdue';
 import { VerificationBanner } from '@/components/common/verification-banner';
-import { Avatar, COLORS, ErrorState, Skeleton, useThemeColors } from '@/components/ui';
+import { Avatar, COLORS, ErrorState, ICON_STROKE, PALETTE, Skeleton, useThemeColors } from '@/components/ui';
+import { ServiceIcon } from '@/components/common/service-icon';
 import { removeVietnameseDiacritics } from '@/utils/search';
 import { nearbyHelperStatusLabel } from '@/utils/nearby-helper-status';
 import dayjs from 'dayjs';
@@ -303,7 +304,7 @@ export default function CustomerHomeScreen() {
   const voucherScrollRef = useRef<ScrollView>(null);
   const [activeVoucherIdx, setActiveVoucherIdx] = useState(0);
   const isUserScrollingVouchers = useRef(false);
-  const [voucherCardWidth, setVoucherCardWidth] = useState(272);
+  const [voucherCardWidth, setVoucherCardWidth] = useState(308);
 
   // Active Jobs Sheet & Full Map Modal states (R19)
   const [activeJobsSheetOpen, setActiveJobsSheetOpen] = useState(false);
@@ -542,7 +543,8 @@ export default function CustomerHomeScreen() {
           center: [${mapCenter.longitude}, ${mapCenter.latitude}],
           zoom: 14,
           interactive: true,
-          cooperativeGestures: true,
+          scrollZoom: false,
+          cooperativeGestures: false,
           attributionControl: false
         });
 
@@ -963,8 +965,8 @@ export default function CustomerHomeScreen() {
             paddingTop: Math.max(insets.top + 10, 20),
             paddingBottom: 22,
             borderBottomWidth: 1,
-            borderBottomColor: '#D1FAE5',
-            backgroundColor: tc.background,
+            borderBottomColor: '#86EFAC',
+            backgroundColor: PALETTE.canvas,
             overflow: 'hidden',
           }}
         >
@@ -973,8 +975,8 @@ export default function CustomerHomeScreen() {
             <Defs>
               <SvgLinearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <Stop offset="0%" stopColor="#DCFCE7" />
-                <Stop offset="55%" stopColor="#ECFDF5" />
-                <Stop offset="100%" stopColor="#F8FAFC" />
+                <Stop offset="55%" stopColor="#F0FDF4" />
+                <Stop offset="100%" stopColor="#FFFFFF" />
               </SvgLinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill="url(#headerGrad)" />
@@ -1424,7 +1426,9 @@ export default function CustomerHomeScreen() {
                   </View>
 
                   {/* Meta: ngày · giờ · quận */}
-                  <Text style={{ fontSize: fs(12), color: '#475569', marginTop: 4, fontWeight: '500' }}>
+                  <Text
+                    style={{ fontSize: fs(12), color: '#475569', marginTop: 4, fontWeight: '500' }}
+                  >
                     {displayDate} · {displayTime} · {displayDistrict}
                   </Text>
 
@@ -1454,7 +1458,9 @@ export default function CustomerHomeScreen() {
                               left: '55%',
                               right: '-45%',
                               height: 2,
-                              backgroundColor: timelineSteps[idx + 1]?.active ? '#16A34A' : '#E2E8F0',
+                              backgroundColor: timelineSteps[idx + 1]?.active
+                                ? '#16A34A'
+                                : '#E2E8F0',
                             }}
                           />
                         )}
@@ -1500,7 +1506,9 @@ export default function CustomerHomeScreen() {
               marginBottom: 12,
             }}
           >
-            <Text style={{ fontSize: fs(17), fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+            <Text
+              style={{ fontSize: fs(17), fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}
+            >
               {t('home_all_services_title') || 'Dịch vụ'}
             </Text>
             <TouchableOpacity
@@ -1511,18 +1519,18 @@ export default function CustomerHomeScreen() {
             >
               <Text
                 style={{
-                  fontSize: fs(12.5),
+                  fontSize: fs(13),
                   fontWeight: '700',
-                  color: '#047857',
+                  color: '#15803D',
                 }}
               >
                 {lang === 'en' ? 'View all 12 services' : 'Xem 12 dịch vụ'}
               </Text>
-              <ChevronRight size={14} color="#047857" />
+              <ChevronRight size={14} color="#15803D" strokeWidth={2} />
             </TouchableOpacity>
           </View>
 
-          {/* 4-Column Grid Card */}
+          {/* 4-Column Grid Card — unified GreenHouse outline SVG style */}
           <View
             style={{
               backgroundColor: tc.surface,
@@ -1552,64 +1560,36 @@ export default function CustomerHomeScreen() {
                   slug: 'housekeeping_hourly',
                   name: 'Giúp việc',
                   nameKey: 'svc_housekeeping_hourly',
-                  icon: Sparkles,
-                  bg: '#ECFDF5',
-                  border: '#A7F3D0',
-                  color: '#047857',
                 },
                 {
                   slug: 'deep_cleaning',
                   name: 'Dọn nhà',
                   nameKey: 'svc_house_cleaning',
-                  icon: Home,
-                  bg: '#F0FDFA',
-                  border: '#99F6E4',
-                  color: '#0F766E',
                 },
                 {
                   slug: 'electrician',
                   name: 'Sửa điện',
                   nameKey: 'svc_electrician',
-                  icon: Zap,
-                  bg: '#FFFBEB',
-                  border: '#FDE68A',
-                  color: '#B45309',
                 },
                 {
                   slug: 'ac_repair',
                   name: 'Máy lạnh',
                   nameKey: 'svc_ac_repair',
-                  icon: Wind,
-                  bg: '#F0F9FF',
-                  border: '#BAE6FD',
-                  color: '#0369A1',
                 },
                 {
                   slug: 'plumber',
                   name: 'Ống nước',
                   nameKey: 'svc_plumbing',
-                  icon: Wrench,
-                  bg: '#EFF6FF',
-                  border: '#BFDBFE',
-                  color: '#1D4ED8',
                 },
                 {
                   slug: 'cooking',
                   name: 'Nấu ăn',
                   nameKey: 'svc_cooking',
-                  icon: UtensilsCrossed,
-                  bg: '#FFF7ED',
-                  border: '#FED7AA',
-                  color: '#C2410C',
                 },
                 {
                   slug: 'handyman',
                   name: 'Bốc hàng',
                   nameKey: 'svc_handyman',
-                  icon: Truck,
-                  bg: '#F5F3FF',
-                  border: '#DDD6FE',
-                  color: '#6D28D9',
                 },
               ].map(item => {
                 const matched = services?.find(
@@ -1665,27 +1645,29 @@ export default function CustomerHomeScreen() {
                         width: 50,
                         height: 50,
                         borderRadius: 16,
-                        backgroundColor: item.bg,
+                        backgroundColor: '#F0FDF4',
                         borderWidth: 1,
-                        borderColor: item.border,
+                        borderColor: '#BBF7D0',
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginBottom: 7,
                       }}
                     >
-                      {React.createElement(item.icon, {
-                        size: 22,
-                        color: item.color,
-                      })}
+                      <ServiceIcon
+                        slug={item.slug}
+                        size={22}
+                        color="#15803D"
+                        strokeWidth={ICON_STROKE}
+                      />
                     </View>
                     <Text
                       style={{
-                        fontSize: fs(11.5),
+                        fontSize: fs(12),
                         fontWeight: '600',
                         color: '#1E293B',
                         textAlign: 'center',
-                        lineHeight: 15,
-                        minHeight: 30,
+                        lineHeight: 16,
+                        minHeight: 32,
                       }}
                       numberOfLines={2}
                     >
@@ -1708,23 +1690,23 @@ export default function CustomerHomeScreen() {
                     width: 50,
                     height: 50,
                     borderRadius: 16,
-                    backgroundColor: '#F1F5F9',
+                    backgroundColor: '#DCFCE7',
                     borderWidth: 1,
-                    borderColor: '#E2E8F0',
+                    borderColor: '#86EFAC',
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginBottom: 7,
                     position: 'relative',
                   }}
                 >
-                  <LayoutGrid size={22} color="#334155" />
+                  <ServiceIcon slug="all" size={22} color="#15803D" strokeWidth={ICON_STROKE} />
                   {/* Badge +5 */}
                   <View
                     style={{
                       position: 'absolute',
                       top: -5,
                       right: -5,
-                      backgroundColor: '#16A34A',
+                      backgroundColor: '#22C55E',
                       borderWidth: 1.5,
                       borderColor: '#FFFFFF',
                       borderRadius: 9,
@@ -1734,7 +1716,7 @@ export default function CustomerHomeScreen() {
                   >
                     <Text
                       style={{
-                        fontSize: 9.5,
+                        fontSize: 10,
                         fontWeight: '800',
                         color: '#FFFFFF',
                       }}
@@ -1745,12 +1727,12 @@ export default function CustomerHomeScreen() {
                 </View>
                 <Text
                   style={{
-                    fontSize: fs(11.5),
+                    fontSize: fs(12),
                     fontWeight: '600',
                     color: '#1E293B',
                     textAlign: 'center',
-                    lineHeight: 15,
-                    minHeight: 30,
+                    lineHeight: 16,
+                    minHeight: 32,
                   }}
                   numberOfLines={2}
                 >
@@ -1784,9 +1766,9 @@ export default function CustomerHomeScreen() {
             <Svg height="100%" width="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
               <Defs>
                 <SvgLinearGradient id="aiCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <Stop offset="0%" stopColor="#15803D" />
-                  <Stop offset="50%" stopColor="#16A34A" />
-                  <Stop offset="100%" stopColor="#059669" />
+                  <Stop offset="0%" stopColor="#16A34A" />
+                  <Stop offset="55%" stopColor="#22C55E" />
+                  <Stop offset="100%" stopColor="#22C55E" />
                 </SvgLinearGradient>
               </Defs>
               <Rect width="100%" height="100%" rx={20} fill="url(#aiCardGrad)" />
@@ -1837,7 +1819,7 @@ export default function CustomerHomeScreen() {
                 borderRadius: 9999,
               }}
             >
-              <Sparkles size={13} color="#FFFFFF" />
+              <Camera size={13} color="#FFFFFF" strokeWidth={2} />
               <Text
                 style={{
                   fontSize: fs(11),
@@ -2053,7 +2035,9 @@ export default function CustomerHomeScreen() {
               marginBottom: 12,
             }}
           >
-            <Text style={{ fontSize: fs(17), fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+            <Text
+              style={{ fontSize: fs(17), fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}
+            >
               {lang === 'en' ? 'Nearby Helpers' : 'Thợ ở gần bạn'}
             </Text>
             <TouchableOpacity
@@ -2292,10 +2276,12 @@ export default function CustomerHomeScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 12, paddingVertical: 12 }}
+              style={{ marginHorizontal: -16 }}
+              contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingVertical: 12 }}
             >
               {nearbyHelpers.map(helper => {
                 const isSelected = helper.id === selectedHelperId;
+                const cardW = windowWidth >= 600 ? 200 : 258;
                 return (
                   <TouchableOpacity
                     key={helper.id}
@@ -2308,12 +2294,12 @@ export default function CustomerHomeScreen() {
                       });
                     }}
                     style={{
-                      width: 224,
+                      width: cardW,
                       backgroundColor: tc.surface,
                       borderRadius: 16,
                       padding: 14,
                       borderWidth: 1.5,
-                      borderColor: isSelected ? '#16A34A' : '#E2E8F0',
+                      borderColor: isSelected ? '#22C55E' : '#E2E8F0',
                       shadowColor: '#0F172A',
                       shadowOffset: { width: 0, height: 2 },
                       shadowOpacity: 0.05,
@@ -2323,8 +2309,8 @@ export default function CustomerHomeScreen() {
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Avatar name={helper.name} uri={helper.avatar} size={42} />
-                      <View style={{ flex: 1 }}>
+                      <Avatar name={helper.name} uri={helper.avatar} size={40} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text
                           style={{
                             fontSize: fs(14),
@@ -2346,12 +2332,14 @@ export default function CustomerHomeScreen() {
                           {helper.rating > 0 ? (
                             <>
                               <Star size={12} color="#F59E0B" fill="#F59E0B" />
-                              <Text style={{ fontSize: fs(11.5), fontWeight: '600', color: '#475569' }}>
+                              <Text
+                                style={{ fontSize: fs(12), fontWeight: '600', color: '#475569' }}
+                              >
                                 {helper.rating.toFixed(1)} ({helper.completedJobs})
                               </Text>
                             </>
                           ) : (
-                            <Text style={{ fontSize: fs(11.5), color: '#475569' }}>
+                            <Text style={{ fontSize: fs(12), fontWeight: '500', color: '#475569' }}>
                               {helper.completedJobs > 0
                                 ? t('home_jobs_count', { count: helper.completedJobs })
                                 : t('home_new_helper')}
@@ -2370,10 +2358,11 @@ export default function CustomerHomeScreen() {
                         paddingTop: 10,
                         borderTopWidth: 1,
                         borderTopColor: '#F1F5F9',
+                        gap: 6,
                       }}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <MapPin size={12} color="#059669" />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+                        <MapPin size={13} color="#15803D" strokeWidth={ICON_STROKE} />
                         <Text style={{ fontSize: fs(12), fontWeight: '600', color: '#475569' }}>
                           {helper.distance}
                         </Text>
@@ -2392,13 +2381,14 @@ export default function CustomerHomeScreen() {
                           })
                         }
                         style={{
-                          backgroundColor: '#16A34A',
-                          paddingHorizontal: 13,
+                          backgroundColor: '#22C55E',
+                          paddingHorizontal: 12,
                           paddingVertical: 7,
                           borderRadius: 10,
+                          flexShrink: 0,
                         }}
                       >
-                        <Text style={{ fontSize: fs(11.5), fontWeight: '700', color: '#FFFFFF' }}>
+                        <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#FFFFFF' }}>
                           {lang === 'en' ? 'Book' : 'Đặt ngay'}
                         </Text>
                       </TouchableOpacity>
@@ -2496,14 +2486,14 @@ export default function CustomerHomeScreen() {
                         }
                       }}
                       style={{
-                        width: 268,
+                        width: 296,
                         backgroundColor: tc.surface,
                         borderRadius: 16,
                         padding: 16,
                         borderWidth: 1,
                         borderColor: '#E2E8F0',
                         borderLeftWidth: 4,
-                        borderLeftColor: '#16A34A',
+                        borderLeftColor: '#22C55E',
                         justifyContent: 'space-between',
                         shadowColor: '#0F172A',
                         shadowOffset: { width: 0, height: 2 },
@@ -2514,12 +2504,12 @@ export default function CustomerHomeScreen() {
                     >
                       <View>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                          <Tag size={12} color="#16A34A" />
+                          <Tag size={13} color="#15803D" strokeWidth={ICON_STROKE} />
                           <Text
                             style={{
-                              fontSize: fs(10.5),
+                              fontSize: fs(11),
                               fontWeight: '800',
-                              color: '#047857',
+                              color: '#15803D',
                               letterSpacing: 0.5,
                               textTransform: 'uppercase',
                             }}
@@ -2539,12 +2529,12 @@ export default function CustomerHomeScreen() {
                         </Text>
                         <Text
                           style={{
-                            fontSize: fs(12.5),
-                            color: '#475569',
+                            fontSize: fs(13),
+                            color: '#334155',
                             marginTop: 4,
-                            lineHeight: Math.round(fs(17)),
+                            lineHeight: Math.round(fs(19)),
                           }}
-                          numberOfLines={2}
+                          numberOfLines={3}
                         >
                           {formatVoucherDesc(v)}
                         </Text>
@@ -2659,159 +2649,82 @@ export default function CustomerHomeScreen() {
             {t('home_benefits_title')}
           </Text>
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            {/* Card 1: Thợ đã xác thực */}
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: tc.surface,
-                borderRadius: 16,
-                paddingVertical: 14,
-                paddingHorizontal: 8,
-                borderWidth: 1,
-                borderColor: '#E2E8F0',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              }}
-            >
+          <View
+            style={{
+              backgroundColor: tc.surface,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              overflow: 'hidden',
+            }}
+          >
+            {[
+              {
+                icon: ShieldCheck,
+                title: t('home_benefit_verified'),
+                sub: t('home_benefit_verified_sub'),
+              },
+              {
+                icon: CheckCircle2,
+                title: t('home_benefit_insurance'),
+                sub: t('home_benefit_insurance_sub'),
+              },
+              {
+                icon: Lock,
+                title: t('home_benefit_escrow'),
+                sub: t('home_benefit_escrow_sub'),
+              },
+            ].map((b, idx, arr) => (
               <View
+                key={b.title}
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 12,
-                  backgroundColor: '#ECFDF5',
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  gap: 12,
+                  paddingHorizontal: 14,
+                  paddingVertical: 13,
+                  borderBottomWidth: idx < arr.length - 1 ? 1 : 0,
+                  borderBottomColor: '#E2E8F0',
                 }}
               >
-                <ShieldCheck size={20} color="#16A34A" />
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    backgroundColor: '#F0FDF4',
+                    borderWidth: 1,
+                    borderColor: '#BBF7D0',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <b.icon size={20} color="#15803D" strokeWidth={ICON_STROKE} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={{
+                      fontSize: fs(14),
+                      fontWeight: '700',
+                      color: '#0F172A',
+                    }}
+                  >
+                    {b.title}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: fs(13),
+                      color: '#334155',
+                      marginTop: 2,
+                      lineHeight: 18,
+                    }}
+                  >
+                    {b.sub}
+                  </Text>
+                </View>
               </View>
-              <Text
-                style={{
-                  fontSize: fs(12),
-                  fontWeight: '700',
-                  color: '#0F172A',
-                  marginTop: 8,
-                  textAlign: 'center',
-                  lineHeight: 16,
-                }}
-              >
-                {t('home_benefit_verified')}
-              </Text>
-              <Text
-                style={{
-                  fontSize: fs(10.5),
-                  color: '#475569',
-                  marginTop: 3,
-                  textAlign: 'center',
-                  lineHeight: 14,
-                }}
-              >
-                {t('home_benefit_verified_sub')}
-              </Text>
-            </View>
-
-            {/* Card 2: Bảo hiểm công việc */}
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: tc.surface,
-                borderRadius: 16,
-                paddingVertical: 14,
-                paddingHorizontal: 8,
-                borderWidth: 1,
-                borderColor: '#E2E8F0',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              }}
-            >
-              <View
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 12,
-                  backgroundColor: '#F0FDFA',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <CheckCircle2 size={20} color="#0F766E" />
-              </View>
-              <Text
-                style={{
-                  fontSize: fs(12),
-                  fontWeight: '700',
-                  color: '#0F172A',
-                  marginTop: 8,
-                  textAlign: 'center',
-                  lineHeight: 16,
-                }}
-              >
-                {t('home_benefit_insurance')}
-              </Text>
-              <Text
-                style={{
-                  fontSize: fs(10.5),
-                  color: '#475569',
-                  marginTop: 3,
-                  textAlign: 'center',
-                  lineHeight: 14,
-                }}
-              >
-                {t('home_benefit_insurance_sub')}
-              </Text>
-            </View>
-
-            {/* Card 3: Giữ tiền bảo đảm */}
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: tc.surface,
-                borderRadius: 16,
-                paddingVertical: 14,
-                paddingHorizontal: 8,
-                borderWidth: 1,
-                borderColor: '#E2E8F0',
-                alignItems: 'center',
-                justifyContent: 'flex-start',
-              }}
-            >
-              <View
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 12,
-                  backgroundColor: '#EFF6FF',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Lock size={20} color="#1D4ED8" />
-              </View>
-              <Text
-                style={{
-                  fontSize: fs(12),
-                  fontWeight: '700',
-                  color: '#0F172A',
-                  marginTop: 8,
-                  textAlign: 'center',
-                  lineHeight: 16,
-                }}
-              >
-                {t('home_benefit_escrow')}
-              </Text>
-              <Text
-                style={{
-                  fontSize: fs(10.5),
-                  color: '#475569',
-                  marginTop: 3,
-                  textAlign: 'center',
-                  lineHeight: 14,
-                }}
-              >
-                {t('home_benefit_escrow_sub')}
-              </Text>
-            </View>
+            ))}
           </View>
         </View>
 
@@ -2833,18 +2746,28 @@ export default function CustomerHomeScreen() {
                     flexDirection: 'row',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 10,
                     marginBottom: 12,
                   }}
                 >
-                  <Text style={{ fontSize: fs(17), fontWeight: '800', color: '#0F172A', letterSpacing: -0.3 }}>
+                  <Text
+                    style={{
+                      fontSize: fs(17),
+                      fontWeight: '800',
+                      color: '#0F172A',
+                      letterSpacing: -0.3,
+                      flexShrink: 1,
+                    }}
+                  >
                     {t('home_recent_title')}
                   </Text>
                   <TouchableOpacity
                     activeOpacity={0.7}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     onPress={() => router.push('/(customer)/jobs')}
+                    style={{ flexShrink: 0 }}
                   >
-                    <Text style={{ fontSize: fs(12.5), fontWeight: '700', color: '#047857' }}>
+                    <Text style={{ fontSize: fs(13), fontWeight: '700', color: '#15803D' }}>
                       {t('home_view_history')}
                     </Text>
                   </TouchableOpacity>
@@ -2869,32 +2792,32 @@ export default function CustomerHomeScreen() {
                     elevation: 1,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
                     <View
                       style={{
                         width: 44,
                         height: 44,
                         borderRadius: 14,
-                        backgroundColor: '#ECFDF5',
+                        backgroundColor: '#F0FDF4',
                         borderWidth: 1,
-                        borderColor: '#A7F3D0',
+                        borderColor: '#BBF7D0',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      <Home size={20} color="#16A34A" />
+                      <ServiceIcon slug="deep_cleaning" size={20} color="#15803D" />
                     </View>
 
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text
-                        style={{ fontSize: fs(14.5), fontWeight: '700', color: '#0F172A' }}
-                        numberOfLines={1}
+                        style={{ fontSize: fs(14.5), fontWeight: '700', color: '#0F172A', lineHeight: 20 }}
+                        numberOfLines={2}
                       >
                         {pastJob.title}
                       </Text>
-                      <Text style={{ fontSize: fs(12), color: '#475569', marginTop: 3 }}>
-                        {t('status_completed')} · {completedDateStr}
-                        {displayPriceStr ? ` · ${displayPriceStr}` : ''}
+                      <Text style={{ fontSize: fs(12.5), color: '#475569', marginTop: 3, fontWeight: '500' }}>
+                        {`${t('status_completed')} · ${completedDateStr}${displayPriceStr ? ` · ${displayPriceStr}` : ''}`}
                       </Text>
                     </View>
                   </View>
@@ -2918,13 +2841,14 @@ export default function CustomerHomeScreen() {
                     style={{
                       backgroundColor: '#F0FDF4',
                       borderWidth: 1.5,
-                      borderColor: '#16A34A',
+                      borderColor: '#22C55E',
                       paddingHorizontal: 14,
                       paddingVertical: 8,
                       borderRadius: 12,
+                      flexShrink: 0,
                     }}
                   >
-                    <Text style={{ fontSize: fs(12.5), fontWeight: '800', color: '#15803D' }}>
+                    <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#15803D' }}>
                       {t('home_rebook_btn')}
                     </Text>
                   </TouchableOpacity>
@@ -2953,26 +2877,26 @@ export default function CustomerHomeScreen() {
                 width: 48,
                 height: 48,
                 borderRadius: 24,
-                backgroundColor: '#0F172A',
+                backgroundColor: '#22C55E',
                 borderWidth: 3,
                 borderColor: tc.surface,
                 alignItems: 'center',
                 justifyContent: 'center',
-                shadowColor: '#000',
+                shadowColor: '#22C55E',
                 shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.25,
+                shadowOpacity: 0.28,
                 shadowRadius: 8,
                 elevation: 6,
                 zIndex: 1000,
               }}
             >
-              <Briefcase size={19} color="#34D399" />
+              <Briefcase size={19} color="#FFFFFF" strokeWidth={ICON_STROKE} />
               <View
                 style={{
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  backgroundColor: '#10B981',
+                  backgroundColor: '#15803D',
                   minWidth: 20,
                   height: 20,
                   borderRadius: 10,

@@ -194,7 +194,9 @@ export default function HelperAvailabilityScreen() {
             <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
               {lang === 'en' ? 'Enable Working Schedule' : 'Bật lịch làm việc'}
             </Text>
-            <Text style={{ fontSize: fs(13), color: PALETTE.inkMuted, marginTop: 2, lineHeight: 19 }}>
+            <Text
+              style={{ fontSize: fs(13), color: PALETTE.inkMuted, marginTop: 2, lineHeight: 19 }}
+            >
               {lang === 'en'
                 ? 'When enabled, you only see & get notified for jobs during your working days/hours. When disabled, you receive all jobs as usual.'
                 : 'Khi bật, bạn chỉ thấy & được thông báo các đơn rơi vào ngày/giờ làm việc của mình. Khi tắt, bạn nhận mọi đơn như trước.'}

@@ -183,11 +183,11 @@ describe('R36 — Bỏ hiển thị công thức giá, chỉ hiện khoảng gi�
       expect(helperSource).not.toContain('formulaPreview.total_price');
     });
 
-    it('renders min–max range "Ước tính ... – ..." and Top 3 lock note', () => {
+    it('renders min–max range "Ước tính ... – ..." and tier lock note', () => {
       expect(helperSource).toContain('formulaPreview.min_price');
       expect(helperSource).toContain('formulaPreview.max_price');
       expect(helperSource).toMatch(/Ước tính .* – .*/);
-      expect(helperSource).toContain('Giá thật chốt theo Top 3 khi khách chọn thợ');
+      expect(helperSource).toContain('Giá thật chốt theo hạng khách đã chọn');
     });
   });
 
