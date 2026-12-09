@@ -384,7 +384,14 @@ export default function CustomerProfileScreen() {
                 tone="light"
                 textStyle={{ fontSize: fs(26), fontWeight: '800', color: PALETTE.ink }}
               />
-              <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '500', lineHeight: 19 }}>
+              <Text
+                style={{
+                  fontSize: fs(13),
+                  color: PALETTE.inkSecondary,
+                  fontWeight: '500',
+                  lineHeight: 19,
+                }}
+              >
                 {lang === 'en'
                   ? 'Tap to manage payment methods and top up'
                   : 'Bấm để quản lý phương thức thanh toán và nạp tiền'}
@@ -430,7 +437,14 @@ export default function CustomerProfileScreen() {
                   })
                 )}
               </Text>
-              <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '500', lineHeight: 19 }}>
+              <Text
+                style={{
+                  fontSize: fs(13),
+                  color: PALETTE.inkSecondary,
+                  fontWeight: '500',
+                  lineHeight: 19,
+                }}
+              >
                 {t('profile_loyalty_redeem_desc', { cap: loyalty?.redemption_cap_percent ?? 20 })}
               </Text>
             </Card>

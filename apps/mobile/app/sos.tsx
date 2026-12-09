@@ -453,9 +453,7 @@ export default function SosScreen() {
               }}
             >
               <Text style={{ fontSize: fs(14), fontWeight: '800', color: tc.text }}>
-                {lang === 'en'
-                  ? '2. Rescue Location (Goong Maps)'
-                  : '2. Vị trí cứu hộ (Bản đồ Goong)'}
+                {lang === 'en' ? '2. Rescue Location' : '2. Vị trí cứu hộ'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <TouchableOpacity

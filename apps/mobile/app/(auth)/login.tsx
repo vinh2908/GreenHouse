@@ -288,177 +288,177 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center' }}>
-          {/* ── Brand Logo & Header ────────────────────────────────────── */}
-          <View style={{ alignItems: 'center', marginBottom: 18 }}>
-            <View
-              style={{
-                width: 78,
-                height: 78,
-                borderRadius: RADII.lg,
-                backgroundColor: PALETTE.brandTint,
-                borderWidth: 1,
-                borderColor: PALETTE.brandBorder,
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 14,
-              }}
-            >
-              <Image
-                source={require('../../assets/images/logo.png')}
-                style={{ width: 66, height: 66, borderRadius: RADII.md }}
-                resizeMode="contain"
-              />
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Text
+            {/* ── Brand Logo & Header ────────────────────────────────────── */}
+            <View style={{ alignItems: 'center', marginBottom: 18 }}>
+              <View
                 style={{
-                  fontSize: fs(28),
-                  fontWeight: '900',
-                  color: PALETTE.brandDeep,
-                  letterSpacing: -0.6,
+                  width: 78,
+                  height: 78,
+                  borderRadius: RADII.lg,
+                  backgroundColor: PALETTE.brandTint,
+                  borderWidth: 1,
+                  borderColor: PALETTE.brandBorder,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: 14,
                 }}
               >
-                GREEN
-              </Text>
-              <Text
-                style={{
-                  fontSize: fs(28),
-                  fontWeight: '900',
-                  color: PALETTE.ink,
-                  letterSpacing: -0.6,
-                }}
-              >
-                HOUSE
-              </Text>
-            </View>
-            <Text
-              style={{
-                fontSize: fs(13.5),
-                color: PALETTE.inkSecondary,
-                marginTop: 4,
-                fontWeight: '600',
-              }}
-            >
-              {lang === 'en'
-                ? 'Home Services & Professional Helpers 24/7'
-                : 'Dịch vụ gia đình & Thợ chuyên nghiệp 24/7'}
-            </Text>
-          </View>
-
-          {/* ── Form Card ──────────────────────────────────────────────── */}
-          <Card padding="lg" style={{ gap: 14 }}>
-            <Input
-              label={lang === 'en' ? 'Phone Number or Email' : 'Số điện thoại hoặc Email'}
-              placeholder={
-                lang === 'en' ? 'Enter phone number or email' : 'Nhập SĐT hoặc email của bạn'
-              }
-              autoCapitalize="none"
-              value={phone}
-              onChangeText={setPhone}
-              leftIcon={<Phone size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
-            />
-            <Input
-              label={lang === 'en' ? 'Password' : 'Mật khẩu'}
-              placeholder={lang === 'en' ? 'Enter password' : 'Nhập mật khẩu'}
-              secureTextEntry={!showPassword}
-              value={password}
-              onChangeText={setPassword}
-              leftIcon={<Lock size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
-              rightIcon={
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                <Image
+                  source={require('../../assets/images/logo.png')}
+                  style={{ width: 66, height: 66, borderRadius: RADII.md }}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Text
+                  style={{
+                    fontSize: fs(28),
+                    fontWeight: '900',
+                    color: PALETTE.brandDeep,
+                    letterSpacing: -0.6,
+                  }}
                 >
-                  {showPassword ? (
-                    <EyeOff size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
-                  ) : (
-                    <Eye size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
-                  )}
-                </TouchableOpacity>
-              }
-            />
+                  GREEN
+                </Text>
+                <Text
+                  style={{
+                    fontSize: fs(28),
+                    fontWeight: '900',
+                    color: PALETTE.ink,
+                    letterSpacing: -0.6,
+                  }}
+                >
+                  HOUSE
+                </Text>
+              </View>
+              <Text
+                style={{
+                  fontSize: fs(13.5),
+                  color: PALETTE.inkSecondary,
+                  marginTop: 4,
+                  fontWeight: '600',
+                }}
+              >
+                {lang === 'en'
+                  ? 'Home Services & Professional Helpers 24/7'
+                  : 'Dịch vụ gia đình & Thợ chuyên nghiệp 24/7'}
+              </Text>
+            </View>
+
+            {/* ── Form Card ──────────────────────────────────────────────── */}
+            <Card padding="lg" style={{ gap: 14 }}>
+              <Input
+                label={lang === 'en' ? 'Phone Number or Email' : 'Số điện thoại hoặc Email'}
+                placeholder={
+                  lang === 'en' ? 'Enter phone number or email' : 'Nhập SĐT hoặc email của bạn'
+                }
+                autoCapitalize="none"
+                value={phone}
+                onChangeText={setPhone}
+                leftIcon={<Phone size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
+              />
+              <Input
+                label={lang === 'en' ? 'Password' : 'Mật khẩu'}
+                placeholder={lang === 'en' ? 'Enter password' : 'Nhập mật khẩu'}
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                leftIcon={<Lock size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
+                rightIcon={
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  >
+                    {showPassword ? (
+                      <EyeOff size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                    ) : (
+                      <Eye size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                    )}
+                  </TouchableOpacity>
+                }
+              />
+
+              <TouchableOpacity
+                onPress={() => {
+                  setResetPhone(phone.includes('@') ? '' : phone);
+                  setForgotStep('phone');
+                  setShowForgotModal(true);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  alignSelf: 'flex-end',
+                  minHeight: 40,
+                  paddingVertical: 6,
+                  paddingHorizontal: 4,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: PALETTE.brandDeep, fontSize: fs(14.5), fontWeight: '800' }}>
+                  {lang === 'en' ? 'Forgot password?' : 'Quên mật khẩu?'}
+                </Text>
+              </TouchableOpacity>
+
+              {loginError && <NoticeBanner tone="error" title={loginError} />}
+
+              <Button
+                title={lang === 'en' ? 'Log in' : 'Đăng nhập'}
+                loading={login.isPending}
+                onPress={handleLogin}
+                style={{ marginTop: 4 }}
+              />
+            </Card>
+
+            {/* ── Divider ────────────────────────────────────────────────── */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
+              <Text
+                style={{
+                  marginHorizontal: 12,
+                  color: PALETTE.inkSecondary,
+                  fontSize: fs(13.5),
+                  fontWeight: '700',
+                }}
+              >
+                {lang === 'en' ? 'or' : 'hoặc'}
+              </Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
+            </View>
+
+            {/* ── Register Link & Guest Mode ──────────────────────────────────────── */}
+            <View
+              style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 14 }}
+            >
+              <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14), fontWeight: '500' }}>
+                {lang === 'en' ? "Don't have an account?" : 'Chưa có tài khoản?'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => router.push('/(auth)/register')}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              >
+                <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
+                  {lang === 'en' ? 'Register now' : 'Đăng ký ngay'}
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
-              onPress={() => {
-                setResetPhone(phone.includes('@') ? '' : phone);
-                setForgotStep('phone');
-                setShowForgotModal(true);
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={() => router.replace('/(customer)/home')}
               style={{
-                alignSelf: 'flex-end',
-                minHeight: 40,
-                paddingVertical: 6,
-                paddingHorizontal: 4,
+                alignSelf: 'center',
+                minHeight: TOUCH_MIN,
                 justifyContent: 'center',
+                paddingVertical: 8,
+                paddingHorizontal: 16,
+                borderRadius: RADII.pill,
+                borderWidth: 1,
+                borderColor: PALETTE.borderStrong,
+                backgroundColor: PALETTE.surface,
               }}
             >
-              <Text style={{ color: PALETTE.brandDeep, fontSize: fs(14.5), fontWeight: '800' }}>
-                {lang === 'en' ? 'Forgot password?' : 'Quên mật khẩu?'}
+              <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(13.5), fontWeight: '700' }}>
+                {lang === 'en' ? 'Skip, explore services now →' : 'Bỏ qua, khám phá dịch vụ ngay →'}
               </Text>
             </TouchableOpacity>
-
-            {loginError && <NoticeBanner tone="error" title={loginError} />}
-
-            <Button
-              title={lang === 'en' ? 'Log in' : 'Đăng nhập'}
-              loading={login.isPending}
-              onPress={handleLogin}
-              style={{ marginTop: 4 }}
-            />
-          </Card>
-
-          {/* ── Divider ────────────────────────────────────────────────── */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18 }}>
-            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
-            <Text
-              style={{
-                marginHorizontal: 12,
-                color: PALETTE.inkSecondary,
-                fontSize: fs(13.5),
-                fontWeight: '700',
-              }}
-            >
-              {lang === 'en' ? 'or' : 'hoặc'}
-            </Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.borderStrong }} />
-          </View>
-
-          {/* ── Register Link & Guest Mode ──────────────────────────────────────── */}
-          <View
-            style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 14 }}
-          >
-            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14), fontWeight: '500' }}>
-              {lang === 'en' ? "Don't have an account?" : 'Chưa có tài khoản?'}
-            </Text>
-            <TouchableOpacity
-              onPress={() => router.push('/(auth)/register')}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            >
-              <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
-                {lang === 'en' ? 'Register now' : 'Đăng ký ngay'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            onPress={() => router.replace('/(customer)/home')}
-            style={{
-              alignSelf: 'center',
-              minHeight: TOUCH_MIN,
-              justifyContent: 'center',
-              paddingVertical: 8,
-              paddingHorizontal: 16,
-              borderRadius: RADII.pill,
-              borderWidth: 1,
-              borderColor: PALETTE.borderStrong,
-              backgroundColor: PALETTE.surface,
-            }}
-          >
-            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(13.5), fontWeight: '700' }}>
-              {lang === 'en' ? 'Skip, explore services now →' : 'Bỏ qua, khám phá dịch vụ ngay →'}
-            </Text>
-          </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

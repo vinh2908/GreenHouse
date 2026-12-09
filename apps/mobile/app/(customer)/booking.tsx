@@ -119,11 +119,37 @@ const BOOKING_TIER_OPTIONS: Array<{
   label: string;
   label_en: string;
   multText: string;
+  desc: string;
+  desc_en: string;
   multiplier: number;
 }> = [
-  { key: 'standard', label: 'Thường', label_en: 'Standard', multText: '×1,00', multiplier: 1.0 },
-  { key: 'plus', label: 'Plus', label_en: 'Plus', multText: '×1,15', multiplier: 1.15 },
-  { key: 'premium', label: 'Premium', label_en: 'Premium', multText: '×1,30', multiplier: 1.3 },
+  {
+    key: 'standard',
+    label: 'Thường',
+    label_en: 'Standard',
+    multText: '×1,00',
+    desc: 'Mọi thợ đều nhận',
+    desc_en: 'All helpers',
+    multiplier: 1.0,
+  },
+  {
+    key: 'plus',
+    label: 'Plus',
+    label_en: 'Plus',
+    multText: '×1,15',
+    desc: 'Thợ từ 60 điểm trở lên',
+    desc_en: '60+ score helpers',
+    multiplier: 1.15,
+  },
+  {
+    key: 'premium',
+    label: 'Premium',
+    label_en: 'Premium',
+    multText: '×1,30',
+    desc: 'Thợ từ 80 điểm trở lên',
+    desc_en: '80+ score helpers',
+    multiplier: 1.3,
+  },
 ];
 
 const BOOKING_TIER_RANK: Record<'standard' | 'plus' | 'premium', number> = {
@@ -2065,11 +2091,11 @@ export default function BookingScreen() {
                 }}
               >
                 {isLocating ? (
-                  <ActivityIndicator size="small" color={COLORS.primary} />
+                  <ActivityIndicator size="small" color={PALETTE.brandDeep} />
                 ) : (
-                  <Navigation size={18} color={COLORS.primary} />
+                  <Navigation size={18} color={PALETTE.brandDeep} />
                 )}
-                <Text style={{ color: COLORS.primary, fontWeight: '800', fontSize: fs(14) }}>
+                <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
                   {isLocating ? t('booking_locating_gps') : t('booking_get_gps')}
                 </Text>
               </TouchableOpacity>
@@ -3021,23 +3047,48 @@ export default function BookingScreen() {
               </Card>
 
               {/* ── Chọn hạng thợ (R44) ──────────────────────────────────── */}
-              <Card style={{ gap: 12 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Card
+                variant="accent"
+                style={{
+                  gap: 14,
+                  padding: 16,
+                  backgroundColor: PALETTE.brandTint,
+                  borderColor: PALETTE.brandVivid,
+                  borderWidth: 1.5,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <View
                     style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: RADII.sm,
-                      backgroundColor: PALETTE.brandTint,
+                      width: 40,
+                      height: 40,
+                      borderRadius: RADII.md,
+                      backgroundColor: PALETTE.brandSoft,
+                      borderWidth: 1,
+                      borderColor: PALETTE.brandBorder,
                       alignItems: 'center',
                       justifyContent: 'center',
+                      flexShrink: 0,
                     }}
                   >
-                    <Award size={17} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                    <Award size={21} color={PALETTE.brandDeep} strokeWidth={2} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontWeight: '800', fontSize: fs(17), color: PALETTE.ink }}>
                       {lang === 'en' ? 'Choose helper tier' : 'Chọn hạng thợ'}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: fs(13),
+                        fontWeight: '600',
+                        color: PALETTE.brandDeep,
+                        marginTop: 2,
+                        lineHeight: 18,
+                      }}
+                    >
+                      {lang === 'en'
+                        ? 'Higher tier, top-rated helpers — price follows your selected tier'
+                        : 'Hạng càng cao, thợ càng giỏi — giá theo hạng bạn chọn'}
                     </Text>
                   </View>
                 </View>
@@ -3051,37 +3102,70 @@ export default function BookingScreen() {
                         onPress={() => setRequestedTier(opt.key)}
                         style={{
                           flex: 1,
-                          minHeight: 54,
-                          paddingVertical: 10,
+                          position: 'relative',
+                          minHeight: 118,
+                          paddingTop: 26,
+                          paddingBottom: 12,
                           paddingHorizontal: 6,
                           borderRadius: RADII.md,
                           borderWidth: active ? 2 : 1,
-                          borderColor: active ? PALETTE.brand : PALETTE.border,
-                          backgroundColor: active ? PALETTE.brandTint : PALETTE.surface,
+                          borderColor: active ? PALETTE.brandDeep : PALETTE.borderStrong,
+                          backgroundColor: active ? PALETTE.brandSoft : PALETTE.surface,
                           alignItems: 'center',
-                          justifyContent: 'center',
+                          justifyContent: 'flex-start',
+                          gap: 3,
                         }}
                       >
+                        {active && (
+                          <View
+                            style={{
+                              position: 'absolute',
+                              top: 5,
+                              right: 5,
+                              width: 18,
+                              height: 18,
+                              borderRadius: 9,
+                              backgroundColor: PALETTE.brand,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                          </View>
+                        )}
                         <Text
                           numberOfLines={1}
                           style={{
                             fontWeight: '800',
-                            fontSize: fs(13.5),
+                            fontSize: fs(15.5),
                             color: active ? PALETTE.brandDeep : PALETTE.ink,
+                            textAlign: 'center',
                           }}
                         >
                           {lang === 'en' ? opt.label_en : opt.label}
                         </Text>
                         <Text
                           style={{
-                            fontSize: fs(12),
-                            fontWeight: '700',
-                            color: active ? PALETTE.brand : PALETTE.inkMuted,
-                            marginTop: 2,
+                            fontSize: fs(14.5),
+                            fontWeight: '800',
+                            color: PALETTE.brandDeep,
+                            marginTop: 1,
                             ...TABULAR_NUMS,
                           }}
                         >
                           {opt.multText}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: fs(11.5),
+                            fontWeight: active ? '700' : '600',
+                            color: active ? PALETTE.ink : PALETTE.inkSecondary,
+                            textAlign: 'center',
+                            lineHeight: 15,
+                            marginTop: 3,
+                          }}
+                        >
+                          {lang === 'en' ? opt.desc_en : opt.desc}
                         </Text>
                       </TouchableOpacity>
                     );

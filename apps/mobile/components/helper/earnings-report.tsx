@@ -34,7 +34,11 @@ function ChangeChip({ percent, lang }: { percent: number | null; lang?: string }
       }}
     >
       <Text
-        style={{ fontSize: fs(12.5), fontWeight: '800', color: up ? PALETTE.brandDeep : COLORS.error }}
+        style={{
+          fontSize: fs(12.5),
+          fontWeight: '800',
+          color: up ? PALETTE.brandDeep : COLORS.error,
+        }}
       >
         {`${up ? '▲' : '▼'} ${up ? '+' : ''}${percent}% ${lang === 'en' ? 'vs prior period' : 'so với kỳ trước'}`}
       </Text>
@@ -191,11 +195,7 @@ export function EarningsReport() {
                       height: `${heightPct}%`,
                       minHeight: 8,
                       backgroundColor:
-                        d.amount > 0
-                          ? isToday
-                            ? PALETTE.brand
-                            : PALETTE.brandBright
-                          : '#94A3B8',
+                        d.amount > 0 ? (isToday ? PALETTE.brand : PALETTE.brandBright) : '#94A3B8',
                       borderRadius: 6,
                     }}
                   />
@@ -228,7 +228,14 @@ export function EarningsReport() {
             {fmt(report.month.total)}₫
           </Text>
         </View>
-        <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary, fontWeight: '600', ...TABULAR_NUMS }}>
+        <Text
+          style={{
+            fontSize: fs(13.5),
+            color: PALETTE.inkSecondary,
+            fontWeight: '600',
+            ...TABULAR_NUMS,
+          }}
+        >
           {`${lang === 'en' ? 'From' : 'Từ'} ${report.month.jobs_earning_count} ${lang === 'en' ? 'income entries · Prev month:' : 'khoản thu nhập · Tháng trước:'} ${fmt(report.month.prev_month_total)}₫`}
         </Text>
         <ChangeChip percent={report.month.change_percent} lang={lang} />
@@ -271,7 +278,9 @@ export function EarningsReport() {
                     }}
                   />
                 </View>
-                <Text style={{ fontSize: fs(11.5), fontWeight: '700', color: PALETTE.inkSecondary }}>
+                <Text
+                  style={{ fontSize: fs(11.5), fontWeight: '700', color: PALETTE.inkSecondary }}
+                >
                   {`${lang === 'en' ? 'Wk' : 'Tuần'} ${w.week}`}
                 </Text>
               </View>
@@ -378,7 +387,9 @@ export function EarningsReport() {
       </Card>
 
       {/* R38: chỉ ghi chú số liệu là thu nhập ròng (đã trừ phí sàn đối với đơn tiền mặt). */}
-      <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600', lineHeight: 19 }}>
+      <Text
+        style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600', lineHeight: 19 }}
+      >
         {lang === 'en'
           ? '* Figures represent net earnings (platform fees deducted).'
           : '* Số liệu là thu nhập ròng (đã trừ phí sàn đối với đơn tiền mặt).'}

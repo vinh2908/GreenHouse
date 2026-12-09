@@ -1135,8 +1135,8 @@ export const STRINGS = {
     en: 'No matching location found. Please try other keywords or enter directly below.',
   },
   booking_get_gps: {
-    vi: 'Lấy vị trí GPS hiện tại (Goong Maps)',
-    en: 'Get current GPS location (Goong Maps)',
+    vi: 'Lấy vị trí GPS hiện tại',
+    en: 'Get current GPS location',
   },
   booking_locating_gps: { vi: 'Đang định vị vị trí...', en: 'Locating current position...' },
   booking_search_map_title: { vi: 'Tìm kiếm địa điểm trên bản đồ', en: 'Search location on map' },

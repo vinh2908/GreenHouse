@@ -858,7 +858,9 @@ export default function HelperDashboardScreen() {
                   >
                     {t('dash_jobs_unit', { count: totalCompleted })}
                   </Text>
-                  <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}>
+                  <Text
+                    style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}
+                  >
                     {t('dash_acceptance_rate')}
                   </Text>
                 </Card>
@@ -900,7 +902,9 @@ export default function HelperDashboardScreen() {
                       / 5.0
                     </Text>
                   </View>
-                  <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}>
+                  <Text
+                    style={{ fontSize: fs(13), color: PALETTE.inkSecondary, fontWeight: '600' }}
+                  >
                     {t('dash_top_helper')}
                   </Text>
                 </Card>

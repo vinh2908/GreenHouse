@@ -372,8 +372,8 @@ function LiveTrackingMapComponent({
     const destination = `${customerLocation.latitude},${customerLocation.longitude}`;
     const origin = helperPos ? `${helperPos.lat},${helperPos.lng}` : '';
     const url = origin
-      ? `https://maps.goong.io/?origin=${origin}&destination=${destination}`
-      : `https://maps.goong.io/?destination=${destination}`;
+      ? `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
     void Linking.openURL(url).catch(() => setLoadError(true));
   };
   return (
@@ -464,7 +464,7 @@ function LiveTrackingMapComponent({
           >
             <Navigation size={18} color="white" />
             <Text style={styles.navText}>
-              {lang === 'en' ? 'Directions via Goong Maps' : 'Chỉ đường bằng Goong Maps'}
+              {lang === 'en' ? 'Directions via Google Maps' : 'Chỉ đường bằng Google Maps'}
             </Text>
           </TouchableOpacity>
           <Text style={[styles.note, { color: tc.textMuted }]}>
@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
   navigation: {
     padding: 14,
     borderRadius: 14,
-    backgroundColor: '#00b14f',
+    backgroundColor: '#22C55E',
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 8,

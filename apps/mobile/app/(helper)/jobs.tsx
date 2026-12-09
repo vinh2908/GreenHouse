@@ -757,7 +757,9 @@ export default function HelperJobsScreen() {
                     >
                       {job.title}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}
+                    >
                       {/* B109: badge SOS đỏ cho đơn SOS */}
                       {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
                       <JobStatusBadge status={job.status} role="helper" lang={lang} />
@@ -859,10 +861,14 @@ export default function HelperJobsScreen() {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                         <Navigation size={13} color={PALETTE.brandDeep} />
                         <Text
-                          style={{ fontSize: fs(12.5), color: PALETTE.brandDeep, fontWeight: '700' }}
+                          style={{
+                            fontSize: fs(12.5),
+                            color: PALETTE.brandDeep,
+                            fontWeight: '700',
+                          }}
                         >
                           {`${job.distance_km === 0 ? '< 100m' : `${job.distance_km} km`}${
-                            job.estimated_minutes ?? (job as any).estimated_travel_minutes
+                            (job.estimated_minutes ?? (job as any).estimated_travel_minutes)
                               ? ` · ${job.estimated_minutes ?? (job as any).estimated_travel_minutes} ${t('jobs_minutes_unit')}`
                               : ''
                           }`}
@@ -898,7 +904,13 @@ export default function HelperJobsScreen() {
                     {job.preferred_time_start && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                         <Clock size={13} color={PALETTE.inkMuted} />
-                        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, ...TABULAR_NUMS }}>
+                        <Text
+                          style={{
+                            fontSize: fs(12.5),
+                            color: PALETTE.inkSecondary,
+                            ...TABULAR_NUMS,
+                          }}
+                        >
                           {job.preferred_time_start}
                         </Text>
                       </View>
@@ -1101,7 +1113,14 @@ export default function HelperJobsScreen() {
                         </TouchableOpacity>
                       </View>
                     ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 2,
+                          flexShrink: 0,
+                        }}
+                      >
                         <Text
                           style={{ fontSize: fs(13), fontWeight: '800', color: PALETTE.brandDeep }}
                         >

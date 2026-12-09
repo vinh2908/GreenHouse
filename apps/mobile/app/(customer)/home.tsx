@@ -88,7 +88,15 @@ import { LocationPicker, PickerCoords } from '@/components/common/location-picke
 import { OverdueJobBanner } from '@/components/common/overdue-job-banner';
 import { isOverdueUnassigned } from '@/utils/job-overdue';
 import { VerificationBanner } from '@/components/common/verification-banner';
-import { Avatar, COLORS, ErrorState, ICON_STROKE, PALETTE, Skeleton, useThemeColors } from '@/components/ui';
+import {
+  Avatar,
+  COLORS,
+  ErrorState,
+  ICON_STROKE,
+  PALETTE,
+  Skeleton,
+  useThemeColors,
+} from '@/components/ui';
 import { ServiceIcon } from '@/components/common/service-icon';
 import { removeVietnameseDiacritics } from '@/utils/search';
 import { nearbyHelperStatusLabel } from '@/utils/nearby-helper-status';
@@ -2361,7 +2369,14 @@ export default function CustomerHomeScreen() {
                         gap: 6,
                       }}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          flexShrink: 1,
+                        }}
+                      >
                         <MapPin size={13} color="#15803D" strokeWidth={ICON_STROKE} />
                         <Text style={{ fontSize: fs(12), fontWeight: '600', color: '#475569' }}>
                           {helper.distance}
@@ -2792,7 +2807,15 @@ export default function CustomerHomeScreen() {
                     elevation: 1,
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 12,
+                      flex: 1,
+                      minWidth: 0,
+                    }}
+                  >
                     <View
                       style={{
                         width: 44,
@@ -2811,12 +2834,24 @@ export default function CustomerHomeScreen() {
 
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text
-                        style={{ fontSize: fs(14.5), fontWeight: '700', color: '#0F172A', lineHeight: 20 }}
+                        style={{
+                          fontSize: fs(14.5),
+                          fontWeight: '700',
+                          color: '#0F172A',
+                          lineHeight: 20,
+                        }}
                         numberOfLines={2}
                       >
                         {pastJob.title}
                       </Text>
-                      <Text style={{ fontSize: fs(12.5), color: '#475569', marginTop: 3, fontWeight: '500' }}>
+                      <Text
+                        style={{
+                          fontSize: fs(12.5),
+                          color: '#475569',
+                          marginTop: 3,
+                          fontWeight: '500',
+                        }}
+                      >
                         {`${t('status_completed')} · ${completedDateStr}${displayPriceStr ? ` · ${displayPriceStr}` : ''}`}
                       </Text>
                     </View>

@@ -562,7 +562,12 @@ export default function KycScreen() {
                   </Text>
                 </View>
                 <Text
-                  style={{ color: PALETTE.inkSecondary, fontSize: fs(13.5), lineHeight: 20, fontWeight: '500' }}
+                  style={{
+                    color: PALETTE.inkSecondary,
+                    fontSize: fs(13.5),
+                    lineHeight: 20,
+                    fontWeight: '500',
+                  }}
                 >
                   {lang === 'en'
                     ? '1. Clearly capture all 4 corners of original Citizen ID, without glare.\n2. Portrait selfie clearly shows face, without sunglasses or masks.'
