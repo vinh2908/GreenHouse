@@ -25,6 +25,13 @@ import { AppGateway } from '../chat/app.gateway';
 import { MatchingService } from '../matching/matching.service';
 import { maskHelperBankAccount } from './utils/mask-bank-account';
 import { refreshHelperScoreSnapshot } from './utils/refresh-score-snapshot';
+import {
+  computeHelperScore,
+  countCancellationsInWindow,
+  countHelperSelfCancellationsBatch,
+  helperScoreConfigFromEnv,
+} from './utils/helper-score';
+import { resolveHelperTier } from '../jobs/utils/formula-pricing';
 
 /**
  * B1: availability lưu trong Mongoose là subdocument — spread trực tiếp
@@ -109,6 +116,8 @@ export class HelpersService {
       delete doc.user_id.password;
       delete doc.user_id.tokens;
       delete doc.user_id.invalid_tokens;
+      delete doc.user_id.status;
+      delete doc.user_id.is_deleted;
     }
     return doc;
   }
@@ -347,6 +356,7 @@ export class HelpersService {
     serviceId?: string,
   ): Promise<any[]> {
     const query: Record<string, unknown> = {
+      user_id: { $ne: null },
       status: HelperStatus.ONLINE,
       verification_status: VerificationStatus.APPROVED,
       location: {
@@ -364,11 +374,77 @@ export class HelpersService {
       .select(
         '-id_card_number -id_card_front -id_card_back -selfie_photo -bank_account -rejection_reason',
       )
-      .populate('user_id', 'full_name avatar')
+      .populate('user_id', 'full_name avatar status is_deleted')
       .populate('service_ids', 'name slug icon base_price_min base_price_max')
       .limit(50)
       .exec();
 
-    return profiles.map(p => this.toSafePublicProfile(p));
+    // R44: Loại bỏ hoàn toàn hồ sơ mồ côi (user_id null/không tồn tại hoặc user bị khóa/xóa)
+    const validProfiles = (profiles ?? []).filter((p: any) => {
+      const u = p?.user_id;
+      if (!u || typeof u !== 'object' || !u._id) return false;
+      if (u.status && u.status !== 'active') return false;
+      if (u.is_deleted === true) return false;
+      return true;
+    });
+
+    const cancelsMap =
+      this.jobModel && typeof this.jobModel.find === 'function' && validProfiles.length > 0
+        ? await countHelperSelfCancellationsBatch(
+            this.jobModel,
+            validProfiles.map((p: any) => p.user_id._id),
+          ).catch(() => new Map<string, number>())
+        : new Map<string, number>();
+
+    const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+    const now = new Date();
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const haversineKm = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+    };
+
+    return validProfiles.map((p: any) => {
+      const safe = this.toSafePublicProfile(p);
+      const uId = String(safe?.user_id?._id ?? '');
+      const hCoords = safe?.location?.coordinates;
+      const distKm =
+        Array.isArray(hCoords) &&
+        hCoords.length >= 2 &&
+        Number.isFinite(coordinates[0]) &&
+        Number.isFinite(coordinates[1])
+          ? haversineKm(coordinates[1], coordinates[0], hCoords[1], hCoords[0])
+          : -1;
+      const cancelsInWindow = countCancellationsInWindow(
+        safe.cancellation_timestamps ?? [],
+        now,
+        scoreCfg.windowDays,
+      );
+      const scoreRes = computeHelperScore(
+        {
+          distanceKm: distKm,
+          completedJobs: Number(safe.completed_jobs ?? 0) || 0,
+          helperCancels: cancelsMap.get(uId) ?? 0,
+          rating: safe.rating ?? null,
+          cancellationsInWindow: cancelsInWindow,
+        },
+        scoreCfg,
+      );
+      const effectiveScore =
+        distKm >= 0
+          ? scoreRes.total
+          : typeof safe.performance_score === 'number'
+            ? safe.performance_score
+            : scoreRes.total;
+      const tierInfo = resolveHelperTier(effectiveScore);
+      safe.distance_km = distKm >= 0 ? distKm : undefined;
+      safe.score = effectiveScore;
+      safe.tier = tierInfo.tier;
+      return safe;
+    });
   }
 }

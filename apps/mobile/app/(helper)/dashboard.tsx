@@ -1107,6 +1107,54 @@ export default function HelperDashboardScreen() {
                         }}
                       >
                         <Badge label={getJobServiceLabel(job)} size="sm" />
+                        {!(job as any).is_fixed_price &&
+                          !(job as any).is_warranty &&
+                          (() => {
+                            const tierKey =
+                              (job as any).requested_tier === 'premium' ||
+                              (job as any).requested_tier === 'plus'
+                                ? ((job as any).requested_tier as 'plus' | 'premium')
+                                : ('standard' as const);
+                            const tierLbl =
+                              (job as any).requested_tier_label ||
+                              (tierKey === 'premium'
+                                ? 'Premium'
+                                : tierKey === 'plus'
+                                  ? 'Plus'
+                                  : lang === 'en'
+                                    ? 'Standard'
+                                    : 'Thường');
+                            return (
+                              <Badge
+                                label={lang === 'en' ? `Tier ${tierLbl}` : `Hạng ${tierLbl}`}
+                                size="sm"
+                                color={
+                                  tierKey === 'premium'
+                                    ? '#FEF3C7'
+                                    : tierKey === 'plus'
+                                      ? '#EFF6FF'
+                                      : '#F1F5F9'
+                                }
+                                textColor={
+                                  tierKey === 'premium'
+                                    ? '#B45309'
+                                    : tierKey === 'plus'
+                                      ? '#1D4ED8'
+                                      : '#334155'
+                                }
+                              />
+                            );
+                          })()}
+                        {!(job as any).is_fixed_price &&
+                          !(job as any).is_warranty &&
+                          (job as any).helper_price_preview?.total_price > 0 && (
+                            <Badge
+                              label={`${formatCurrency((job as any).helper_price_preview.total_price, lang)}₫`}
+                              size="sm"
+                              color="#ECFDF5"
+                              textColor="#065F46"
+                            />
+                          )}
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                           <MapPin size={12} color={COLORS.gray[500]} />
                           <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>

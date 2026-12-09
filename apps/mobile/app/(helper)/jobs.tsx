@@ -41,9 +41,12 @@ import {
   useRespondTeamInvitation,
   useAcceptFixedPrice,
   useAcceptJob,
+  useRegisterInterest,
+  useUnregisterInterest,
   useSkippedJobs,
   useUnrejectJob,
 } from '@/hooks/use-api';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '@/hooks/use-i18n';
 import {
   Button,
@@ -59,6 +62,7 @@ import { OfflineBanner } from '@/components/common/offline-banner';
 
 export default function HelperJobsScreen() {
   const router = useRouter();
+  const qc = useQueryClient();
   const { t, tService, fs, lang } = useTranslation();
   const tc = useThemeColors();
   const [tab, setTab] = useState(0);
@@ -106,6 +110,8 @@ export default function HelperJobsScreen() {
   // Feature 7/9: nhận việc trực tiếp (giá cam kết / đơn bảo hành)
   const acceptFixed = useAcceptFixedPrice();
   const acceptJob = useAcceptJob();
+  const registerInterest = useRegisterInterest();
+  const unregisterInterest = useUnregisterInterest();
   const isAuth = useAuthStore(s => s.isAuthenticated);
   const { data: helperProfile, isLoading: pLoading } = useHelperProfile();
   const kycStatus = helperProfile?.verification_status as string | undefined;
@@ -769,6 +775,52 @@ export default function HelperJobsScreen() {
                     style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
                   >
                     <Badge label={getJobServiceLabel(job)} size="sm" />
+                    {!job.is_fixed_price &&
+                      !job.is_warranty &&
+                      (() => {
+                        const tierKey =
+                          (job as any).requested_tier === 'premium' ||
+                          (job as any).requested_tier === 'plus'
+                            ? ((job as any).requested_tier as 'plus' | 'premium')
+                            : ('standard' as const);
+                        const tierLbl =
+                          (job as any).requested_tier_label ||
+                          (tierKey === 'premium'
+                            ? 'Premium'
+                            : tierKey === 'plus'
+                              ? 'Plus'
+                              : 'Thường');
+                        return (
+                          <Badge
+                            label={lang === 'en' ? `Tier ${tierLbl}` : `Hạng ${tierLbl}`}
+                            size="sm"
+                            color={
+                              tierKey === 'premium'
+                                ? '#FEF3C7'
+                                : tierKey === 'plus'
+                                  ? '#EFF6FF'
+                                  : '#F1F5F9'
+                            }
+                            textColor={
+                              tierKey === 'premium'
+                                ? '#B45309'
+                                : tierKey === 'plus'
+                                  ? '#1D4ED8'
+                                  : '#334155'
+                            }
+                          />
+                        );
+                      })()}
+                    {!job.is_fixed_price &&
+                      !job.is_warranty &&
+                      (job as any).helper_price_preview?.total_price > 0 && (
+                        <Badge
+                          label={`${formatCurrency((job as any).helper_price_preview.total_price, lang)}₫`}
+                          size="sm"
+                          color="#ECFDF5"
+                          textColor="#065F46"
+                        />
+                      )}
                     {job.is_private_offer ? (
                       <Badge
                         label={t('jobs_badge_private_for_you')}
@@ -912,6 +964,46 @@ export default function HelperJobsScreen() {
                               : `Nhận việc ngay • ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`}
                         </Text>
                       </TouchableOpacity>
+                    ) : tabIndex === 0 && (job as any).has_registered_interest ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        disabled={unregisterInterest.isPending}
+                        onPress={() =>
+                          unregisterInterest.mutate(job._id, {
+                            onSuccess: () => {
+                              Toast.show({
+                                type: 'info',
+                                text1:
+                                  lang === 'en'
+                                    ? 'Registration cancelled'
+                                    : 'Đã hủy đăng ký nhận việc',
+                              });
+                            },
+                            onError: (err: any) => {
+                              const msg =
+                                err?.response?.data?.message ||
+                                (lang === 'en'
+                                  ? 'Could not cancel registration.'
+                                  : 'Không thể hủy đăng ký lúc này.');
+                              Toast.show({ type: 'error', text1: msg });
+                            },
+                          })
+                        }
+                        style={{
+                          backgroundColor: '#ECFDF5',
+                          borderColor: '#10B981',
+                          borderWidth: 1,
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
+                          {lang === 'en'
+                            ? 'Registered — matching soon...'
+                            : 'Đã đăng ký — đang chờ ghép...'}
+                        </Text>
+                      </TouchableOpacity>
                     ) : tabIndex === 0 && (job as any).has_accepted ? (
                       <View
                         style={{
@@ -926,6 +1018,48 @@ export default function HelperJobsScreen() {
                         <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
                           {lang === 'en' ? 'Accepted · Waiting' : 'Đã nhận · Chờ khách chọn'}
                         </Text>
+                      </View>
+                    ) : tabIndex === 0 && (job as any).matching_mode !== 'legacy_top3' ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={registerInterest.isPending}
+                          onPress={() =>
+                            registerInterest.mutate(job._id, {
+                              onSuccess: () => {
+                                Toast.show({
+                                  type: 'success',
+                                  text1:
+                                    lang === 'en'
+                                      ? 'Registered — matching soon...'
+                                      : 'Đã đăng ký — đang chờ ghép...',
+                                });
+                              },
+                              onError: (err: any) => {
+                                const msg =
+                                  err?.response?.data?.message ||
+                                  (lang === 'en'
+                                    ? 'Could not register for this job.'
+                                    : 'Không thể đăng ký nhận việc lúc này.');
+                                Toast.show({ type: 'error', text1: msg });
+                                if (err?.response?.status === 409) {
+                                  qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
+                                  void ra();
+                                }
+                              },
+                            })
+                          }
+                          style={{
+                            backgroundColor: COLORS.primary,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                            {lang === 'en' ? 'Accept job' : 'Nhận việc'}
+                          </Text>
+                        </TouchableOpacity>
                       </View>
                     ) : tabIndex === 0 ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

@@ -141,6 +141,26 @@ export interface IJob {
   recurring_plan_id?: string;
   occurrence_date?: string; // 'YYYY-MM-DD'
 
+  // R44: Hạng thợ yêu cầu & ghép đợt 30s bằng Hungarian
+  requested_tier?: 'standard' | 'plus' | 'premium';
+  requested_tier_label?: string;
+  matching_mode?: 'batch_hungarian' | 'legacy_top3';
+  interested_helpers?: { helper_id: string; registered_at: Date }[];
+  interested_helpers_count?: number;
+  has_registered_interest?: boolean;
+  helper_price_preview?: {
+    total_price: number;
+    labor_cost: number;
+    km_surcharge: number;
+    distance_km: number | null;
+    distance_estimated: boolean;
+    tier: 'standard' | 'plus' | 'premium';
+    tier_label: string;
+    tier_multiplier: number;
+    platform_fee: number;
+    helper_receives: number;
+  };
+
   // GPS lúc giao việc (không phải địa chỉ làm việc thợ tự ghim)
   live_helper_location?: {
     lat: number;

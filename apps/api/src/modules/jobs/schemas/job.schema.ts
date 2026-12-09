@@ -69,6 +69,11 @@ const JobAcceptanceSchema = {
   },
 };
 
+const InterestedHelperSchema = {
+  helper_id: { type: Types.ObjectId, ref: 'User', required: true },
+  registered_at: { type: Date, default: Date.now },
+};
+
 @Schema({ timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }, versionKey: '__v' })
 export class Job {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
@@ -278,6 +283,19 @@ export class Job {
     helper_id: Types.ObjectId;
     accepted_at: Date;
     status: 'active' | 'withdrawn' | 'selected' | 'expired';
+  }[];
+
+  /** R44: Hạng thợ khách chọn trước khi đăng & cơ chế ghép đợt 30s bằng Hungarian */
+  @Prop({ type: String, enum: ['standard', 'plus', 'premium'], default: 'standard' })
+  requested_tier?: 'standard' | 'plus' | 'premium';
+
+  @Prop({ type: String, enum: ['batch_hungarian', 'legacy_top3'] })
+  matching_mode?: 'batch_hungarian' | 'legacy_top3';
+
+  @Prop({ type: [InterestedHelperSchema], default: [] })
+  interested_helpers?: {
+    helper_id: Types.ObjectId;
+    registered_at: Date;
   }[];
 
   /** R24+R25: Snapshot giá tính theo công thức (lưu ngay khi chọn thợ / gán thợ) */

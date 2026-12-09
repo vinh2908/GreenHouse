@@ -2154,6 +2154,48 @@ export default function JobDetailScreen() {
                     : 'Đang chờ thợ nhận việc với giá cam kết — đơn này không qua vòng báo giá, thợ đầu tiên nhận việc sẽ thực hiện ngay với mức giá đã cam kết.'}
                 </Text>
               </Card>
+            ) : (job as any).matching_mode === 'batch_hungarian' ||
+              (job.status === 'open' &&
+                (job.helpers_needed ?? 1) <= 1 &&
+                topHelpers.length === 0 &&
+                (topHelpersData?.total_active_acceptances ?? 0) === 0) ? (
+              <Card
+                style={{
+                  gap: 8,
+                  padding: 16,
+                  backgroundColor: '#EFF6FF',
+                  borderColor: '#BFDBFE',
+                  borderWidth: 1.5,
+                }}
+              >
+                {(() => {
+                  const tierKey =
+                    (job as any).requested_tier === 'premium' ||
+                    (job as any).requested_tier === 'plus'
+                      ? (job as any).requested_tier
+                      : 'standard';
+                  const tierLabel =
+                    (job as any).requested_tier_label ||
+                    (tierKey === 'premium' ? 'Premium' : tierKey === 'plus' ? 'Plus' : 'Thường');
+                  return (
+                    <>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <ActivityIndicator size="small" color={COLORS.primary} />
+                        <Text style={{ fontWeight: '800', fontSize: fs(16), color: COLORS.primaryDark }}>
+                          {lang === 'en'
+                            ? `Finding a ${tierLabel} helper...`
+                            : `Đang tìm thợ ${tierLabel}...`}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
+                        {lang === 'en'
+                          ? 'Eligible nearby helpers can register to take this job. Every 30 seconds the system automatically selects and confirms the best helper for you.'
+                          : `Thợ hạng ${tierLabel} trở lên xung quanh đang xem đơn. Hệ thống ghép mỗi 30 giây sẽ tự động chọn thợ phù hợp nhất và xác nhận đơn cho bạn.`}
+                      </Text>
+                    </>
+                  );
+                })()}
+              </Card>
             ) : (
               <Card style={{ gap: 12, padding: 16 }}>
                 <View

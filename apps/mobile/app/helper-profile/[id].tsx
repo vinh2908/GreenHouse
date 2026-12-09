@@ -892,19 +892,6 @@ export default function HelperPublicProfileScreen() {
             icon={<CheckCircle2 size={18} color="#fff" />}
             onPress={handleHireHelper}
           />
-          {isCustomer && !(jobId && canSelect === '1') && (
-            <Button
-              title={lang === 'en' ? 'Monthly contract' : 'Thuê theo tháng'}
-              variant="secondary"
-              style={{ flex: 1 }}
-              onPress={() =>
-                router.push({
-                  pathname: '/monthly-contract-create',
-                  params: { helperId: String(id) },
-                })
-              }
-            />
-          )}
         </View>
       )}
     </View>

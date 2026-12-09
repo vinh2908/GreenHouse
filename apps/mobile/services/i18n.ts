@@ -1232,8 +1232,8 @@ export const STRINGS = {
     en: 'Guaranteed price job will be sent to nearby helpers — first helper to accept will perform it.',
   },
   booking_quote_tip_regular: {
-    vi: 'Sau khi đăng, các thợ xung quanh sẽ gửi báo giá. Bạn có thể tự do so sánh tay nghề & giá cả trước khi chọn thợ.',
-    en: 'After posting, nearby helpers will quote. Compare skill & prices before choosing.',
+    vi: "Sau khi đăng, thợ đủ hạng xung quanh sẽ thấy đơn. Thợ bấm 'Nhận việc' để đăng ký, hệ thống ghép mỗi 30 giây và chọn thợ phù hợp nhất cho đơn của bạn — giá đã chốt theo hạng bạn chọn.",
+    en: "After posting, eligible helpers nearby will see your job. Helpers tap 'Accept job' to register, the system runs a 30-second batch match to pick the optimal helper — price is fixed to your selected tier.",
   },
   booking_send_private_to: { vi: 'Gửi riêng cho {name}', en: 'Send privately to {name}' },
   booking_private_offer_desc: {

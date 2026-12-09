@@ -143,6 +143,14 @@ export class CreateJobDto {
   @Min(1)
   @Max(50)
   unit_quantity?: number;
+
+  @ApiPropertyOptional({
+    enum: ['standard', 'plus', 'premium'],
+    description: 'Hạng thợ khách hàng yêu cầu trước khi đăng (R44)',
+  })
+  @IsOptional()
+  @IsIn(['standard', 'plus', 'premium'])
+  requested_tier?: 'standard' | 'plus' | 'premium';
 }
 
 export class InviteTeamMemberDto {

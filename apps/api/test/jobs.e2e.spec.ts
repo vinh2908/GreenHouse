@@ -440,6 +440,7 @@ describe('Jobs E2E (Phase 5)', () => {
           preferred_date: new Date(Date.now() + 86400000 * 4).toISOString(),
           preferred_time_start: '09:00',
           preferred_time_end: '11:00',
+          is_flexible_time: true,
         })
         .expect(201);
       const confirmedJobId = createRes.body.data._id;

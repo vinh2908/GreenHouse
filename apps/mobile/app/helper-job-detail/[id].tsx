@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { formatDate, formatDateTime } from '@/utils/date-format';
+import { formatDate, formatDateTime, formatTime, toVnDayjs } from '@/utils/date-format';
 import { formatCurrency } from '@/services/i18n';
 import {
   View,
@@ -74,6 +74,8 @@ import {
   useJobReview,
   useAcceptJob,
   useWithdrawAcceptance,
+  useRegisterInterest,
+  useUnregisterInterest,
   useHelperOnTheWay,
   useHelperArrived,
   useStartJob,
@@ -103,6 +105,7 @@ import {
   Badge,
   useThemeColors,
 } from '@/components/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 
 // S3: no hardcoded platform fee here — the per-service fee percent is
@@ -112,6 +115,7 @@ export default function HelperJobDetailScreen() {
   const rawParams = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(rawParams.id) ? rawParams.id[0] : rawParams.id;
   const router = useRouter();
+  const qc = useQueryClient();
   const { t, tService, fs, lang } = useTranslation();
   const tc = useThemeColors();
   const currentUser = useAuthStore(s => s.user);
@@ -220,6 +224,8 @@ export default function HelperJobDetailScreen() {
 
   const acceptJob = useAcceptJob();
   const withdrawAcceptance = useWithdrawAcceptance();
+  const registerInterest = useRegisterInterest();
+  const unregisterInterest = useUnregisterInterest();
   const acceptFixed = useAcceptFixedPrice();
   const rejectJob = useRejectJob();
   const unrejectJob = useUnrejectJob();
@@ -270,6 +276,25 @@ export default function HelperJobDetailScreen() {
   const [cashConfirmSuccess, setCashConfirmSuccess] = useState<string | null>(null);
 
   const insets = useSafeAreaInsets();
+  const prefFlexible = job?.is_flexible_time;
+  const prefSos = job?.is_sos;
+  const prefDate = job?.preferred_date;
+  const prefStart = job?.preferred_time_start;
+  const earlyTravelUnlockText = useMemo(() => {
+    if (prefFlexible || prefSos || !prefDate || !prefStart) {
+      return null;
+    }
+    const match = /^\s*(\d{1,2}):(\d{2})/.exec(String(prefStart));
+    if (!match) return null;
+    const dateKey = toVnDayjs(prefDate).format('YYYY-MM-DD');
+    const hhmm = `${match[1].padStart(2, '0')}:${match[2]}`;
+    const startDt = dayjs(`${dateKey}T${hhmm}:00+07:00`);
+    if (!startDt.isValid()) return null;
+    const diffMs = startDt.valueOf() - Date.now();
+    if (diffMs <= 60 * 60 * 1000) return null;
+    const unlockDt = toVnDayjs(startDt.valueOf() - 60 * 60 * 1000);
+    return formatTime(unlockDt);
+  }, [prefFlexible, prefSos, prefDate, prefStart]);
 
   if (isLoading) {
     return (
@@ -427,6 +452,29 @@ export default function HelperJobDetailScreen() {
   );
 
   const hasAcceptedJob = !isRejectedByMe && Boolean((job as any)?.has_accepted);
+  const hasRegisteredInterest = !isRejectedByMe && Boolean((job as any)?.has_registered_interest);
+  const isBatchMode =
+    !job.is_fixed_price &&
+    !job.is_warranty &&
+    ((job as any)?.matching_mode === 'batch_hungarian' ||
+      (!hasAcceptedJob && !((job as any)?.acceptances?.length > 0)));
+  const requestedTierKey =
+    (job as any)?.requested_tier === 'premium' || (job as any)?.requested_tier === 'plus'
+      ? ((job as any).requested_tier as 'plus' | 'premium')
+      : ('standard' as const);
+  const requestedTierLabel =
+    (job as any)?.requested_tier_label ||
+    (requestedTierKey === 'premium' ? 'Premium' : requestedTierKey === 'plus' ? 'Plus' : 'Thường');
+  const helperPricePreview = (job as any)?.helper_price_preview as
+    | {
+        tier: 'standard' | 'plus' | 'premium';
+        tier_label: string;
+        tier_multiplier: number;
+        total_price: number;
+        distance_km: number | null;
+        distance_estimated: boolean;
+      }
+    | undefined;
   const formulaPreview = (job as any)?.formula_price_preview as
     | {
         min_price: number;
@@ -435,7 +483,40 @@ export default function HelperJobDetailScreen() {
         distance_estimated: boolean;
       }
     | undefined;
-  const formulaRangeCard = formulaPreview ? (
+  const formulaRangeCard = helperPricePreview ? (
+    <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+          {lang === 'en'
+            ? `Price (${helperPricePreview.tier_label}): ${formatCurrency(helperPricePreview.total_price, 'en')}₫`
+            : `Giá đơn (${helperPricePreview.tier_label}): ${formatCurrency(helperPricePreview.total_price, 'vi')}₫`}
+        </Text>
+        <Badge
+          label={helperPricePreview.tier_label}
+          size="sm"
+          color={
+            helperPricePreview.tier === 'premium'
+              ? '#FEF3C7'
+              : helperPricePreview.tier === 'plus'
+                ? '#EFF6FF'
+                : '#F1F5F9'
+          }
+          textColor={
+            helperPricePreview.tier === 'premium'
+              ? '#B45309'
+              : helperPricePreview.tier === 'plus'
+                ? '#1D4ED8'
+                : '#334155'
+          }
+        />
+      </View>
+      <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 18 }}>
+        {lang === 'en'
+          ? 'Includes selected tier multiplier and distance surcharge from your location.'
+          : 'Đã gồm hệ số hạng khách chọn & phụ thu khoảng cách từ vị trí của bạn.'}
+      </Text>
+    </Card>
+  ) : formulaPreview ? (
     <Card style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0', gap: 4 }}>
       <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
         {lang === 'en'
@@ -449,6 +530,55 @@ export default function HelperJobDetailScreen() {
       </Text>
     </Card>
   ) : null;
+
+  const handleRegisterInterest = async () => {
+    if (helperProfile?.verification_status !== 'approved') {
+      const msg = t('helper_job.kyc_required_msg');
+      Alert.alert(t('helper_job.kyc_required_title'), msg, [
+        { text: t('common_cancel'), style: 'cancel' },
+        { text: t('helper_job.kyc_verify_now'), onPress: () => router.push('/kyc') },
+      ]);
+      return;
+    }
+    try {
+      await registerInterest.mutateAsync(id!);
+      Toast.show({
+        type: 'success',
+        text1: lang === 'en' ? 'Registered — matching shortly...' : 'Đã đăng ký — đang chờ ghép...',
+      });
+    } catch (err: unknown) {
+      const status = (err as any)?.response?.status;
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      if (status === 409 || (typeof serverMsg === 'string' && serverMsg.includes('đã có thợ khác nhận'))) {
+        Toast.show({ type: 'error', text1: 'Đơn này đã có thợ khác nhận' });
+        qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
+        void refetchJob();
+        return;
+      }
+      const msg = serverMsg ? mapServerErrorMessage(serverMsg, lang) : t('helper_job.accept_fail');
+      Toast.show({ type: 'error', text1: msg });
+    }
+  };
+
+  const handleUnregisterInterest = async () => {
+    try {
+      await unregisterInterest.mutateAsync(id!);
+      Toast.show({
+        type: 'info',
+        text1: lang === 'en' ? 'Registration cancelled' : 'Đã hủy đăng ký nhận việc',
+      });
+    } catch (err: unknown) {
+      const serverMsg = (err as { response?: { data?: { message?: string } } })?.response?.data
+        ?.message;
+      const msg = serverMsg
+        ? mapServerErrorMessage(serverMsg, lang)
+        : lang === 'en'
+          ? 'Could not cancel registration'
+          : 'Không thể hủy đăng ký';
+      Toast.show({ type: 'error', text1: msg });
+    }
+  };
 
   const handleAcceptJob = async () => {
     if (helperProfile?.verification_status !== 'approved') {
@@ -1076,6 +1206,25 @@ export default function HelperJobDetailScreen() {
         <Card style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
             <Badge label={getJobServiceLabel(job)} />
+            {!isDirectAcceptJob && (
+              <Badge
+                label={lang === 'en' ? `Tier ${requestedTierLabel}` : `Hạng ${requestedTierLabel}`}
+                color={
+                  requestedTierKey === 'premium'
+                    ? '#FEF3C7'
+                    : requestedTierKey === 'plus'
+                      ? '#EFF6FF'
+                      : '#F1F5F9'
+                }
+                textColor={
+                  requestedTierKey === 'premium'
+                    ? '#B45309'
+                    : requestedTierKey === 'plus'
+                      ? '#1D4ED8'
+                      : '#334155'
+                }
+              />
+            )}
             {job.is_fixed_price && (
               <Badge
                 label={
@@ -1501,13 +1650,29 @@ export default function HelperJobDetailScreen() {
               {t('helper_job_detail.update_progress_title')}
             </Text>
 
-            {progressStatus === 'confirmed' && (
-              <Button
-                title={t('helper_job_detail.start_moving_btn')}
-                loading={onTheWay.isPending}
-                onPress={() => handleAction('on_the_way')}
-              />
-            )}
+            {progressStatus === 'confirmed' &&
+              (earlyTravelUnlockText ? (
+                <Button
+                  title={
+                    lang === 'en'
+                      ? `Move (opens at ${earlyTravelUnlockText})`
+                      : `Di chuyển (mở lúc ${earlyTravelUnlockText})`
+                  }
+                  style={{ opacity: 0.55 }}
+                  onPress={() =>
+                    Toast.show({
+                      type: 'error',
+                      text1: 'Chưa tới giờ làm, bạn có thể bắt đầu di chuyển trước giờ hẹn 60 phút',
+                    })
+                  }
+                />
+              ) : (
+                <Button
+                  title={t('helper_job_detail.start_moving_btn')}
+                  loading={onTheWay.isPending}
+                  onPress={() => handleAction('on_the_way')}
+                />
+              ))}
             {progressStatus === 'helper_on_the_way' && (
               <Button
                 title={t('helper_job_detail.i_arrived_btn')}
@@ -1828,6 +1993,37 @@ export default function HelperJobDetailScreen() {
                   onPress={handleRejectJob}
                 />
               </Card>
+            ) : isBatchMode ? (
+              <View style={{ gap: 10 }}>
+                {formulaRangeCard}
+                {hasRegisteredInterest ? (
+                  <Button
+                    title={
+                      lang === 'en'
+                        ? 'Registered — matching soon... (Tap to cancel)'
+                        : 'Đã đăng ký — đang chờ ghép...'
+                    }
+                    variant="outline"
+                    loading={unregisterInterest.isPending}
+                    onPress={handleUnregisterInterest}
+                    style={{ backgroundColor: '#ECFDF5', borderColor: '#10B981' }}
+                    textStyle={{ color: '#065F46' }}
+                  />
+                ) : (
+                  <Button
+                    title={lang === 'en' ? 'Accept job' : 'Nhận việc'}
+                    loading={registerInterest.isPending}
+                    onPress={handleRegisterInterest}
+                    icon={<CheckCircle2 size={18} color="#fff" />}
+                  />
+                )}
+                <Button
+                  title={lang === 'en' ? 'Decline / Skip this job' : 'Từ chối / Bỏ qua đơn này'}
+                  variant="outline"
+                  loading={rejectJob.isPending}
+                  onPress={handleRejectJob}
+                />
+              </View>
             ) : hasAcceptedJob ? (
               <View style={{ gap: 10 }}>
                 {formulaRangeCard}

@@ -45,7 +45,7 @@ import {
   Home,
   UtensilsCrossed,
   Shirt,
-  Users,
+  Award,
   Heart,
   Leaf,
   ShieldCheck,
@@ -89,6 +89,7 @@ import {
 } from '@/hooks/use-api';
 import type { IssuePhotoAnalysis } from '@/hooks/use-api';
 import { useResendVerification } from '@/components/common/verification-banner';
+import apiClient from '@/services/api-client';
 import { mapAuthErrorMessage, formatCurrency } from '@/services/i18n';
 import { locationService, OsmPlace, parseVietnameseAddress } from '@/services/location.service';
 import { Button, Input, Card, COLORS, Skeleton, useThemeColors } from '@/components/ui';
@@ -97,6 +98,24 @@ import type { VoucherPreview } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { isEmailNotVerifiedError } from '@/utils/booking-email-verified-error';
 import { buildServicePrefill } from '@/utils/service-prefill';
+
+const BOOKING_TIER_OPTIONS: Array<{
+  key: 'standard' | 'plus' | 'premium';
+  label: string;
+  label_en: string;
+  multText: string;
+  multiplier: number;
+}> = [
+  { key: 'standard', label: 'Thường', label_en: 'Standard', multText: '×1,00', multiplier: 1.0 },
+  { key: 'plus', label: 'Plus', label_en: 'Plus', multText: '×1,15', multiplier: 1.15 },
+  { key: 'premium', label: 'Premium', label_en: 'Premium', multText: '×1,30', multiplier: 1.3 },
+];
+
+const BOOKING_TIER_RANK: Record<'standard' | 'plus' | 'premium', number> = {
+  standard: 0,
+  plus: 1,
+  premium: 2,
+};
 
 const STEPS = [
   'booking_step_service',
@@ -215,7 +234,7 @@ export default function BookingScreen() {
   const [recurringMonthDay, setRecurringMonthDay] = useState(vnNow().add(1, 'day').date());
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherPreview, setVoucherPreview] = useState<VoucherPreview | null>(null);
-  const [helpersNeeded, setHelpersNeeded] = useState(1); // Đơn nhóm (Feature 5)
+  const [requestedTier, setRequestedTier] = useState<'standard' | 'plus' | 'premium'>('standard');
 
   const [step, setStep] = useState(params.service_id || params.custom_service_name ? 1 : 0);
   const [selectedService, setSelectedService] = useState<string>(
@@ -458,6 +477,7 @@ export default function BookingScreen() {
     setVoucherPreview(null);
     setIsRecurring(false);
     setOfferToFavorite(false);
+    setRequestedTier('standard');
     setSearchQuery('');
     setSearchResults([]);
   };
@@ -468,6 +488,9 @@ export default function BookingScreen() {
   const isFixedPriceService =
     selectedServiceData?.pricing_model === 'fixed' && (selectedServiceData?.fixed_price ?? 0) > 0;
 
+  const requestedTierMultiplier =
+    BOOKING_TIER_OPTIONS.find(opt => opt.key === requestedTier)?.multiplier ?? 1.0;
+
   const currentEstimateAmount = useMemo(() => {
     if (selectedServiceData?.fixed_price) return selectedServiceData.fixed_price;
     const svcBase =
@@ -475,20 +498,30 @@ export default function BookingScreen() {
     if (svcBase > 0) {
       const unit = (selectedServiceData as any)?.pricing_unit || 'job';
       const dur = Number(duration) > 0 ? Number(duration) : 2;
-      if (unit === 'hour') return Math.round(svcBase * dur);
-      if (unit === 'kg') {
+      let baseTotal = Math.round(svcBase);
+      if (unit === 'hour') baseTotal = Math.round(svcBase * dur);
+      else if (unit === 'kg') {
         const qty = selectedServiceData?.slug === 'laundry' ? unitQuantity : 1;
-        return Math.max(50000, Math.round(svcBase * qty));
+        baseTotal = Math.max(50000, Math.round(svcBase * qty));
       }
-      return Math.round(svcBase);
+      return Math.round(baseTotal * requestedTierMultiplier);
     }
-    if (priceEstimate?.price_max) return priceEstimate.price_max;
+    if (priceEstimate?.price_max) {
+      return Math.round(priceEstimate.price_max * requestedTierMultiplier);
+    }
     if (targetPrice) {
       const p = Number(String(targetPrice).replace(/[^0-9]/g, ''));
-      if (p > 0) return p;
+      if (p > 0) return Math.round(p * requestedTierMultiplier);
     }
     return 0;
-  }, [selectedServiceData, priceEstimate, targetPrice, duration, unitQuantity]);
+  }, [
+    selectedServiceData,
+    priceEstimate,
+    targetPrice,
+    duration,
+    unitQuantity,
+    requestedTierMultiplier,
+  ]);
 
   // Khi giá ước tính thay đổi sau khi đã áp voucher thì tính lại preview ngay
   useEffect(() => {
@@ -1256,6 +1289,54 @@ export default function BookingScreen() {
         return;
       }
 
+      if (Array.isArray(currentCoords) && currentCoords[0] !== 0 && currentCoords[1] !== 0) {
+        try {
+          const nearbyRes = await apiClient.get('/helpers/nearby', {
+            params: { lat: currentCoords[1], lng: currentCoords[0], radius: 20 },
+          });
+          const nearbyList = Array.isArray(nearbyRes.data?.data ?? nearbyRes.data)
+            ? (nearbyRes.data?.data ?? nearbyRes.data)
+            : [];
+          const hasEligibleHelper = nearbyList.some((h: any) => {
+            if (h?.status && h.status !== 'online') return false;
+            const rawTier = h?.tier;
+            const resolvedTier: 'standard' | 'plus' | 'premium' =
+              rawTier === 'premium' || rawTier === 'plus' || rawTier === 'standard'
+                ? rawTier
+                : Number(h?.score ?? 0) >= 80
+                  ? 'premium'
+                  : Number(h?.score ?? 0) >= 60
+                    ? 'plus'
+                    : 'standard';
+            return BOOKING_TIER_RANK[resolvedTier] >= BOOKING_TIER_RANK[requestedTier];
+          });
+          if (!hasEligibleHelper) {
+            const matchedOpt = BOOKING_TIER_OPTIONS.find(opt => opt.key === requestedTier);
+            const tierLabel =
+              lang === 'en' ? (matchedOpt?.label_en ?? 'Standard') : (matchedOpt?.label ?? 'Thường');
+            const proceed = await new Promise<boolean>(resolve => {
+              Alert.alert(
+                lang === 'en' ? 'Nearby helper availability' : 'Thông báo thợ gần bạn',
+                lang === 'en'
+                  ? `No ${tierLabel} helpers online nearby right now — post anyway or choose another tier?`
+                  : `Hiện không có thợ ${tierLabel} đang online gần bạn — vẫn đăng hay chọn hạng khác?`,
+                [
+                  {
+                    text: lang === 'en' ? 'Change tier' : 'Đổi hạng',
+                    style: 'cancel',
+                    onPress: () => resolve(false),
+                  },
+                  { text: lang === 'en' ? 'Post anyway' : 'Vẫn đăng', onPress: () => resolve(true) },
+                ],
+              );
+            });
+            if (!proceed) return;
+          }
+        } catch {
+          // Lỗi mạng tạm thời khi kiểm tra thợ gần bạn không chặn việc đăng đơn
+        }
+      }
+
       await createJob.mutateAsync({
         service_id: currentServiceId === 'custom' ? undefined : currentServiceId,
         custom_service_name: customServiceName.trim() || undefined,
@@ -1269,10 +1350,10 @@ export default function BookingScreen() {
         preferred_time_end: endTime,
         unit_quantity: selectedServiceData?.slug === 'laundry' ? unitQuantity : undefined,
         is_flexible_time: false,
+        requested_tier: requestedTier,
         private_offer_helper_id:
           offerToFavorite && params.favorite_helper_id ? params.favorite_helper_id : undefined,
         voucher_code: voucherPreview ? voucherCode : undefined,
-        helpers_needed: helpersNeeded > 1 ? helpersNeeded : undefined,
       });
       resetForm();
       router.replace('/(customer)/jobs');
@@ -2787,48 +2868,6 @@ export default function BookingScreen() {
                 </Card>
               )}
 
-              {/* ── Đơn nhóm: số thợ cần ────────────────────────────────── */}
-              <Card style={{ gap: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Users size={20} color={COLORS.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
-                      {t('booking_helpers_needed_title')}
-                    </Text>
-                    <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 17 }}>
-                      {t('booking_helpers_needed_desc')}
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {[1, 2, 3, 4].map(n => (
-                    <TouchableOpacity
-                      key={n}
-                      onPress={() => setHelpersNeeded(n)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 14,
-                        borderWidth: 1.5,
-                        borderColor: helpersNeeded === n ? COLORS.primary : COLORS.gray[200],
-                        backgroundColor: helpersNeeded === n ? COLORS.primaryLight : '#fff',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontWeight: '800',
-                          fontSize: fs(15),
-                          color: helpersNeeded === n ? COLORS.primaryDark : COLORS.gray[700],
-                        }}
-                      >
-                        {n} {t(n > 1 ? 'common_helpers_plural' : 'common_helper')}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </Card>
-
               {/* ── Gói định kỳ ─────────────────────────────────────────── */}
               <Card style={{ gap: 10 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -2964,6 +3003,60 @@ export default function BookingScreen() {
                 )}
               </Card>
 
+              {/* ── Chọn hạng thợ (R44) ──────────────────────────────────── */}
+              <Card style={{ gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Award size={20} color={COLORS.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                      {lang === 'en' ? 'Choose helper tier' : 'Chọn hạng thợ'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {BOOKING_TIER_OPTIONS.map(opt => {
+                    const active = requestedTier === opt.key;
+                    return (
+                      <TouchableOpacity
+                        key={opt.key}
+                        onPress={() => setRequestedTier(opt.key)}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 10,
+                          paddingHorizontal: 6,
+                          borderRadius: 14,
+                          borderWidth: 1.5,
+                          borderColor: active ? COLORS.primary : tc.border,
+                          backgroundColor: active ? COLORS.primaryLight : tc.surface,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            fontWeight: '800',
+                            fontSize: fs(13.5),
+                            color: active ? COLORS.primaryDark : tc.text,
+                          }}
+                        >
+                          {lang === 'en' ? opt.label_en : opt.label}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: fs(12),
+                            fontWeight: '700',
+                            color: active ? COLORS.primaryDark : tc.textMuted,
+                            marginTop: 2,
+                          }}
+                        >
+                          {opt.multText}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </Card>
+
               {/* ── Bảng tóm tắt giá (Tạm tính − Tiền giảm = Còn phải trả) ── */}
               {(() => {
                 const fmtNum = (n: number) => formatCurrency(n, lang);
@@ -2972,8 +3065,8 @@ export default function BookingScreen() {
                 if (currentEstimateAmount > 0 && selectedServiceData) {
                   subtotalText =
                     lang === 'en'
-                      ? `From ${fmtNum(currentEstimateAmount)}₫ (tier & distance)`
-                      : `Từ ${fmtNum(currentEstimateAmount)}₫ (+ hệ số hạng & km)`;
+                      ? `From ${fmtNum(currentEstimateAmount)}₫`
+                      : `Từ ${fmtNum(currentEstimateAmount)}₫`;
                 } else if (priceEstimate) {
                   subtotalText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
                 } else if (currentEstimateAmount > 0) {

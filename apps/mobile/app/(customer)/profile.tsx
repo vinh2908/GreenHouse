@@ -24,7 +24,6 @@ import {
   CreditCard,
   Heart,
   CalendarClock,
-  FileSignature,
   Ticket,
   Wallet as WalletIcon,
   PlusCircle,
@@ -37,7 +36,6 @@ import { useTranslation, fs } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
 import { DisplaySettingsSection } from '@/components/common/display-settings';
-import { AppPermissionsSection } from '@/components/common/initial-permissions-modal';
 import { VerificationBanner } from '@/components/common/verification-banner';
 
 const MENU_SECTIONS = [
@@ -51,7 +49,6 @@ const MENU_SECTIONS = [
       { icon: Heart, labelKey: 'profile_favorite_helpers', route: '/favorites' },
       { icon: Ticket, labelKey: 'profile_my_vouchers', route: '/vouchers' },
       { icon: CalendarClock, labelKey: 'profile_recurring_plans', route: '/recurring-plans' },
-      { icon: FileSignature, labelKey: 'profile_monthly_contracts', route: '/monthly-contracts' },
     ],
   },
   {
@@ -468,9 +465,6 @@ export default function CustomerProfileScreen() {
 
           {/* ── Display settings (Feature 20) ─────────────────────────── */}
           <DisplaySettingsSection />
-
-          {/* ── App Permissions (Bug 10) ─────────────────────────────────── */}
-          <AppPermissionsSection />
 
           {displayUser && (
             <TouchableOpacity

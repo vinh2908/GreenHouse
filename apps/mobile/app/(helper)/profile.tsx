@@ -10,7 +10,6 @@ import {
   Star,
   CreditCard,
   CalendarDays,
-  FileSignature,
   Briefcase,
   Home,
   HelpCircle,
@@ -34,7 +33,6 @@ import { Avatar, Card, COLORS, Separator, useThemeColors } from '@/components/ui
 import { useTranslation } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { DisplaySettingsSection } from '@/components/common/display-settings';
-import { AppPermissionsSection } from '@/components/common/initial-permissions-modal';
 import { VerificationBanner } from '@/components/common/verification-banner';
 import { useState, useEffect, useRef } from 'react';
 
@@ -447,11 +445,6 @@ export default function HelperProfileScreen() {
                 onPress: () => router.push('/helper-availability' as any),
               },
               {
-                icon: FileSignature,
-                label: t('profile_monthly_contracts'),
-                onPress: () => router.push('/monthly-contracts' as any),
-              },
-              {
                 icon: Briefcase,
                 label: t('profile_career'),
                 onPress: () => router.push('/edit-profile?role=helper&tab=career' as any),
@@ -539,9 +532,6 @@ export default function HelperProfileScreen() {
 
           {/* ── Display settings (Feature 20) ─────────────────────────── */}
           <DisplaySettingsSection />
-
-          {/* ── App Permissions (Bug 10) ─────────────────────────────────── */}
-          <AppPermissionsSection />
 
           {/* Logout */}
           <TouchableOpacity

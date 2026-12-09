@@ -85,6 +85,7 @@ import {
 } from '../helpers/schemas/helper-profile.schema';
 import { GoongRouteError, RoutingService } from './routing.service';
 import {
+  cancellationPenaltyPoints,
   computeCompletionRatePercent,
   computeHelperScore,
   countCancellationsInWindow,
@@ -95,11 +96,15 @@ import {
 import { refreshHelperScoreSnapshot } from '../helpers/utils/refresh-score-snapshot';
 import {
   calculatePriceBreakdown,
+  doesHelperMeetTier,
+  normalizeRequestedTier,
   pickTop3ByTier,
   resolveHelperTier,
+  TIER_CONFIG,
   HelperTierKey,
   PriceBreakdownResult,
 } from './utils/formula-pricing';
+import { hungarianMinimize } from '../sos-backup/utils/hungarian';
 
 /** B2: tuỳ chọn tính lại tuyến cho chi tiết đơn — GPS thật + buộc tính lại (bỏ cache). */
 export interface JobRouteOptions {
@@ -1501,6 +1506,8 @@ export class JobsService implements OnModuleInit {
       estimated_duration: dto.estimated_duration,
       unit_quantity: dto.unit_quantity ?? 1,
       helpers_needed: dto.helpers_needed ?? 1,
+      requested_tier: normalizeRequestedTier(dto.requested_tier),
+      matching_mode: (dto.helpers_needed ?? 1) > 1 ? 'legacy_top3' : 'batch_hungarian',
       is_flexible_time: dto.is_flexible_time ?? false,
       private_offer_helper_id: offer?.helper_id,
       private_offer_expires_at: offer?.expires_at,
@@ -1840,7 +1847,15 @@ export class JobsService implements OnModuleInit {
 
     try {
       const candidates = await this.helperModel
-        .aggregate<{ user_id: Types.ObjectId; availability?: HelperAvailability }>([
+        .aggregate<{
+          user_id: Types.ObjectId;
+          availability?: HelperAvailability;
+          distance_meters?: number;
+          rating?: number;
+          completed_jobs?: number;
+          cancellation_timestamps?: Date[];
+          performance_score?: number;
+        }>([
           {
             $geoNear: {
               near: { type: 'Point', coordinates },
@@ -1849,6 +1864,7 @@ export class JobsService implements OnModuleInit {
               spherical: true,
               key: 'location',
               query: {
+                user_id: { $ne: null },
                 status: HelperStatus.ONLINE,
                 verification_status: VerificationStatus.APPROVED,
                 ...(job.service_id
@@ -1874,20 +1890,70 @@ export class JobsService implements OnModuleInit {
           },
           { $unwind: '$user' },
           { $match: { 'user.status': 'active', 'user.is_deleted': { $ne: true } } },
-          { $project: { user_id: 1, availability: 1 } },
+          {
+            $project: {
+              user_id: 1,
+              availability: 1,
+              distance_meters: 1,
+              rating: 1,
+              completed_jobs: 1,
+              cancellation_timestamps: 1,
+              performance_score: 1,
+            },
+          },
           { $limit: 100 },
         ])
         .exec();
 
-      // Lịch làm việc (Feature 13): không bắn thông báo cho thợ không làm
-      // vào ngày/giờ của đơn này (chỉ lọc khi thợ đã bật lịch).
-      const helpers = candidates.filter(candidate =>
-        this.isAvailableForDate(
-          candidate.availability,
-          job.preferred_date ?? undefined,
-          job.preferred_time_start,
-        ),
-      );
+      const requestedTier = normalizeRequestedTier((job as any).requested_tier);
+      const cancelsMap =
+        candidates.length > 0 && typeof this.jobModel.find === 'function'
+          ? await countHelperSelfCancellationsBatch(
+              this.jobModel,
+              candidates.map(c => c.user_id),
+            ).catch(() => new Map<string, number>())
+          : new Map<string, number>();
+      const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+      const now = new Date();
+
+      // Lịch làm việc (Feature 13) + R44 lọc đúng hạng khách yêu cầu
+      const helpers = candidates.filter(candidate => {
+        if (
+          !this.isAvailableForDate(
+            candidate.availability,
+            job.preferred_date ?? undefined,
+            job.preferred_time_start,
+          )
+        ) {
+          return false;
+        }
+        if (requestedTier === 'standard') return true;
+        const distKm =
+          typeof candidate.distance_meters === 'number' && Number.isFinite(candidate.distance_meters)
+            ? candidate.distance_meters / 1000
+            : -1;
+        const scoreRes = computeHelperScore(
+          {
+            distanceKm: distKm,
+            completedJobs: Number(candidate.completed_jobs ?? 0) || 0,
+            helperCancels: cancelsMap.get(String(candidate.user_id)) ?? 0,
+            rating: candidate.rating ?? null,
+            cancellationsInWindow: countCancellationsInWindow(
+              candidate.cancellation_timestamps ?? [],
+              now,
+              scoreCfg.windowDays,
+            ),
+          },
+          scoreCfg,
+        );
+        const effScore =
+          distKm >= 0
+            ? scoreRes.total
+            : typeof candidate.performance_score === 'number'
+              ? candidate.performance_score
+              : scoreRes.total;
+        return doesHelperMeetTier(effScore, requestedTier);
+      });
 
       // A84: Chỉ phát sự kiện JOB_CREATED tới các thợ phù hợp (đúng dịch vụ, trong khu vực)
       for (const helper of helpers) {
@@ -2564,6 +2630,8 @@ export class JobsService implements OnModuleInit {
     return job;
   }
 
+  private isBatchMatchingRunning = false;
+
   private attachAcceptanceFlags(jobObj: any, userId: string) {
     const acceptances = Array.isArray(jobObj?.acceptances) ? jobObj.acceptances : [];
     const activeCount = acceptances.filter((a: any) => a.status === 'active').length;
@@ -2579,7 +2647,77 @@ export class JobsService implements OnModuleInit {
           status: myAcc.status,
         }
       : null;
+
+    const interestedList = Array.isArray(jobObj?.interested_helpers)
+      ? jobObj.interested_helpers
+      : [];
+    jobObj.interested_helpers_count = interestedList.length;
+    jobObj.has_registered_interest = interestedList.some(
+      (item: any) => String((item.helper_id as any)?._id ?? item.helper_id) === userId,
+    );
+    const reqTier = normalizeRequestedTier(jobObj?.requested_tier);
+    jobObj.requested_tier = reqTier;
+    jobObj.requested_tier_label = TIER_CONFIG[reqTier].label;
     return jobObj;
+  }
+
+  private evaluateHelperTierAtDistance(
+    helperProfile: any,
+    distanceKm: number | null,
+    helperCancels = 0,
+    now = new Date(),
+  ) {
+    const scoreCfg = helperScoreConfigFromEnv(k => process.env[k]);
+    const cancellationsInWindow = countCancellationsInWindow(
+      helperProfile?.cancellation_timestamps ?? [],
+      now,
+      scoreCfg.windowDays,
+    );
+    const scoreRes = computeHelperScore(
+      {
+        distanceKm: distanceKm !== null ? distanceKm : -1,
+        completedJobs: Number(helperProfile?.completed_jobs ?? 0) || 0,
+        helperCancels,
+        rating: helperProfile?.rating ?? null,
+        cancellationsInWindow,
+      },
+      scoreCfg,
+    );
+    const tierInfo = resolveHelperTier(scoreRes.total);
+    const penaltyPoints = cancellationPenaltyPoints(cancellationsInWindow, scoreCfg);
+    return {
+      score: scoreRes.total,
+      tierInfo,
+      penaltyPoints,
+    };
+  }
+
+  private buildHelperPricePreview(
+    serviceDoc: any,
+    jobObj: any,
+    distanceKm: number | null,
+    distanceEstimated: boolean,
+  ) {
+    const reqTier = normalizeRequestedTier(jobObj?.requested_tier);
+    const reqBreakdown = calculatePriceBreakdown({
+      service: serviceDoc,
+      job: jobObj,
+      tier: reqTier,
+      distanceKm,
+      distanceEstimated,
+    });
+    return {
+      tier: reqTier,
+      tier_label: TIER_CONFIG[reqTier].label,
+      tier_multiplier: reqBreakdown.tier_multiplier,
+      labor_cost: reqBreakdown.labor_cost,
+      km_surcharge: reqBreakdown.km_surcharge,
+      total_price: reqBreakdown.total_price,
+      platform_fee: reqBreakdown.platform_fee,
+      helper_receives: reqBreakdown.helper_receives,
+      distance_km: reqBreakdown.distance_km,
+      distance_estimated: reqBreakdown.distance_estimated,
+    };
   }
 
   async getJobForUser(jobId: string, userId: string, roles: string[], routeOpts?: JobRouteOptions) {
@@ -2658,6 +2796,31 @@ export class JobsService implements OnModuleInit {
       throw new ForbiddenException('Đơn này đang được ưu tiên cho một thợ khác');
     }
     await this.requireVerifiedHelper(userId);
+    const reqTier = normalizeRequestedTier((job as any).requested_tier);
+    if (reqTier !== 'standard') {
+      const helperProfile = await this.unwrapQuery(
+        this.helperModel
+          .findOne({ user_id: new Types.ObjectId(userId) })
+          .select('location rating completed_jobs cancellation_timestamps'),
+      );
+      if (!helperProfile) {
+        throw new ForbiddenException(`Đơn này yêu cầu thợ hạng ${TIER_CONFIG[reqTier].label}`);
+      }
+      const helperCoords = helperProfile?.location?.coordinates;
+      const jobCoords = job.address?.location?.coordinates;
+      const distKm =
+        Array.isArray(helperCoords) &&
+        helperCoords.length >= 2 &&
+        Array.isArray(jobCoords) &&
+        jobCoords.length >= 2
+          ? this.haversineKm(helperCoords[1], helperCoords[0], jobCoords[1], jobCoords[0])
+          : null;
+      const helperCancels = await countHelperSelfCancellations(this.jobModel, userId).catch(() => 0);
+      const { score } = this.evaluateHelperTierAtDistance(helperProfile, distKm, helperCancels);
+      if (!doesHelperMeetTier(score, reqTier)) {
+        throw new ForbiddenException(`Đơn này yêu cầu thợ hạng ${TIER_CONFIG[reqTier].label}`);
+      }
+    }
     const preview = job.toObject() as any;
     const a = preview.address ?? {};
     preview.address = {
@@ -2759,6 +2922,15 @@ export class JobsService implements OnModuleInit {
         distance_km: minBreakdown.distance_km,
         distance_estimated: minBreakdown.distance_estimated,
       };
+      const reqTier = normalizeRequestedTier(jobObj.requested_tier);
+      jobObj.requested_tier = reqTier;
+      jobObj.requested_tier_label = TIER_CONFIG[reqTier].label;
+      jobObj.helper_price_preview = this.buildHelperPricePreview(
+        serviceDoc,
+        jobObj,
+        distanceKm,
+        distanceEstimated,
+      );
     }
     return jobObj;
   }
@@ -2993,10 +3165,14 @@ export class JobsService implements OnModuleInit {
       scoreCfg,
     );
     const tierInfo = resolveHelperTier(scoreRes.total);
+    const pricingTier =
+      (job as any).matching_mode === 'batch_hungarian'
+        ? normalizeRequestedTier((job as any).requested_tier)
+        : tierInfo.tier;
     const breakdown = calculatePriceBreakdown({
       service: serviceDoc,
       job,
-      tier: tierInfo.tier,
+      tier: pricingTier,
       distanceKm,
       distanceEstimated,
     });
@@ -3230,6 +3406,638 @@ export class JobsService implements OnModuleInit {
     if (synced) this.emitJobStatusChange(synced);
 
     return { success: true, message: 'Đã rút lại lượt nhận đơn thành công' };
+  }
+
+  // ─── R44: Đăng ký / Hủy đăng ký nhận đơn + Ghép đợt 30s bằng Hungarian ────
+
+  /** Thợ đăng ký nhận đơn R44 — không gán ngay mà đưa vào đợt ghép 30s */
+  async registerInterest(
+    helperId: string,
+    jobId: string,
+  ): Promise<{
+    registered: boolean;
+    already_registered: boolean;
+    interested_count: number;
+    interested_helpers_count: number;
+    job_status: JobStatus;
+  }> {
+    const job = await this.unwrapQuery<JobDocument>(this.jobModel.findById(jobId));
+    if (!job) throw new NotFoundException('Job không tồn tại');
+
+    if (
+      job.helper_id ||
+      [
+        JobStatus.CONFIRMED,
+        JobStatus.HELPER_ON_THE_WAY,
+        JobStatus.HELPER_ARRIVED,
+        JobStatus.IN_PROGRESS,
+        JobStatus.COMPLETED,
+      ].includes(job.status)
+    ) {
+      throw new ConflictException('Đơn này đã có thợ khác nhận');
+    }
+    if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
+      throw new BadRequestException('Đơn hàng không còn ở trạng thái nhận thợ');
+    }
+
+    const helperProfileRaw = this.helperModel
+      .findOne({ user_id: new Types.ObjectId(helperId) })
+      .populate('user_id', 'full_name avatar status is_verified');
+    const helperProfile = await this.unwrapQuery<any>(helperProfileRaw);
+
+    if (!helperProfile || !helperProfile.user_id) {
+      throw new ForbiddenException(
+        'Tài khoản của bạn chưa hoàn tất xác thực danh tính (e-KYC). Vui lòng xác thực KYC để nhận đơn.',
+      );
+    }
+    if (helperProfile.verification_status !== VerificationStatus.APPROVED) {
+      throw new ForbiddenException(
+        'Tài khoản của bạn chưa hoàn tất xác thực danh tính (e-KYC). Vui lòng xác thực KYC để nhận đơn.',
+      );
+    }
+
+    const helperUser = helperProfile.user_id as any;
+    if (helperUser?.is_verified === false) {
+      throw new BadRequestException(
+        'Tài khoản thợ chưa được xác minh qua email. Vui lòng xác minh email trước khi nhận đơn.',
+      );
+    }
+    if (helperUser?.status === UserStatus.SUSPENDED || helperUser?.status === UserStatus.INACTIVE) {
+      throw new ForbiddenException('Tài khoản của bạn đang bị tạm khoá hoặc ngừng hoạt động');
+    }
+    if (helperProfile.status === HelperStatus.BUSY) {
+      throw new BadRequestException(
+        'Bạn đang bận làm việc cho đơn khác, không thể nhận đơn lúc này',
+      );
+    }
+    if (helperProfile.status === HelperStatus.OFFLINE) {
+      throw new BadRequestException(
+        'Bạn đang ở trạng thái Ngoại tuyến, vui lòng bật Nhận việc để nhận đơn',
+      );
+    }
+
+    if (job.expires_at && new Date() > new Date(job.expires_at)) {
+      throw new BadRequestException('Đơn hàng đã hết hạn nhận thợ');
+    }
+    if (isPastStartUnassigned(job)) {
+      throw new BadRequestException(
+        'Đã quá giờ hẹn, đơn này không còn nhận thợ. Khách hàng cần cập nhật lại thời gian trước.',
+      );
+    }
+    if (String((job.customer_id as any)?._id ?? job.customer_id) === helperId) {
+      throw new BadRequestException('Bạn không thể tự nhận đơn của chính mình');
+    }
+    if (this.isPrivateOfferActive(job) && String(job.private_offer_helper_id) !== helperId) {
+      throw new BadRequestException(
+        'Đơn này đang được ưu tiên cho một thợ khác. Vui lòng quay lại sau khi đơn mở công khai.',
+      );
+    }
+
+    const reqTier = normalizeRequestedTier((job as any).requested_tier);
+    const jobCoords = job.address?.location?.coordinates;
+    const helperCoords = helperProfile?.location?.coordinates;
+    const distKm =
+      Array.isArray(jobCoords) &&
+      jobCoords.length >= 2 &&
+      Array.isArray(helperCoords) &&
+      helperCoords.length >= 2
+        ? this.haversineKm(helperCoords[1], helperCoords[0], jobCoords[1], jobCoords[0])
+        : null;
+    if (distKm !== null && distKm > QUOTE_SERVICE_RADIUS_KM) {
+      throw new BadRequestException('Đơn hàng nằm ngoài phạm vi phục vụ của bạn');
+    }
+
+    const helperCancels = await countHelperSelfCancellations(this.jobModel, helperId).catch(() => 0);
+    const { score } = this.evaluateHelperTierAtDistance(helperProfile, distKm, helperCancels);
+    if (!doesHelperMeetTier(score, reqTier)) {
+      throw new ForbiddenException(`Đơn này yêu cầu thợ hạng ${TIER_CONFIG[reqTier].label}`);
+    }
+
+    await this.checkHelperScheduleConflict(
+      helperId,
+      job.preferred_date,
+      job.preferred_time_start,
+      jobId,
+      job.preferred_time_end,
+      job.estimated_duration,
+    );
+
+    const existingList = Array.isArray((job as any).interested_helpers)
+      ? (job as any).interested_helpers
+      : [];
+    const alreadyRegistered = existingList.some(
+      (item: any) => String((item.helper_id as any)?._id ?? item.helper_id) === helperId,
+    );
+    if (alreadyRegistered) {
+      return {
+        registered: true,
+        already_registered: true,
+        interested_count: existingList.length,
+        interested_helpers_count: existingList.length,
+        job_status: job.status,
+      };
+    }
+
+    const helperOid = new Types.ObjectId(helperId);
+    const updated = await this.jobModel
+      .findOneAndUpdate(
+        {
+          _id: job._id,
+          status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+          helper_id: null,
+          'interested_helpers.helper_id': { $ne: helperOid },
+        },
+        {
+          $push: {
+            interested_helpers: {
+              helper_id: helperOid,
+              registered_at: new Date(),
+            },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!updated) {
+      const fresh = await this.unwrapQuery<JobDocument>(this.jobModel.findById(jobId));
+      if (fresh?.helper_id || fresh?.status === JobStatus.CONFIRMED) {
+        throw new ConflictException('Đơn này đã có thợ khác nhận');
+      }
+      const freshList = Array.isArray((fresh as any)?.interested_helpers)
+        ? (fresh as any).interested_helpers
+        : [];
+      if (
+        freshList.some(
+          (item: any) => String((item.helper_id as any)?._id ?? item.helper_id) === helperId,
+        )
+      ) {
+        return {
+          registered: true,
+          already_registered: true,
+          interested_count: freshList.length,
+          interested_helpers_count: freshList.length,
+          job_status: fresh!.status,
+        };
+      }
+      throw new ConflictException('Đơn này đã có thợ khác nhận');
+    }
+
+    this.emitJobStatusChange(updated);
+    const updatedCount = ((updated as any).interested_helpers ?? []).length;
+    return {
+      registered: true,
+      already_registered: false,
+      interested_count: updatedCount,
+      interested_helpers_count: updatedCount,
+      job_status: updated.status,
+    };
+  }
+
+  /** Thợ hủy đăng ký nhận đơn R44 trước khi đợt ghép chạy */
+  async unregisterInterest(
+    helperId: string,
+    jobId: string,
+  ): Promise<{ success: boolean; unregistered: boolean; interested_count: number; interested_helpers_count: number }> {
+    const job = await this.unwrapQuery<JobDocument>(this.jobModel.findById(jobId));
+    if (!job) throw new NotFoundException('Job không tồn tại');
+    if (job.helper_id || (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES)) {
+      throw new BadRequestException('Đơn đã được gán hoặc đóng, không thể hủy đăng ký');
+    }
+
+    const helperOid = new Types.ObjectId(helperId);
+    const updated = await this.jobModel
+      .findOneAndUpdate(
+        {
+          _id: job._id,
+          status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+          helper_id: null,
+        },
+        {
+          $pull: {
+            interested_helpers: { helper_id: helperOid },
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    if (!updated) {
+      throw new BadRequestException('Đơn đã được gán hoặc đóng, không thể hủy đăng ký');
+    }
+
+    this.emitJobStatusChange(updated);
+    const remainingCount = ((updated as any).interested_helpers ?? []).length;
+    return {
+      success: true,
+      unregistered: true,
+      interested_count: remainingCount,
+      interested_helpers_count: remainingCount,
+    };
+  }
+
+  /** Scheduler mỗi 30 giây: ghép toàn cục bằng thuật toán Hungarian cho mọi đơn OPEN có thợ đăng ký */
+  @Cron('*/30 * * * * *')
+  async runBatchHungarianMatching(): Promise<{
+    matched: Array<{ jobId: string; helperId: string; cost: number; total_price: number }>;
+  }> {
+    if (this.isBatchMatchingRunning) {
+      return { matched: [] };
+    }
+    this.isBatchMatchingRunning = true;
+    const matched: Array<{ jobId: string; helperId: string; cost: number; total_price: number }> =
+      [];
+
+    try {
+      const now = new Date();
+      const rawJobsQuery = this.jobModel.find({
+        status: JobStatus.OPEN,
+        helper_id: null,
+        is_sos: { $ne: true },
+        is_fixed_price: { $ne: true },
+        is_warranty: { $ne: true },
+        'interested_helpers.0': { $exists: true },
+      });
+      const populatedQuery =
+        rawJobsQuery && typeof (rawJobsQuery as any).populate === 'function'
+          ? (rawJobsQuery as any).populate(
+              'service_id',
+              'name base_price base_price_min price_range_min pricing_unit platform_fee_percent',
+            )
+          : rawJobsQuery;
+      const candidates = (await this.unwrapQuery<any[]>(populatedQuery)) ?? [];
+
+      const openJobs = candidates.filter(job => {
+        if (!job) return false;
+        if (job.status !== JobStatus.OPEN || job.helper_id) return false;
+        if (job.expires_at && new Date(job.expires_at) <= now) return false;
+        if (isPastStartUnassigned(job, now)) return false;
+        const interested = Array.isArray(job.interested_helpers) ? job.interested_helpers : [];
+        return interested.length > 0;
+      });
+
+      if (openJobs.length === 0) {
+        return { matched };
+      }
+
+      const helperIdSet = new Set<string>();
+      for (const job of openJobs) {
+        for (const item of job.interested_helpers ?? []) {
+          const hId = String((item.helper_id as any)?._id ?? item.helper_id ?? '');
+          if (hId) helperIdSet.add(hId);
+        }
+      }
+
+      const helperIds = [...helperIdSet];
+      if (helperIds.length === 0) {
+        return { matched };
+      }
+
+      const helperOids = helperIds
+        .filter(id => Types.ObjectId.isValid(id))
+        .map(id => new Types.ObjectId(id));
+
+      const profilesQuery = this.helperModel
+        .find({
+          user_id: { $in: helperOids.length > 0 ? helperOids : helperIds, $ne: null },
+        })
+        .populate('user_id', 'full_name avatar status is_verified');
+      const rawProfiles = (await this.unwrapQuery<any[]>(profilesQuery)) ?? [];
+      const profileByHelperId = new Map<string, any>();
+      for (const p of rawProfiles) {
+        if (!p || !p.user_id) continue; // Loại hồ sơ thợ mồ côi
+        const uId = String((p.user_id as any)?._id ?? p.user_id);
+        if (uId) profileByHelperId.set(uId, p);
+      }
+
+      const cancelsMap = await countHelperSelfCancellationsBatch(this.jobModel, helperIds).catch(
+        () => new Map<string, number>(),
+      );
+
+      // Map dịch vụ nếu service_id chưa được populate
+      const serviceCache = new Map<string, any>();
+      for (const job of openJobs) {
+        if (job.service_id && typeof job.service_id === 'object' && 'base_price' in job.service_id) {
+          serviceCache.set(String(job.service_id._id ?? job.service_id), job.service_id);
+        } else if (job.service_id && this.serviceModel?.findById) {
+          const sId = String(job.service_id);
+          if (!serviceCache.has(sId)) {
+            const sDoc = await this.unwrapQuery(this.serviceModel.findById(sId)).catch(() => null);
+            if (sDoc) serviceCache.set(sId, sDoc);
+          }
+        }
+      }
+
+      const distMatrix: Array<Array<{ distanceKm: number | null; distanceEstimated: boolean }>> =
+        openJobs.map(() => helperIds.map(() => ({ distanceKm: null, distanceEstimated: true })));
+
+      const costMatrix: number[][] = await Promise.all(
+        openJobs.map(async (job, rowIdx) => {
+          const jobIdStr = String(job._id);
+          const customerIdStr = String((job.customer_id as any)?._id ?? job.customer_id);
+          const reqTier = normalizeRequestedTier(job.requested_tier);
+          const jobServiceId = String((job.service_id as any)?._id ?? job.service_id ?? '');
+          const interestedSet = new Set<string>(
+            (job.interested_helpers ?? []).map((item: any) =>
+              String((item.helper_id as any)?._id ?? item.helper_id),
+            ),
+          );
+          const jobCoords = job.address?.location?.coordinates;
+
+          return Promise.all(
+            helperIds.map(async (hId, colIdx) => {
+              if (!interestedSet.has(hId)) return Number.POSITIVE_INFINITY;
+              const profile = profileByHelperId.get(hId);
+              if (!profile || !profile.user_id) return Number.POSITIVE_INFINITY;
+
+              const u = profile.user_id as any;
+              if (profile.verification_status !== VerificationStatus.APPROVED) {
+                return Number.POSITIVE_INFINITY;
+              }
+              if (u.is_verified === false) return Number.POSITIVE_INFINITY;
+              if (u.status === UserStatus.SUSPENDED || u.status === UserStatus.INACTIVE) {
+                return Number.POSITIVE_INFINITY;
+              }
+              if (profile.status !== HelperStatus.ONLINE) return Number.POSITIVE_INFINITY;
+              if (customerIdStr === hId) return Number.POSITIVE_INFINITY;
+              if (this.isPrivateOfferActive(job) && String(job.private_offer_helper_id) !== hId) {
+                return Number.POSITIVE_INFINITY;
+              }
+              if (
+                jobServiceId &&
+                Array.isArray(profile.service_ids) &&
+                profile.service_ids.length > 0 &&
+                !profile.service_ids.some((sid: any) => String(sid) === jobServiceId)
+              ) {
+                return Number.POSITIVE_INFINITY;
+              }
+
+              // Kiểm tra trùng lịch làm việc hiện tại
+              try {
+                await this.checkHelperScheduleConflict(
+                  hId,
+                  job.preferred_date,
+                  job.preferred_time_start,
+                  jobIdStr,
+                  job.preferred_time_end,
+                  job.estimated_duration,
+                );
+              } catch {
+                return Number.POSITIVE_INFINITY;
+              }
+
+              // Tính km từ vị trí hiện tại của thợ lúc chạy đợt ghép
+              const helperCoords = profile.location?.coordinates;
+              let distanceKm: number | null = null;
+              let distanceEstimated = true;
+              if (
+                Array.isArray(jobCoords) &&
+                jobCoords.length >= 2 &&
+                Array.isArray(helperCoords) &&
+                helperCoords.length >= 2
+              ) {
+                if (typeof this.routingService?.getRoute === 'function') {
+                  try {
+                    const route = await this.routingService.getRoute(
+                      helperCoords[1],
+                      helperCoords[0],
+                      jobCoords[1],
+                      jobCoords[0],
+                    );
+                    distanceKm = route.distance_km;
+                    distanceEstimated = Boolean(route.estimated || route.routing_error);
+                  } catch {
+                    distanceKm = this.haversineKm(
+                      helperCoords[1],
+                      helperCoords[0],
+                      jobCoords[1],
+                      jobCoords[0],
+                    );
+                    distanceEstimated = true;
+                  }
+                } else {
+                  distanceKm = this.haversineKm(
+                    helperCoords[1],
+                    helperCoords[0],
+                    jobCoords[1],
+                    jobCoords[0],
+                  );
+                  distanceEstimated = true;
+                }
+                if (distanceKm > QUOTE_SERVICE_RADIUS_KM) {
+                  return Number.POSITIVE_INFINITY;
+                }
+              }
+
+              distMatrix[rowIdx][colIdx] = { distanceKm, distanceEstimated };
+
+              const cancels = cancelsMap.get(hId) ?? 0;
+              const { score, penaltyPoints } = this.evaluateHelperTierAtDistance(
+                profile,
+                distanceKm,
+                cancels,
+                now,
+              );
+              if (!doesHelperMeetTier(score, reqTier)) {
+                return Number.POSITIVE_INFINITY;
+              }
+
+              const rating = Number(profile.rating ?? 0) || 0;
+              const completedJobs = Number(profile.completed_jobs ?? 0) || 0;
+              const kmForCost = distanceKm !== null ? distanceKm : 0;
+              const cost =
+                Math.round(
+                  (kmForCost * 10 +
+                    (5 - rating) * 20 +
+                    Math.max(0, 50 - completedJobs) * 0.6 +
+                    penaltyPoints * 2) *
+                    100,
+                ) / 100;
+              return cost;
+            }),
+          );
+        }),
+      );
+
+      const { pairs } = hungarianMinimize(costMatrix);
+      const assignedHelperIds = new Set<string>();
+
+      for (const pair of pairs) {
+        const job = openJobs[pair.row];
+        const helperId = helperIds[pair.col];
+        if (!job || !helperId || assignedHelperIds.has(helperId)) continue;
+
+        const profile = profileByHelperId.get(helperId);
+        if (!profile) continue;
+
+        const jobId = String(job._id);
+        const customerId = String((job.customer_id as any)?._id ?? job.customer_id);
+        const reqTier = normalizeRequestedTier(job.requested_tier);
+        const serviceDoc =
+          job.service_id && typeof job.service_id === 'object' && 'base_price' in job.service_id
+            ? job.service_id
+            : serviceCache.get(String(job.service_id ?? '')) ?? null;
+        const { distanceKm, distanceEstimated } = distMatrix[pair.row][pair.col];
+        const breakdown = calculatePriceBreakdown({
+          service: serviceDoc,
+          job,
+          tier: reqTier,
+          distanceKm,
+          distanceEstimated,
+        });
+
+        const helperOid = new Types.ObjectId(helperId);
+        const claimed = await this.jobModel
+          .findOneAndUpdate(
+            {
+              _id: job._id,
+              status: JobStatus.OPEN,
+              helper_id: null,
+            },
+            {
+              $set: {
+                helper_id: helperOid,
+                status: JobStatus.CONFIRMED,
+                labor_cost: breakdown.labor_cost,
+                km_surcharge: breakdown.km_surcharge,
+                distance_km: breakdown.distance_km ?? undefined,
+                distance_estimated: breakdown.distance_estimated,
+                total_price: breakdown.total_price,
+                platform_fee: breakdown.platform_fee,
+                helper_receives: breakdown.helper_receives,
+                pricing_tier: reqTier,
+                tier_multiplier: breakdown.tier_multiplier,
+              },
+            },
+            { new: true },
+          )
+          .exec();
+
+        if (!claimed) continue;
+
+        const resolvedScheduledAt = this.resolveContractScheduledAt(job);
+        let contract: ContractDocument;
+        try {
+          contract = await this.contractModel.create({
+            job_id: job._id,
+            customer_id: new Types.ObjectId(customerId),
+            helper_id: helperOid,
+            labor_cost: breakdown.labor_cost,
+            materials_cost: 0,
+            total_price: breakdown.total_price,
+            platform_fee: breakdown.platform_fee,
+            helper_receives: breakdown.helper_receives,
+            warranty_days: 30,
+            scheduled_at: resolvedScheduledAt,
+            signed_by_customer_at: new Date(),
+          });
+        } catch (contractErr) {
+          this.logger.warn(
+            `Batch Hungarian contract creation failed for job ${jobId}: ${(contractErr as Error)?.message ?? contractErr}`,
+          );
+          await this.jobModel
+            .updateOne(
+              { _id: job._id },
+              {
+                $set: {
+                  helper_id: null,
+                  status: JobStatus.OPEN,
+                  total_price: null,
+                  labor_cost: null,
+                  km_surcharge: null,
+                  platform_fee: null,
+                  helper_receives: null,
+                },
+              },
+            )
+            .exec()
+            .catch(() => undefined);
+          continue;
+        }
+
+        assignedHelperIds.add(helperId);
+
+        this.addEvent(
+          claimed,
+          JobStatus.CONFIRMED,
+          helperId,
+          'helper',
+          `Ghép thợ tự động hạng ${TIER_CONFIG[reqTier].label} (${breakdown.total_price.toLocaleString('vi-VN')}₫)`,
+        );
+        await claimed.save().catch(() => undefined);
+
+        await this.setHelperBusy(helperId, true).catch(() => undefined);
+        await this.helperModel
+          .updateOne({ user_id: helperOid }, { $inc: { accepted_quotes: 1 } })
+          .exec()
+          .catch(() => undefined);
+        await this.chatService
+          .getOrCreateConversation(jobId, [customerId, helperId])
+          .catch(() => undefined);
+
+        const helperName = (profile.user_id as any)?.full_name || 'Thợ';
+        this.gateway.emitToUser(helperId, SOCKET_EVENTS.JOB_HELPER_SELECTED, {
+          job_id: jobId,
+          contract_id: String(contract._id),
+          total_price: breakdown.total_price,
+        });
+        this.emitJobStatusChange(claimed);
+
+        await this.notificationsService
+          .create({
+            userId: customerId,
+            type: NOTIFICATION_TYPES.JOB_CONFIRMED,
+            title: 'Đã có thợ nhận đơn',
+            body: `${helperName} đã nhận đơn "${claimed.title}" (${breakdown.total_price.toLocaleString('vi-VN')}₫).`,
+            payload: {
+              job_id: jobId,
+              contract_id: String(contract._id),
+              helper_id: helperId,
+              total_price: breakdown.total_price,
+            },
+          })
+          .catch(() => undefined);
+        await this.notificationsService
+          .notifyQuoteAccepted(helperId, claimed.title, jobId)
+          .catch(() => undefined);
+
+        const losingHelpers = (job.interested_helpers ?? [])
+          .map((item: any) => String((item.helper_id as any)?._id ?? item.helper_id))
+          .filter((hId: string) => hId && hId !== helperId);
+        for (const loserId of losingHelpers) {
+          this.gateway.emitToUser(loserId, SOCKET_EVENTS.QUOTE_REJECTED, {
+            job_id: jobId,
+            reason: 'Đơn này đã có thợ khác nhận',
+          });
+          await this.notificationsService
+            .create({
+              userId: loserId,
+              type: NOTIFICATION_TYPES.SYSTEM,
+              title: 'Đơn này đã có thợ khác nhận',
+              body: `Đơn "${claimed.title}" đã được ghép cho thợ phù hợp nhất.`,
+              payload: { job_id: jobId },
+            })
+            .catch(() => undefined);
+        }
+
+        await this.invalidateMatchingCache(jobId);
+        matched.push({
+          jobId,
+          helperId,
+          cost: pair.cost,
+          total_price: breakdown.total_price,
+        });
+      }
+
+      if (matched.length > 0) {
+        this.logger.log(
+          `Batch Hungarian matched ${matched.length}/${openJobs.length} job(s)`,
+        );
+      }
+      return { matched };
+    } finally {
+      this.isBatchMatchingRunning = false;
+    }
   }
 
   /** Lấy danh sách Top 3 thợ (Premium / Plus / Thường) từ danh sách đã bấm "Nhận đơn" */
@@ -4412,6 +5220,14 @@ export class JobsService implements OnModuleInit {
     if (!job) throw new NotFoundException('Job không tồn tại');
     if (job.helper_id?.toString() !== helperId) throw new ForbiddenException();
     this.validateTransition(job.status, JobStatus.HELPER_ON_THE_WAY);
+    if (!job.is_flexible_time && !job.is_sos) {
+      const start = jobScheduledStart(job as any);
+      if (start && start.getTime() - Date.now() > 60 * 60 * 1000) {
+        throw new BadRequestException(
+          'Chưa tới giờ làm, bạn có thể bắt đầu di chuyển trước giờ hẹn 60 phút',
+        );
+      }
+    }
     this.addEvent(job, JobStatus.HELPER_ON_THE_WAY, helperId, 'helper');
     await job.save();
     await this.setHelperBusy(helperId, true);
@@ -6042,14 +6858,42 @@ export class JobsService implements OnModuleInit {
     if (serviceId && Types.ObjectId.isValid(serviceId)) {
       query['service_id'] = new Types.ObjectId(serviceId);
     }
-    const [rawTotalCount, helperProfile] = await Promise.all([
-      this.jobModel.countDocuments(query).exec(),
+    const [helperProfile, helperCancels] = await Promise.all([
       this.helperModel
         .findOne({ user_id: helperOid })
-        .select('location availability')
+        .select(
+          'location availability rating completed_jobs cancellation_timestamps verification_status status service_ids',
+        )
         .lean()
         .exec(),
+      countHelperSelfCancellations(this.jobModel, helperId).catch(() => 0),
     ]);
+
+    const { tierInfo: maxTierInfoAtZero } = helperProfile
+      ? this.evaluateHelperTierAtDistance(helperProfile, 0, helperCancels, now)
+      : { tierInfo: { tier: 'standard' as HelperTierKey } };
+    const maxTierAtZero = maxTierInfoAtZero.tier;
+    const tierAllowedValues =
+      maxTierAtZero === 'premium'
+        ? null
+        : maxTierAtZero === 'plus'
+          ? ['standard', 'plus']
+          : ['standard'];
+    if (tierAllowedValues) {
+      const tierFilter = {
+        $or: [
+          { requested_tier: { $exists: false } },
+          { requested_tier: null },
+          { requested_tier: { $in: tierAllowedValues } },
+        ],
+      };
+      if (Array.isArray(query.$and)) {
+        (query.$and as unknown[]).push(tierFilter);
+      } else {
+        query.$and = [tierFilter];
+      }
+    }
+    const rawTotalCount = await this.jobModel.countDocuments(query).exec();
 
     // H24: Ưu tiên tọa độ GPS thật của thiết bị gửi lên từ query, nếu không có mới fallback sang profile location
     const helperCoords =
@@ -6428,6 +7272,52 @@ export class JobsService implements OnModuleInit {
       jobObjects.sort((a, b) => ((a as any).distance_km ?? 999) - ((b as any).distance_km ?? 999));
     }
 
+    const filteredJobObjects = jobObjects.filter(obj => {
+      const reqTier = normalizeRequestedTier((obj as any).requested_tier);
+      const serviceDoc =
+        obj.service_id && typeof obj.service_id === 'object' ? obj.service_id : null;
+      let distKm: number | null =
+        typeof (obj as any).distance_km === 'number' && Number.isFinite((obj as any).distance_km)
+          ? (obj as any).distance_km
+          : null;
+      if (
+        distKm === null &&
+        helperCoords &&
+        Array.isArray(helperCoords) &&
+        helperCoords.length >= 2 &&
+        Array.isArray(obj.address?.location?.coordinates) &&
+        obj.address.location.coordinates.length >= 2
+      ) {
+        distKm = this.haversineKm(
+          helperCoords[1],
+          helperCoords[0],
+          obj.address.location.coordinates[1],
+          obj.address.location.coordinates[0],
+        );
+      }
+      const distEstimated = Boolean(
+        (obj as any).estimated || (obj as any).routing_error || distKm === null,
+      );
+      (obj as any).requested_tier = reqTier;
+      (obj as any).requested_tier_label = TIER_CONFIG[reqTier].label;
+      (obj as any).helper_price_preview = this.buildHelperPricePreview(
+        serviceDoc,
+        obj,
+        distKm,
+        distEstimated,
+      );
+
+      if (reqTier === 'standard') return true;
+      if (!helperProfile) return false;
+      const { score } = this.evaluateHelperTierAtDistance(
+        helperProfile,
+        distKm,
+        helperCancels,
+        now,
+      );
+      return doesHelperMeetTier(score, reqTier);
+    });
+
     let emptyReason: 'none' | 'outside_working_hours' | 'no_jobs' | 'expired_or_private' = 'none';
     if (total === 0) {
       if (rawTotalCount > 0 && availabilityFiltered) {
@@ -6445,9 +7335,12 @@ export class JobsService implements OnModuleInit {
       Boolean(helperCoords && Array.isArray(helperCoords) && helperCoords.length >= 2);
     const isActuallyCapped = capApplies && rawTotalCount > MAX_FEED_SORT_CANDIDATES;
 
+    const tierFilteredOut = jobObjects.length - filteredJobObjects.length;
+    const finalTotal = tierFilteredOut > 0 ? Math.max(0, total - tierFilteredOut) : total;
+
     return {
-      jobs: jobObjects,
-      total,
+      jobs: filteredJobObjects,
+      total: finalTotal,
       page: safePage,
       limit: safeLimit,
       total_pages,

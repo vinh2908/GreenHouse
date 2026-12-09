@@ -321,6 +321,20 @@ export class JobsController {
     return this.jobsService.acceptJob(user.sub, jobId);
   }
 
+  @Post(':jobId/register-interest')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Helper] R44: Đăng ký nhận đơn để tham gia đợt ghép 30s (Hungarian)' })
+  async registerInterest(@CurrentUser() user: { sub: string }, @Param('jobId') jobId: string) {
+    return this.jobsService.registerInterest(user.sub, jobId);
+  }
+
+  @Delete(':jobId/register-interest')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '[Helper] R44: Hủy đăng ký nhận đơn trước khi đợt ghép gán thợ' })
+  async unregisterInterest(@CurrentUser() user: { sub: string }, @Param('jobId') jobId: string) {
+    return this.jobsService.unregisterInterest(user.sub, jobId);
+  }
+
   @Post(':jobId/accept/withdraw')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Helper] Rút lại lượt nhận đơn khi khách chưa chọn' })

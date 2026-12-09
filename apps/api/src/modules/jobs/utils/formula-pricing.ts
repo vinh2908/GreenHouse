@@ -14,6 +14,26 @@ export const TIER_CONFIG: Record<HelperTierKey, HelperTierInfo> = {
   standard: { tier: 'standard', label: 'Thường', multiplier: 1.0 },
 };
 
+export const TIER_RANK: Record<HelperTierKey, number> = {
+  standard: 0,
+  plus: 1,
+  premium: 2,
+};
+
+export function normalizeRequestedTier(tier?: string | null): HelperTierKey {
+  if (tier === 'premium' || tier === 'plus' || tier === 'standard') return tier;
+  return 'standard';
+}
+
+export function doesHelperMeetTier(
+  helperScore: number,
+  requestedTier?: string | null,
+): boolean {
+  const required = normalizeRequestedTier(requestedTier);
+  const helperTier = resolveHelperTier(helperScore).tier;
+  return TIER_RANK[helperTier] >= TIER_RANK[required];
+}
+
 export const FREE_DISTANCE_KM = 2;
 export const KM_SURCHARGE_RATE_VND = 2000;
 export const MIN_TOTAL_PRICE_VND = 50000;

@@ -78,6 +78,7 @@ export function useSocketConnection() {
         quote_id?: string;
         reason?: string;
       }>(SOCKET_EVENTS.QUOTE_REJECTED, data => {
+        qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
         qc.invalidateQueries({ queryKey: ['jobs'] });
         qc.invalidateQueries({ queryKey: ['helper', 'dashboard'] });
         if (data?.job_id) {
@@ -85,14 +86,14 @@ export function useSocketConnection() {
           qc.invalidateQueries({ queryKey: ['job', data.job_id, 'top-helpers'] });
         }
         const lang = useSettingsStore.getState().language || 'vi';
+        const reason =
+          data?.reason ||
+          (lang === 'en'
+            ? 'Another helper has already accepted this job.'
+            : 'Đơn này đã có thợ khác nhận');
         Toast.show({
           type: 'info',
-          text1: lang === 'en' ? 'Another helper selected' : 'Khách đã chọn thợ khác',
-          text2:
-            data?.reason ||
-            (lang === 'en'
-              ? 'The customer has selected another helper for this job.'
-              : 'Khách hàng đã chọn thợ khác cho công việc này.'),
+          text1: reason,
           visibilityTime: 5000,
         });
       });

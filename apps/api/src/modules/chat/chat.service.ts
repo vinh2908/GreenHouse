@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
@@ -7,6 +8,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { Cron } from '@nestjs/schedule';
 import { Model, Types } from 'mongoose';
 import {
   Conversation,
@@ -21,6 +23,8 @@ import { SOCKET_EVENTS } from '@homemate/constants';
 
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+
   constructor(
     @InjectModel(Conversation.name) private conversationModel: Model<ConversationDocument>,
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
@@ -294,5 +298,43 @@ export class ChatService {
       ...c,
       unread_count: countMap.get(String(c._id)) || 0,
     }));
+  }
+
+  /** R44: Tự động xóa toàn bộ tin nhắn của cuộc trò chuyện im lặng quá 72 giờ (03:00 hàng ngày). */
+  @Cron('0 3 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async purgeStaleConversationMessages(
+    now = new Date(),
+  ): Promise<{ deletedMessages: number; affectedConversations: number }> {
+    const cutoff = new Date(now.getTime() - 72 * 60 * 60 * 1000);
+    const staleConvs = await this.conversationModel
+      .find({ last_message_at: { $lt: cutoff } })
+      .select('_id')
+      .lean()
+      .exec();
+
+    if (!staleConvs || staleConvs.length === 0) {
+      this.logger.log('[ChatCleanup] 0 stale conversations (>72h inactive)');
+      return { deletedMessages: 0, affectedConversations: 0 };
+    }
+
+    const convIds = staleConvs.map((c: any) => c._id);
+    const deleteRes = await this.messageModel
+      .deleteMany({ conversation_id: { $in: convIds } })
+      .exec();
+    const deletedMessages = Number((deleteRes as any)?.deletedCount ?? 0);
+
+    // Clear preview text while keeping Conversation + participants + job_id intact so new messages still work.
+    await this.conversationModel
+      .updateMany({ _id: { $in: convIds } }, { $unset: { last_message: 1 } })
+      .exec()
+      .catch(() => undefined);
+
+    this.logger.log(
+      `[ChatCleanup] Deleted ${deletedMessages} messages from ${convIds.length} conversations inactive > 72h`,
+    );
+    return {
+      deletedMessages,
+      affectedConversations: convIds.length,
+    };
   }
 }
