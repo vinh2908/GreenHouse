@@ -7,7 +7,6 @@ import { useRouter } from 'expo-router';
 import {
   Bell,
   CheckCheck,
-  ArrowLeft,
   ChevronRight,
   CircleDollarSign,
   CheckCircle2,
@@ -53,6 +52,8 @@ import { useTranslation } from '@/hooks/use-i18n';
 import {
   Card,
   COLORS,
+  PALETTE,
+  ScreenHeader,
   EmptyState,
   ErrorState,
   LoadingSpinner,
@@ -242,59 +243,29 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header (Safe Insets) */}
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 20,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Notifications' : 'Thông báo'}
+        subtitle={
+          dataUpdatedAt
+            ? `${lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} ${formatTime(dayjs(dataUpdatedAt))}`
+            : undefined
+        }
+        onBack={handleBack}
+        borderless
+        right={
           <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleBack}
-            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 14,
-              backgroundColor: tc.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+            onPress={() => markAll.mutate()}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
           >
-            <ArrowLeft size={20} color={COLORS.gray[800]} />
-          </TouchableOpacity>
-          <View>
-            <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-              {lang === 'en' ? 'Notifications' : 'Thông báo'}
+            <CheckCheck size={16} color={PALETTE.brand} strokeWidth={2.2} />
+            <Text style={{ color: PALETTE.brand, fontSize: fs(13), fontWeight: '700' }}>
+              {lang === 'en' ? 'Mark all as read' : 'Đọc tất cả'}
             </Text>
-            {dataUpdatedAt ? (
-              <Text style={{ fontSize: fs(11), color: tc.textMuted }}>
-                {lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} {formatTime(dayjs(dataUpdatedAt))}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
-        <TouchableOpacity
-          onPress={() => markAll.mutate()}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-        >
-          <CheckCheck size={16} color={COLORS.primary} />
-          <Text style={{ color: COLORS.primary, fontSize: fs(13), fontWeight: '700' }}>
-            {lang === 'en' ? 'Mark all as read' : 'Đọc tất cả'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+          </TouchableOpacity>
+        }
+      />
 
       {/* B23: tab lọc Tất cả / Chưa đọc */}
       <View

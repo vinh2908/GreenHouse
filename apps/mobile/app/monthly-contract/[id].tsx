@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, MapPin } from 'lucide-react-native';
+import { MapPin } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
 import Toast from 'react-native-toast-message';
@@ -41,7 +41,16 @@ import {
   useSettleMonth,
   type AttendanceStatus,
 } from '@/hooks/use-api';
-import { Badge, Button, Card, COLORS, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  COLORS,
+  PALETTE,
+  ScreenHeader,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
 import { useMonthlyContractSocket } from '@/hooks/use-socket';
@@ -225,49 +234,19 @@ export default function MonthlyContractDetailScreen() {
   const pendingLeaves = (leaves ?? []).filter(l => l.status === 'pending');
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }} numberOfLines={1}>
-            {contract.title}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en' ? 'Monthly helper contract' : 'Hợp đồng giúp việc theo tháng'}
-          </Text>
-        </View>
-        <Badge
-          label={lang === 'en' ? meta.label_en : meta.label}
-          color={meta.bg}
-          textColor={meta.color}
-        />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={contract.title}
+        subtitle={lang === 'en' ? 'Monthly helper contract' : 'Hợp đồng giúp việc theo tháng'}
+        onBack={handleBack}
+        right={
+          <Badge
+            label={lang === 'en' ? meta.label_en : meta.label}
+            color={meta.bg}
+            textColor={meta.color}
+          />
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

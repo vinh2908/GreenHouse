@@ -137,6 +137,11 @@ import {
   Avatar,
   LoadingSpinner,
   COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
   Separator,
   PriceText,
   Badge,
@@ -1392,49 +1397,12 @@ export default function JobDetailScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header (Safe Insets) */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={22} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: fs(17),
-            fontWeight: '800',
-            color: tc.text,
-            marginLeft: 12,
-            flex: 1,
-          }}
-          numberOfLines={1}
-        >
-          {job.title}
-        </Text>
-        <JobStatusBadge status={job.status} />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={job.title}
+        onBack={handleBack}
+        right={<JobStatusBadge status={job.status} />}
+      />
 
       <ScrollView
         ref={scrollRef}
@@ -1515,17 +1483,35 @@ export default function JobDetailScreen() {
         {/* ── Bảo hành 1 chạm (Feature 9) ────────────────────────────── */}
         {job.status === 'completed' && (job.warranty_eligible || job.warranty_job_id) && (
           <Card
-            style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1.5, gap: 8 }}
+            style={{
+              backgroundColor: PALETTE.warningBg,
+              borderColor: PALETTE.warningBorder,
+              borderWidth: 1,
+              gap: 10,
+            }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={18} color="#92400E" />
-              <Text style={{ fontWeight: '800', fontSize: fs(15), color: '#92400E' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: RADII.sm,
+                  backgroundColor: PALETTE.surface,
+                  borderWidth: 1,
+                  borderColor: PALETTE.warningBorder,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShieldCheck size={16} color={PALETTE.warningText} strokeWidth={ICON_STROKE} />
+              </View>
+              <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.warningText }}>
                 {lang === 'en'
                   ? `${job.warranty_days ?? 30}-day warranty`
                   : `Bảo hành trong ${job.warranty_days ?? 30} ngày`}
               </Text>
             </View>
-            <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
+            <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, lineHeight: 19 }}>
               {job.warranty_job_id
                 ? lang === 'en'
                   ? 'You have created a warranty request for this job — original helper will handle for free.'
@@ -1538,6 +1524,7 @@ export default function JobDetailScreen() {
               <Button
                 title={lang === 'en' ? 'View warranty job' : 'Xem đơn bảo hành'}
                 variant="outline"
+                size="sm"
                 onPress={() =>
                   router.push({
                     pathname: '/job-detail/[id]',
@@ -1550,6 +1537,7 @@ export default function JobDetailScreen() {
                 title={
                   lang === 'en' ? 'Create warranty request (free)' : 'Tạo đơn bảo hành (miễn phí)'
                 }
+                size="sm"
                 loading={createWarranty.isPending}
                 onPress={handleCreateWarranty}
               />
@@ -1559,14 +1547,27 @@ export default function JobDetailScreen() {
 
         {/* ── Bồi thường bảo hiểm (Feature 10) ───────────────────────── */}
         {job.status === 'completed' && !job.is_warranty && (
-          <Card style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={18} color={tc.text} />
-              <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: RADII.sm,
+                  backgroundColor: PALETTE.infoBg,
+                  borderWidth: 1,
+                  borderColor: PALETTE.infoBorder,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShieldCheck size={16} color={PALETTE.info} strokeWidth={ICON_STROKE} />
+              </View>
+              <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                 {lang === 'en' ? 'Insurance compensation' : 'Bồi thường bảo hiểm'}
               </Text>
             </View>
-            <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
+            <Text style={{ fontSize: fs(13), color: PALETTE.inkSecondary, lineHeight: 19 }}>
               {jobClaim
                 ? lang === 'en'
                   ? 'You submitted an insurance claim — view status and timeline here.'
@@ -1585,8 +1586,13 @@ export default function JobDetailScreen() {
                     ? 'Request insurance claim'
                     : 'Yêu cầu bồi thường bảo hiểm'
               }
-              icon={jobClaim ? undefined : <ShieldCheck size={18} color="#fff" />}
-              variant={jobClaim ? 'outline' : 'primary'}
+              icon={
+                jobClaim ? undefined : (
+                  <ShieldCheck size={17} color={PALETTE.brand} strokeWidth={2} />
+                )
+              }
+              variant="outline"
+              size="sm"
               onPress={() =>
                 router.push({ pathname: '/claim/[jobId]', params: { jobId: job._id } })
               }
@@ -1778,94 +1784,112 @@ export default function JobDetailScreen() {
             (expired / disputed / refunded / cancelled) — the step list has
             no entry for them, so it rendered every step as "Upcoming". */}
         {!['cancelled', 'expired', 'disputed', 'refunded'].includes(job.status) && (
-          <Card style={{ gap: 12, padding: 16 }}>
-            <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+          <Card style={{ gap: 4, padding: 16 }}>
+            <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink, marginBottom: 10 }}>
               {lang === 'en' ? 'Job Progress' : 'Tiến trình thực hiện'}
             </Text>
-            {STATUS_STEPS.filter(s => s.key !== 'cancelled').map((s, i) => {
-              const done = i < currentStepIdx;
-              const active = i === currentStepIdx;
-              const stepEvent = Array.isArray(job.events)
-                ? job.events.find(
-                    (ev: any) => ev.to_status === s.key || (s.key === 'open' && !ev.from_status),
-                  )
-                : null;
-              const stepTime =
-                s.key === 'open' && job.created_at
-                  ? formatDateTime(dayjs(job.created_at), lang)
-                  : stepEvent?.created_at
-                    ? formatDateTime(dayjs(stepEvent.created_at), lang)
-                    : null;
+            {(() => {
+              const visibleSteps = STATUS_STEPS.filter(s => s.key !== 'cancelled');
+              return visibleSteps.map((s, i) => {
+                const done = i < currentStepIdx;
+                const active = i === currentStepIdx;
+                const isLast = i === visibleSteps.length - 1;
+                const stepEvent = Array.isArray(job.events)
+                  ? job.events.find(
+                      (ev: any) => ev.to_status === s.key || (s.key === 'open' && !ev.from_status),
+                    )
+                  : null;
+                const stepTime =
+                  s.key === 'open' && job.created_at
+                    ? formatDateTime(dayjs(job.created_at), lang)
+                    : stepEvent?.created_at
+                      ? formatDateTime(dayjs(stepEvent.created_at), lang)
+                      : null;
 
-              return (
-                <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 14,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: done
-                        ? COLORS.success
-                        : active
-                          ? COLORS.primary
-                          : COLORS.gray[200],
-                    }}
-                  >
-                    {done ? (
-                      <Check size={14} color="#fff" strokeWidth={3} />
-                    ) : (
-                      <Text
+                return (
+                  <View key={s.key} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                    <View style={{ alignItems: 'center', width: 24 }}>
+                      <View
                         style={{
-                          fontSize: fs(11),
-                          color: active ? '#fff' : COLORS.gray[500],
-                          fontWeight: '800',
+                          width: 24,
+                          height: 24,
+                          borderRadius: RADII.pill,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: done
+                            ? PALETTE.brand
+                            : active
+                              ? PALETTE.brandTint
+                              : PALETTE.surfaceMuted,
+                          borderWidth: active ? 2 : 1,
+                          borderColor: done || active ? PALETTE.brand : PALETTE.border,
                         }}
                       >
-                        {i + 1}
+                        {done ? (
+                          <Check size={13} color="#fff" strokeWidth={2.8} />
+                        ) : (
+                          <Text
+                            style={{
+                              fontSize: fs(11),
+                              color: active ? PALETTE.brand : PALETTE.inkMuted,
+                              fontWeight: '800',
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {i + 1}
+                          </Text>
+                        )}
+                      </View>
+                      {!isLast && (
+                        <View
+                          style={{
+                            width: 2,
+                            height: 18,
+                            marginVertical: 2,
+                            borderRadius: 1,
+                            backgroundColor: done ? PALETTE.brandBorder : PALETTE.border,
+                          }}
+                        />
+                      )}
+                    </View>
+                    <View style={{ flex: 1, paddingBottom: isLast ? 0 : 10, paddingTop: 2 }}>
+                      <Text
+                        style={{
+                          fontSize: fs(14),
+                          fontWeight: active ? '800' : done ? '600' : '500',
+                          color: active ? PALETTE.brand : done ? PALETTE.ink : PALETTE.inkMuted,
+                        }}
+                      >
+                        {lang === 'en' ? s.label_en || t(`status_${s.key}`) : s.label}
                       </Text>
+                      {stepTime && (done || active) ? (
+                        <Text
+                          style={{
+                            fontSize: fs(11.5),
+                            color: PALETTE.inkMuted,
+                            marginTop: 2,
+                            ...TABULAR_NUMS,
+                          }}
+                        >
+                          {stepTime}
+                        </Text>
+                      ) : !done && !active ? (
+                        <Text style={{ fontSize: fs(11.5), color: PALETTE.inkSubtle, marginTop: 2 }}>
+                          {lang === 'en' ? 'Upcoming' : 'Chưa tới'}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {active && (
+                      <Badge
+                        size="sm"
+                        tone="brand"
+                        label={lang === 'en' ? 'CURRENT' : 'HIỆN TẠI'}
+                      />
                     )}
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontSize: fs(14),
-                        fontWeight: active ? '800' : done ? '600' : '400',
-                        color: active ? COLORS.primary : done ? tc.text : COLORS.gray[400],
-                      }}
-                    >
-                      {lang === 'en' ? s.label_en || t(`status_${s.key}`) : s.label}
-                      {done ? ' ✓' : ''}
-                    </Text>
-                    {stepTime && (done || active) ? (
-                      <Text style={{ fontSize: fs(11), color: tc.textMuted, marginTop: 1 }}>
-                        {stepTime}
-                      </Text>
-                    ) : !done && !active ? (
-                      <Text style={{ fontSize: fs(11), color: COLORS.gray[500], marginTop: 1 }}>
-                        {lang === 'en' ? 'Upcoming' : 'Chưa tới'}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {active && (
-                    <View
-                      style={{
-                        marginLeft: 'auto',
-                        backgroundColor: COLORS.primaryLight,
-                        paddingHorizontal: 8,
-                        paddingVertical: 2,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <Text style={{ color: COLORS.primary, fontSize: fs(11), fontWeight: '800' }}>
-                        {lang === 'en' ? 'CURRENT' : 'HIỆN TẠI'}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              );
-            })}
+                );
+              });
+            })()}
           </Card>
         )}
 

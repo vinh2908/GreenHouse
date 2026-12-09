@@ -51,9 +51,14 @@ import { useTranslation } from '@/hooks/use-i18n';
 import {
   Button,
   Card,
+  FilterChip,
   JobStatusBadge,
   Badge,
   COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TABULAR_NUMS,
   EmptyState,
   ErrorState,
   useThemeColors,
@@ -404,11 +409,11 @@ export default function HelperJobsScreen() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 paddingHorizontal: 14,
-                paddingVertical: 10,
-                backgroundColor: showSkipped ? '#FEF2F2' : tc.surface,
-                borderRadius: 12,
+                paddingVertical: 11,
+                backgroundColor: showSkipped ? PALETTE.errorBg : PALETTE.surface,
+                borderRadius: RADII.md,
                 borderWidth: 1,
-                borderColor: showSkipped ? '#FCA5A5' : tc.border,
+                borderColor: showSkipped ? PALETTE.errorBorder : PALETTE.border,
               }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -754,27 +759,13 @@ export default function HelperJobsScreen() {
                       {job.title}
                     </Text>
                     {/* B109: badge SOS đỏ cho đơn SOS */}
-                    {job.is_sos ? (
-                      <View
-                        style={{
-                          backgroundColor: '#DC2626',
-                          borderRadius: 6,
-                          paddingHorizontal: 6,
-                          paddingVertical: 2,
-                          marginRight: 6,
-                        }}
-                      >
-                        <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(11) }}>
-                          SOS
-                        </Text>
-                      </View>
-                    ) : null}
+                    {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
                     <JobStatusBadge status={job.status} role="helper" lang={lang} />
                   </View>
                   <View
                     style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
                   >
-                    <Badge label={getJobServiceLabel(job)} size="sm" />
+                    <Badge tone="neutral" label={getJobServiceLabel(job)} size="sm" />
                     {!job.is_fixed_price &&
                       !job.is_warranty &&
                       (() => {
@@ -1119,22 +1110,15 @@ export default function HelperJobsScreen() {
         {tabIndex === 0 && available && availablePage < available.total_pages && (
           <View style={{ alignItems: 'center', marginVertical: 14 }}>
             {aRefetching ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
+              <ActivityIndicator size="small" color={PALETTE.brand} />
             ) : (
-              <TouchableOpacity
-                activeOpacity={0.8}
+              <Button
+                variant="outline"
+                size="sm"
+                fullWidth={false}
                 onPress={() => setAvailablePage(p => p + 1)}
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: COLORS.primaryLight,
-                }}
-              >
-                <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
-                  {lang === 'en' ? 'Load more jobs...' : 'Tải thêm việc làm...'}
-                </Text>
-              </TouchableOpacity>
+                title={lang === 'en' ? 'Load more jobs...' : 'Tải thêm việc làm...'}
+              />
             )}
           </View>
         )}
@@ -1142,22 +1126,15 @@ export default function HelperJobsScreen() {
         {tabIndex === 1 && active && activePage < active.total_pages && (
           <View style={{ alignItems: 'center', marginVertical: 14 }}>
             {acRefetching ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
+              <ActivityIndicator size="small" color={PALETTE.brand} />
             ) : (
-              <TouchableOpacity
-                activeOpacity={0.8}
+              <Button
+                variant="outline"
+                size="sm"
+                fullWidth={false}
                 onPress={() => setActivePage(p => p + 1)}
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: COLORS.primaryLight,
-                }}
-              >
-                <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
-                  {lang === 'en' ? 'Load more...' : 'Tải thêm đơn...'}
-                </Text>
-              </TouchableOpacity>
+                title={lang === 'en' ? 'Load more...' : 'Tải thêm đơn...'}
+              />
             )}
           </View>
         )}
@@ -1165,22 +1142,15 @@ export default function HelperJobsScreen() {
         {tabIndex === 2 && history && historyPage < history.total_pages && (
           <View style={{ alignItems: 'center', marginVertical: 14 }}>
             {hRefetching ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
+              <ActivityIndicator size="small" color={PALETTE.brand} />
             ) : (
-              <TouchableOpacity
-                activeOpacity={0.8}
+              <Button
+                variant="outline"
+                size="sm"
+                fullWidth={false}
                 onPress={() => setHistoryPage(p => p + 1)}
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: COLORS.primaryLight,
-                }}
-              >
-                <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
-                  {lang === 'en' ? 'Load more...' : 'Tải thêm lịch sử...'}
-                </Text>
-              </TouchableOpacity>
+                title={lang === 'en' ? 'Load more...' : 'Tải thêm lịch sử...'}
+              />
             )}
           </View>
         )}
@@ -1189,25 +1159,27 @@ export default function HelperJobsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <OfflineBanner />
       {/* Header */}
       <View
         style={{
-          backgroundColor: tc.surface,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-          paddingHorizontal: 20,
+          borderBottomColor: PALETTE.border,
+          paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 8, 20),
           paddingBottom: 14,
         }}
       >
-        <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+        <Text style={{ fontSize: fs(20), fontWeight: '800', color: PALETTE.ink }}>
           {t('helper_jobs_title')}
         </Text>
-        <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
+        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 2 }}>
           {t('helper_jobs_subtitle')} • {lang === 'en' ? 'Updated' : 'Cập nhật'} lúc{' '}
-          {formatTime(Math.max(aUpdatedAt || 0, acUpdatedAt || 0, hUpdatedAt || 0) || Date.now())}
+          <Text style={TABULAR_NUMS}>
+            {formatTime(Math.max(aUpdatedAt || 0, acUpdatedAt || 0, hUpdatedAt || 0) || Date.now())}
+          </Text>
         </Text>
         {/* Bản đồ nhu cầu (Feature 15) */}
         <TouchableOpacity
@@ -1217,25 +1189,38 @@ export default function HelperJobsScreen() {
             marginTop: 12,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 8,
-            backgroundColor: COLORS.primaryLight,
+            gap: 10,
+            backgroundColor: PALETTE.brandTint,
             borderWidth: 1,
-            borderColor: COLORS.primary,
-            borderRadius: 14,
-            paddingHorizontal: 14,
+            borderColor: PALETTE.brandBorder,
+            borderRadius: RADII.lg,
+            paddingHorizontal: 12,
             paddingVertical: 10,
           }}
         >
-          <Map size={18} color={COLORS.primary} />
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: RADII.md,
+              backgroundColor: PALETTE.surface,
+              borderWidth: 1,
+              borderColor: PALETTE.brandBorder,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Map size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+          </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '800', fontSize: fs(13.5), color: tc.text }}>
+            <Text style={{ fontWeight: '800', fontSize: fs(13.5), color: PALETTE.brandDeep }}>
               {t('helper_jobs_demand_map')}
             </Text>
-            <Text style={{ fontSize: fs(11.5), color: tc.textMuted }}>
+            <Text style={{ fontSize: fs(12), color: PALETTE.inkSecondary, marginTop: 1 }}>
               {t('helper_jobs_demand_map_sub')}
             </Text>
           </View>
-          <ChevronRight size={16} color={COLORS.primary} />
+          <ChevronRight size={18} color={PALETTE.brand} strokeWidth={2} />
         </TouchableOpacity>
       </View>
 
@@ -1243,20 +1228,20 @@ export default function HelperJobsScreen() {
       {(teamInvitations ?? []).length > 0 && (
         <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Users size={16} color={tc.text} />
-            <Text style={{ fontWeight: '800', fontSize: fs(14.5), color: tc.text }}>
+            <Users size={16} color={PALETTE.ink} strokeWidth={ICON_STROKE} />
+            <Text style={{ fontWeight: '800', fontSize: fs(14.5), color: PALETTE.ink }}>
               {lang === 'en' ? 'Team Invitations' : 'Lời mời vào nhóm'} ({teamInvitations!.length})
             </Text>
           </View>
           {teamInvitations!.map(inv => (
             <Card key={inv.job_id} style={{ gap: 8 }}>
-              <Text style={{ fontWeight: '800', fontSize: fs(14), color: tc.text }}>
+              <Text style={{ fontWeight: '800', fontSize: fs(14), color: PALETTE.ink }}>
                 {inv.title}
               </Text>
               <Text
                 style={{
                   fontSize: fs(12.5),
-                  color: tc.textSecondary,
+                  color: PALETTE.inkSecondary,
                   lineHeight: Math.round(fs(18)),
                 }}
               >
@@ -1299,9 +1284,9 @@ export default function HelperJobsScreen() {
       {/* Tabs */}
       <View
         style={{
-          backgroundColor: tc.surface,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+          borderBottomColor: PALETTE.border,
         }}
       >
         <ScrollView
@@ -1317,36 +1302,24 @@ export default function HelperJobsScreen() {
           }}
           contentContainerStyle={{
             flexDirection: 'row',
-            paddingHorizontal: 8,
-            paddingVertical: 8,
-            gap: 6,
+            paddingHorizontal: 16,
+            paddingVertical: 10,
+            gap: 8,
           }}
         >
           {tabs.map((tItem, i) => (
-            <TouchableOpacity
+            <View
               key={i}
-              activeOpacity={0.8}
-              onPress={() => handleSelectTab(i)}
               onLayout={e => {
                 tabLayouts.current[i] = e.nativeEvent.layout;
               }}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 14,
-                backgroundColor: tab === i ? COLORS.primary : COLORS.gray[100],
-              }}
             >
-              <Text
-                style={{
-                  fontSize: fs(13),
-                  fontWeight: tab === i ? '800' : '600',
-                  color: tab === i ? '#fff' : COLORS.gray[600],
-                }}
-              >
-                {tItem.label}
-              </Text>
-            </TouchableOpacity>
+              <FilterChip
+                label={tItem.label}
+                active={tab === i}
+                onPress={() => handleSelectTab(i)}
+              />
+            </View>
           ))}
         </ScrollView>
       </View>

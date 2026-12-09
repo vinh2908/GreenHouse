@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, TouchableOpacity, RefreshControl, Clipboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Ticket, Copy, Check, Clock, Sparkles } from 'lucide-react-native';
+import { Ticket, Copy, Check, Clock } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useMyVouchers } from '@/hooks/use-api';
 import { formatDate } from '@/utils/date-format';
@@ -10,10 +10,15 @@ import { useTranslation } from '@/hooks/use-i18n';
 import {
   Card,
   COLORS,
+  PALETTE,
+  RADII,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  TOUCH_MIN,
   EmptyState,
   ErrorState,
   LoadingSpinner,
-  Badge,
+  ScreenHeader,
   useThemeColors,
 } from '@/components/ui';
 import { useState } from 'react';
@@ -23,6 +28,8 @@ export default function CustomerVouchersScreen() {
   const insets = useSafeAreaInsets();
   const { t, fs, lang, formatVoucherDesc } = useTranslation();
   const tc = useThemeColors();
+  void insets;
+  void tc;
   const { data: vouchers, isLoading, isError, refetch } = useMyVouchers();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -40,47 +47,14 @@ export default function CustomerVouchersScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header */}
-      <View
-        style={{
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 8, 16),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: tc.background,
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {t('voucher_title')}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>{t('home_vouchers_sub')}</Text>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader title={t('voucher_title')} subtitle={t('home_vouchers_sub')} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 100 }}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={refetch} colors={[COLORS.primary]} />
+          <RefreshControl refreshing={isLoading} onRefresh={refetch} colors={[PALETTE.brand]} />
         }
       >
         {isError ? (
@@ -97,7 +71,7 @@ export default function CustomerVouchersScreen() {
           <LoadingSpinner />
         ) : !vouchers?.length ? (
           <EmptyState
-            icon={<Ticket size={36} color={COLORS.gray[400]} />}
+            icon={<Ticket size={32} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
             title={t('voucher_empty_title')}
             subtitle={t('voucher_empty_sub')}
           />
@@ -118,9 +92,10 @@ export default function CustomerVouchersScreen() {
                 style={{
                   padding: 16,
                   gap: 12,
-                  borderWidth: 1.5,
-                  borderColor: COLORS.primaryLight,
-                  backgroundColor: tc.surface,
+                  borderLeftWidth: 4,
+                  borderLeftColor: PALETTE.brand,
+                  borderColor: PALETTE.border,
+                  backgroundColor: PALETTE.surface,
                 }}
               >
                 <View
@@ -130,24 +105,39 @@ export default function CustomerVouchersScreen() {
                     alignItems: 'flex-start',
                   }}
                 >
-                  <View style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
+                  <View style={{ flexDirection: 'row', gap: 12, flex: 1 }}>
                     <View
                       style={{
                         width: 44,
                         height: 44,
-                        borderRadius: 14,
-                        backgroundColor: COLORS.primaryLight,
+                        borderRadius: RADII.md,
+                        backgroundColor: PALETTE.brandTint,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Ticket size={22} color={COLORS.primary} />
+                      <Ticket size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
                     </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={{ fontSize: fs(16), fontWeight: '800', color: tc.text }}>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text
+                        style={{
+                          fontSize: fs(17),
+                          fontWeight: '800',
+                          color: PALETTE.ink,
+                          ...TABULAR_NUMS,
+                        }}
+                      >
                         {discountLabel}
                       </Text>
-                      <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 18 }}>
+                      <Text
+                        style={{
+                          fontSize: fs(13),
+                          color: PALETTE.inkSecondary,
+                          lineHeight: 19,
+                        }}
+                      >
                         {formatVoucherDesc(v)}
                       </Text>
                     </View>
@@ -158,30 +148,32 @@ export default function CustomerVouchersScreen() {
                 <View
                   style={{
                     padding: 10,
-                    backgroundColor: tc.background,
-                    borderRadius: 8,
-                    gap: 6,
+                    backgroundColor: PALETTE.surfaceWarm,
+                    borderWidth: 1,
+                    borderColor: PALETTE.border,
+                    borderRadius: RADII.sm,
+                    gap: 5,
                   }}
                 >
                   {v.min_order_amount > 0 && (
-                    <Text style={{ fontSize: fs(12), color: tc.textSecondary }}>
+                    <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
                       • {lang === 'en' ? 'Min order: ' : 'Đơn tối thiểu: '}
-                      <Text style={{ fontWeight: '700' }}>
+                      <Text style={{ fontWeight: '700', color: PALETTE.ink, ...TABULAR_NUMS }}>
                         {formatCurrency(v.min_order_amount, lang)}₫
                       </Text>
                     </Text>
                   )}
                   {v.max_discount_amount && isPercent && (
-                    <Text style={{ fontSize: fs(12), color: tc.textSecondary }}>
+                    <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
                       • {lang === 'en' ? 'Max discount: ' : 'Giảm tối đa: '}
-                      <Text style={{ fontWeight: '700' }}>
+                      <Text style={{ fontWeight: '700', color: PALETTE.ink, ...TABULAR_NUMS }}>
                         {formatCurrency(v.max_discount_amount, lang)}₫
                       </Text>
                     </Text>
                   )}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Clock size={12} color={COLORS.gray[500]} />
-                    <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Clock size={13} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                    <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, ...TABULAR_NUMS }}>
                       {lang === 'en' ? 'Expires: ' : 'Hết hạn: '}
                       {v.valid_to || v.end_date || (v as any).expires_at
                         ? formatDate(v.valid_to || v.end_date || (v as any).expires_at, lang)
@@ -198,26 +190,27 @@ export default function CustomerVouchersScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingTop: 4,
+                    paddingTop: 2,
+                    gap: 10,
                   }}
                 >
                   <View
                     style={{
-                      borderWidth: 1.5,
+                      borderWidth: 1,
                       borderStyle: 'dashed',
-                      borderColor: COLORS.primary,
-                      borderRadius: 8,
+                      borderColor: PALETTE.brandBorder,
+                      borderRadius: RADII.sm,
                       paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      backgroundColor: COLORS.primaryLight,
+                      paddingVertical: 7,
+                      backgroundColor: PALETTE.brandTint,
                     }}
                   >
                     <Text
                       style={{
                         fontFamily: 'monospace',
                         fontWeight: '800',
-                        fontSize: fs(14),
-                        color: COLORS.primaryDark,
+                        fontSize: fs(13.5),
+                        color: PALETTE.brandDeep,
                         letterSpacing: 1,
                       }}
                     >
@@ -229,26 +222,27 @@ export default function CustomerVouchersScreen() {
                     onPress={() => handleCopy(v.code)}
                     activeOpacity={0.8}
                     style={{
+                      minHeight: TOUCH_MIN - 6,
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: 6,
-                      backgroundColor: copiedCode === v.code ? COLORS.success : COLORS.primary,
+                      backgroundColor: copiedCode === v.code ? COLORS.success : PALETTE.brand,
                       paddingHorizontal: 14,
                       paddingVertical: 8,
-                      borderRadius: 8,
+                      borderRadius: RADII.sm,
                     }}
                   >
                     {copiedCode === v.code ? (
                       <>
-                        <Check size={14} color="#fff" />
-                        <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12) }}>
+                        <Check size={14} color="#fff" strokeWidth={2.2} />
+                        <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12.5) }}>
                           {t('voucher_copied')}
                         </Text>
                       </>
                     ) : (
                       <>
-                        <Copy size={14} color="#fff" />
-                        <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12) }}>
+                        <Copy size={14} color="#fff" strokeWidth={2} />
+                        <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12.5) }}>
                           {t('voucher_copy')}
                         </Text>
                       </>

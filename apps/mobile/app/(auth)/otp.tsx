@@ -3,14 +3,23 @@ import { View, Text, TouchableOpacity, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Mail } from 'lucide-react-native';
+import { Mail } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
 import { useVerifyOtp, useResendOtp } from '@/hooks/use-api';
 import { mapAuthErrorMessage } from '@/services/i18n';
 import apiClient from '@/services/api-client';
-import { Button, COLORS, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Card,
+  ScreenHeader,
+  PALETTE,
+  RADII,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 
 export default function OtpScreen() {
   const router = useRouter();
@@ -146,150 +155,138 @@ export default function OtpScreen() {
   };
 
   const insets = useSafeAreaInsets();
+  void insets;
+  void tc;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.surface, paddingTop: Math.max(insets.top, 16) }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 20,
-          paddingVertical: 16,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text, marginLeft: 12 }}>
-          {lang === 'en' ? 'Verify OTP' : 'Xác minh OTP'}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Verify OTP' : 'Xác minh OTP'}
+        onBack={handleBack}
+      />
 
-      <View style={{ flex: 1, paddingHorizontal: 24 }}>
-        <View style={{ alignItems: 'center', marginBottom: 40 }}>
-          <View
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 999,
-              backgroundColor: COLORS.primaryLight,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 20,
-            }}
-          >
-            <Mail size={36} color={COLORS.primary[600]} />
-          </View>
-          <Text
-            style={{
-              fontSize: fs(18),
-              fontWeight: '700',
-              color: tc.text,
-              textAlign: 'center',
-            }}
-          >
-            {lang === 'en' ? 'Enter Verification Code' : 'Nhập mã xác minh'}
-          </Text>
-          <Text
-            style={{
-              fontSize: fs(14),
-              color: tc.textMuted,
-              textAlign: 'center',
-              marginTop: 8,
-              lineHeight: 20,
-            }}
-          >
-            {lang === 'en'
-              ? `A 6-digit OTP was sent to your email\n`
-              : `Mã OTP 6 số đã được gửi đến email\n`}
-            <Text style={{ fontWeight: '700', color: tc.text }}>{email || phone}</Text>
-          </Text>
-          <Text
-            style={{
-              fontSize: fs(13),
-              color: tc.textMuted,
-              textAlign: 'center',
-              marginTop: 6,
-              lineHeight: 18,
-            }}
-          >
-            {lang === 'en'
-              ? "Can't find the code? Please check your Spam / Junk folder."
-              : 'Không thấy mã? Vui lòng kiểm tra thư mục Spam / Thư rác.'}
-          </Text>
-        </View>
-
-        {/* OTP inputs */}
-        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 32 }}>
-          {otp.map((digit, i) => (
-            <TextInput
-              key={i}
-              ref={el => {
-                inputs.current[i] = el;
-              }}
-              value={digit}
-              onChangeText={text => handleChange(text.slice(-1), i)}
-              maxLength={1}
-              keyboardType="number-pad"
+      <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 24 }}>
+        <Card padding="lg" style={{ gap: 24 }}>
+          <View style={{ alignItems: 'center' }}>
+            <View
               style={{
-                width: 48,
-                height: 56,
-                borderRadius: 14,
-                textAlign: 'center',
-                fontSize: fs(22),
-                fontWeight: '700',
-                color: tc.text,
-                borderWidth: 2,
-                borderColor: digit ? COLORS.primary : COLORS.gray[200],
-                backgroundColor: digit ? COLORS.primaryLight : COLORS.gray[50],
+                width: 68,
+                height: 68,
+                borderRadius: RADII.xl,
+                backgroundColor: PALETTE.brandTint,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: 16,
               }}
-            />
-          ))}
-        </View>
-
-        <Button
-          title={lang === 'en' ? 'Confirm' : 'Xác nhận'}
-          loading={verifyOtp.isPending || verifying}
-          disabled={verifying}
-          onPress={() => handleVerify()}
-        />
-
-        {/* Resend */}
-        <View style={{ alignItems: 'center', marginTop: 24 }}>
-          {countdown > 0 ? (
-            <Text style={{ color: tc.textMuted, fontSize: fs(14) }}>
-              {lang === 'en' ? 'Resend in ' : 'Gửi lại sau '}
-              <Text style={{ color: COLORS.primary, fontWeight: '600' }}>
-                {countdown >= 120 ? `${Math.ceil(countdown / 60)} min` : `${countdown}s`}
-              </Text>
+            >
+              <Mail size={30} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+            </View>
+            <Text
+              style={{
+                fontSize: fs(18),
+                fontWeight: '800',
+                color: PALETTE.ink,
+                textAlign: 'center',
+              }}
+            >
+              {lang === 'en' ? 'Enter Verification Code' : 'Nhập mã xác minh'}
             </Text>
-          ) : (
-            <TouchableOpacity onPress={handleResend} disabled={resending}>
-              <Text
-                style={{
-                  color: COLORS.primary,
-                  fontWeight: '600',
-                  fontSize: fs(14),
-                  opacity: resending ? 0.6 : 1,
+            <Text
+              style={{
+                fontSize: fs(13.5),
+                color: PALETTE.inkMuted,
+                textAlign: 'center',
+                marginTop: 8,
+                lineHeight: 20,
+              }}
+            >
+              {lang === 'en'
+                ? `A 6-digit OTP was sent to your email\n`
+                : `Mã OTP 6 số đã được gửi đến email\n`}
+              <Text style={{ fontWeight: '700', color: PALETTE.ink }}>{email || phone}</Text>
+            </Text>
+            <Text
+              style={{
+                fontSize: fs(12.5),
+                color: PALETTE.inkMuted,
+                textAlign: 'center',
+                marginTop: 6,
+                lineHeight: 18,
+              }}
+            >
+              {lang === 'en'
+                ? "Can't find the code? Please check your Spam / Junk folder."
+                : 'Không thấy mã? Vui lòng kiểm tra thư mục Spam / Thư rác.'}
+            </Text>
+          </View>
+
+          {/* OTP inputs */}
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+            {otp.map((digit, i) => (
+              <TextInput
+                key={i}
+                ref={el => {
+                  inputs.current[i] = el;
                 }}
-              >
-                {lang === 'en' ? 'Resend OTP' : 'Gửi lại OTP'}
+                value={digit}
+                onChangeText={text => handleChange(text.slice(-1), i)}
+                maxLength={1}
+                keyboardType="number-pad"
+                style={{
+                  width: 46,
+                  height: 54,
+                  borderRadius: RADII.sm,
+                  textAlign: 'center',
+                  fontSize: fs(21),
+                  fontWeight: '800',
+                  color: PALETTE.ink,
+                  borderWidth: 1.5,
+                  borderColor: digit ? PALETTE.brand : PALETTE.borderStrong,
+                  backgroundColor: digit ? PALETTE.brandTint : PALETTE.surfaceWarm,
+                  ...TABULAR_NUMS,
+                }}
+              />
+            ))}
+          </View>
+
+          <Button
+            title={lang === 'en' ? 'Confirm' : 'Xác nhận'}
+            loading={verifyOtp.isPending || verifying}
+            disabled={verifying}
+            onPress={() => handleVerify()}
+          />
+
+          {/* Resend */}
+          <View style={{ alignItems: 'center' }}>
+            {countdown > 0 ? (
+              <Text style={{ color: PALETTE.inkMuted, fontSize: fs(13.5) }}>
+                {lang === 'en' ? 'Resend in ' : 'Gửi lại sau '}
+                <Text style={{ color: PALETTE.brand, fontWeight: '700', ...TABULAR_NUMS }}>
+                  {countdown >= 120 ? `${Math.ceil(countdown / 60)} min` : `${countdown}s`}
+                </Text>
               </Text>
-            </TouchableOpacity>
-          )}
-        </View>
+            ) : (
+              <TouchableOpacity
+                onPress={handleResend}
+                disabled={resending}
+                hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+              >
+                <Text
+                  style={{
+                    color: PALETTE.brand,
+                    fontWeight: '700',
+                    fontSize: fs(14),
+                    opacity: resending ? 0.6 : 1,
+                  }}
+                >
+                  {lang === 'en' ? 'Resend OTP' : 'Gửi lại OTP'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </Card>
       </View>
     </View>
   );

@@ -93,10 +93,18 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
 import { mapServerErrorMessage } from '@/services/i18n';
 import {
+  Avatar,
   Button,
   Card,
+  InfoRow,
   JobStatusBadge,
   COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  TOUCH_MIN,
   LoadingSpinner,
   EmptyState,
   ErrorState,
@@ -1052,50 +1060,13 @@ export default function HelperJobDetailScreen() {
     job?.updated_at;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <OfflineBanner />
-      {/* Header (Safe Insets) */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: fs(17),
-            fontWeight: '800',
-            color: tc.text,
-            flex: 1,
-            marginLeft: 12,
-          }}
-          numberOfLines={1}
-        >
-          {job.title}
-        </Text>
-        <JobStatusBadge status={job.status} role="helper" lang={lang} />
-      </View>
+      <ScreenHeader
+        title={job.title}
+        onBack={handleBack}
+        right={<JobStatusBadge status={job.status} role="helper" lang={lang} />}
+      />
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 120 }}>
         {/* ── Cancelled Status Banner ─────────────────────────────── */}
@@ -1204,24 +1175,17 @@ export default function HelperJobDetailScreen() {
         )}
         {/* ── Job info ─────────────────────────────────────────────── */}
         <Card style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-            <Badge label={getJobServiceLabel(job)} />
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Badge tone="brand" label={getJobServiceLabel(job)} />
             {!isDirectAcceptJob && (
               <Badge
                 label={lang === 'en' ? `Tier ${requestedTierLabel}` : `Hạng ${requestedTierLabel}`}
-                color={
+                tone={
                   requestedTierKey === 'premium'
-                    ? '#FEF3C7'
+                    ? 'warning'
                     : requestedTierKey === 'plus'
-                      ? '#EFF6FF'
-                      : '#F1F5F9'
-                }
-                textColor={
-                  requestedTierKey === 'premium'
-                    ? '#B45309'
-                    : requestedTierKey === 'plus'
-                      ? '#1D4ED8'
-                      : '#334155'
+                      ? 'info'
+                      : 'neutral'
                 }
               />
             )}
@@ -1232,29 +1196,20 @@ export default function HelperJobDetailScreen() {
                     ? `Fixed price: ${formatCurrency(job.fixed_price ?? 0, 'en')}₫`
                     : `Giá cam kết ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`
                 }
-                color="#ECFDF5"
-                textColor="#065F46"
+                tone="success"
               />
             )}
             {job.is_warranty && (
-              <Badge label={t('helper_job.warranty_badge')} color="#FFFBEB" textColor="#92400E" />
+              <Badge label={t('helper_job.warranty_badge')} tone="warning" />
             )}
             {job.preferred_date && (
-              <Badge
-                label={formatDate(job.preferred_date, lang)}
-                color={COLORS.gray[100]}
-                textColor={COLORS.gray[700]}
-              />
+              <Badge label={formatDate(job.preferred_date, lang)} tone="neutral" />
             )}
             {job.preferred_time_start && (
-              <Badge
-                label={job.preferred_time_start}
-                color={COLORS.gray[100]}
-                textColor={COLORS.gray[700]}
-              />
+              <Badge label={job.preferred_time_start} tone="neutral" />
             )}
           </View>
-          <Text style={{ fontSize: fs(15), color: tc.text, lineHeight: 22, fontWeight: '500' }}>
+          <Text style={{ fontSize: fs(14.5), color: PALETTE.ink, lineHeight: 21, fontWeight: '500' }}>
             {job.description}
           </Text>
           {job.is_warranty && (
@@ -1341,143 +1296,139 @@ export default function HelperJobDetailScreen() {
 
         {/* ── Completion Summary (Tóm tắt hoàn thành) ───────────────── */}
         {job.status === 'completed' && (
-          <Card style={{ gap: 12 }}>
+          <Card style={{ gap: 4 }}>
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
                 borderBottomWidth: 1,
-                borderBottomColor: tc.border,
+                borderBottomColor: PALETTE.border,
                 paddingBottom: 10,
+                marginBottom: 4,
               }}
             >
-              <CheckCircle2 size={18} color={COLORS.success || '#10B981'} />
-              <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+              <CheckCircle2 size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+              <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink }}>
                 {lang === 'en' ? 'Completion Summary' : 'Tóm tắt hoàn thành'}
               </Text>
             </View>
 
-            {/* Payout */}
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                {lang === 'en' ? 'Net payout received' : 'Thực nhận'}
-              </Text>
-              {completedPayout != null && Number(completedPayout) >= 0 ? (
-                <PriceText amount={Number(completedPayout)} size={15} color={COLORS.success} />
-              ) : (
-                <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textMuted }}>—</Text>
-              )}
-            </View>
+            <InfoRow
+              label={lang === 'en' ? 'Net payout received' : 'Thực nhận'}
+              value={
+                completedPayout != null && Number(completedPayout) >= 0 ? (
+                  <PriceText amount={Number(completedPayout)} size={16} color={PALETTE.brand} />
+                ) : (
+                  '—'
+                )
+              }
+            />
 
-            {/* Rating & Review */}
-            <View style={{ gap: 4 }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                  {lang === 'en' ? 'Customer review' : 'Đánh giá của khách'}
-                </Text>
-                {jobReview && typeof jobReview.rating === 'number' && jobReview.rating > 0 ? (
+            <InfoRow
+              label={lang === 'en' ? 'Customer review' : 'Đánh giá của khách'}
+              divider={!jobReview?.comment && Boolean(completedAt)}
+              value={
+                jobReview && typeof jobReview.rating === 'number' && jobReview.rating > 0 ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                       {[1, 2, 3, 4, 5].map(s => (
                         <Star
                           key={s}
                           size={14}
-                          color="#F59E0B"
+                          color="#D97706"
                           fill={s <= jobReview.rating ? '#F59E0B' : 'transparent'}
                         />
                       ))}
                     </View>
-                    <Text style={{ fontSize: fs(13), fontWeight: '700', color: '#F59E0B' }}>
+                    <Text
+                      style={{
+                        fontSize: fs(13.5),
+                        fontWeight: '700',
+                        color: '#B45309',
+                        ...TABULAR_NUMS,
+                      }}
+                    >
                       {jobReview.rating}/5
                     </Text>
                   </View>
                 ) : (
-                  <Text style={{ fontSize: fs(13), color: tc.textMuted }}>
+                  <Text style={{ fontSize: fs(13), color: PALETTE.inkMuted }}>
                     {lang === 'en' ? 'No review yet' : 'Chưa có đánh giá'}
                   </Text>
-                )}
-              </View>
-              {jobReview?.comment && String(jobReview.comment).trim() ? (
-                <View
-                  style={{
-                    backgroundColor: tc.background,
-                    padding: 8,
-                    borderRadius: 8,
-                    marginTop: 4,
-                    borderWidth: 1,
-                    borderColor: tc.border,
-                  }}
-                >
-                  <Text style={{ fontSize: fs(12), color: tc.textSecondary, fontStyle: 'italic' }}>
-                    "{String(jobReview.comment).trim()}"
-                  </Text>
-                </View>
-              ) : null}
-            </View>
+                )
+              }
+            />
 
-            {/* Completed Time */}
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                {lang === 'en' ? 'Completed at' : 'Thời gian hoàn tất'}
-              </Text>
-              <Text style={{ fontSize: fs(13), fontWeight: '600', color: tc.text }}>
-                {completedAt ? formatDateTime(completedAt, lang) : '—'}
-              </Text>
-            </View>
+            {jobReview?.comment && String(jobReview.comment).trim() ? (
+              <View
+                style={{
+                  backgroundColor: PALETTE.surfaceWarm,
+                  padding: 10,
+                  borderRadius: RADII.sm,
+                  marginVertical: 6,
+                  borderWidth: 1,
+                  borderColor: PALETTE.border,
+                }}
+              >
+                <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, fontStyle: 'italic' }}>
+                  "{String(jobReview.comment).trim()}"
+                </Text>
+              </View>
+            ) : null}
+
+            <InfoRow
+              label={lang === 'en' ? 'Completed at' : 'Thời gian hoàn tất'}
+              value={completedAt ? formatDateTime(completedAt, lang) : '—'}
+              divider={false}
+            />
           </Card>
         )}
 
         {/* ── Customer info ─────────────────────────────────────────── */}
         {isMyActiveJob && (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
-                backgroundColor: COLORS.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(18) }}>K</Text>
-            </View>
+            <Avatar
+              name={
+                typeof job.customer_id === 'object' && job.customer_id
+                  ? (job.customer_id as { full_name: string }).full_name
+                  : lang === 'en'
+                    ? 'Customer'
+                    : 'Khách hàng'
+              }
+              uri={
+                typeof job.customer_id === 'object' && job.customer_id
+                  ? (job.customer_id as { avatar?: string }).avatar
+                  : undefined
+              }
+              size={44}
+            />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+              <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                 {typeof job.customer_id === 'object' && job.customer_id
                   ? (job.customer_id as { full_name: string }).full_name
                   : lang === 'en'
                     ? 'Customer'
                     : 'Khách hàng'}
               </Text>
-              <Text style={{ fontSize: fs(13), color: tc.textMuted }}>
+              <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 1 }}>
                 {lang === 'en' ? 'Service requester' : 'Chủ đơn đặt dịch vụ'}
               </Text>
             </View>
             <TouchableOpacity
               onPress={() => router.push({ pathname: '/chat/[jobId]', params: { jobId: id } })}
-              style={{ backgroundColor: COLORS.primaryLight, borderRadius: 14, padding: 10 }}
+              style={{
+                width: TOUCH_MIN,
+                height: TOUCH_MIN,
+                backgroundColor: PALETTE.brandTint,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
+                borderRadius: RADII.md,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
-              <MessageCircle size={20} color={COLORS.primary} />
+              <MessageCircle size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
             </TouchableOpacity>
             {/* ── Gọi thoại che số (Roadmap Phase 1) ─────────────────── */}
             {callConfig?.enabled && (
@@ -1496,9 +1447,18 @@ export default function HelperJobDetailScreen() {
                     },
                   })
                 }
-                style={{ backgroundColor: COLORS.primaryLight, borderRadius: 14, padding: 10 }}
+                style={{
+                  width: TOUCH_MIN,
+                  height: TOUCH_MIN,
+                  backgroundColor: PALETTE.brandTint,
+                  borderWidth: 1,
+                  borderColor: PALETTE.brandBorder,
+                  borderRadius: RADII.md,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                <Phone size={20} color={COLORS.primary} />
+                <Phone size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
               </TouchableOpacity>
             )}
           </Card>

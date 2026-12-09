@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft,
   ShieldCheck,
   Star,
   CheckCircle2,
@@ -38,6 +37,12 @@ import {
   Avatar,
   LoadingSpinner,
   COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  TOUCH_MIN,
   Separator,
   StarRating,
   ErrorState,
@@ -136,38 +141,11 @@ export default function HelperPublicProfileScreen() {
   // P1-6: fetch lỗi/404 không được render hồ sơ giả (tên "Thợ", 0.0★, badge đỏ).
   if (pError || !profile) {
     return (
-      <View style={{ flex: 1, backgroundColor: tc.background }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingHorizontal: 16,
-            paddingTop: Math.max(insets.top + 6, 18),
-            paddingBottom: 14,
-            backgroundColor: tc.surface,
-            borderBottomWidth: 1,
-            borderBottomColor: tc.border,
-          }}
-        >
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleBack}
-            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              backgroundColor: tc.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <ArrowLeft size={20} color={COLORS.gray[800]} />
-          </TouchableOpacity>
-          <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text, marginLeft: 12 }}>
-            {lang === 'en' ? 'Verified Helper Profile' : 'Hồ sơ thợ uy tín'}
-          </Text>
-        </View>
+      <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+        <ScreenHeader
+          title={lang === 'en' ? 'Verified Helper Profile' : 'Hồ sơ thợ uy tín'}
+          onBack={handleBack}
+        />
         <ErrorState
           title={lang === 'en' ? 'Unable to load helper profile' : 'Không thể tải hồ sơ thợ'}
           subtitle={
@@ -276,63 +254,38 @@ export default function HelperPublicProfileScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Bar (Safe Insets) ────────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {lang === 'en' ? 'Verified Helper Profile' : 'Hồ sơ thợ uy tín'}
-        </Text>
-        {isCustomer ? (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={toggleFavorite}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              backgroundColor: isFavorite ? '#FDF2F8' : COLORS.gray[100],
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Heart
-              size={20}
-              color={isFavorite ? '#EC4899' : COLORS.gray[500]}
-              fill={isFavorite ? '#EC4899' : 'transparent'}
-            />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 38 }} />
-        )}
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Verified Helper Profile' : 'Hồ sơ thợ uy tín'}
+        centerTitle
+        onBack={handleBack}
+        right={
+          isCustomer ? (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={toggleFavorite}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{
+                width: TOUCH_MIN,
+                height: TOUCH_MIN,
+                borderRadius: RADII.pill,
+                backgroundColor: isFavorite ? '#FDF2F8' : PALETTE.surfaceMuted,
+                borderWidth: 1,
+                borderColor: isFavorite ? '#FBCFE8' : PALETTE.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Heart
+                size={20}
+                color={isFavorite ? '#E11D48' : PALETTE.inkMuted}
+                fill={isFavorite ? '#E11D48' : 'transparent'}
+                strokeWidth={ICON_STROKE}
+              />
+            </TouchableOpacity>
+          ) : undefined
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

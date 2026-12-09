@@ -26,7 +26,13 @@ import {
   JobStatusBadge,
   EmptyState,
   ErrorState,
+  FilterChip,
+  Button,
   COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TABULAR_NUMS,
   Badge,
   useThemeColors,
 } from '@/components/ui';
@@ -190,59 +196,64 @@ export default function CustomerJobsScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       {/* Header */}
       <View
         style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 8, 20),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
+          paddingBottom: 12,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+          borderBottomColor: PALETTE.border,
+          gap: 4,
         }}
       >
-        <View>
-          <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
-            {t('jobs_title')}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
-            {t('jobs_subtitle')}{' '}
-            {dataUpdatedAt
-              ? `• ${lang === 'en' ? 'Updated at ' : 'Cập nhật lúc '}${formatTime(dayjs(dataUpdatedAt))}`
-              : ''}
-          </Text>
-        </View>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => router.push('/(customer)/booking')}
+        <View
           style={{
-            backgroundColor: COLORS.primary,
-            width: 38,
-            height: 38,
-            borderRadius: 14,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
             alignItems: 'center',
-            justifyContent: 'center',
-            shadowColor: COLORS.primary,
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.3,
-            shadowRadius: 6,
-            elevation: 4,
+            gap: 12,
           }}
         >
-          <Plus size={22} color="#fff" strokeWidth={2.5} />
-        </TouchableOpacity>
+          <Text style={{ fontSize: fs(20), fontWeight: '800', color: PALETTE.ink, flex: 1 }}>
+            {t('jobs_title')}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push('/(customer)/booking')}
+            style={{
+              backgroundColor: PALETTE.brand,
+              minHeight: 36,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              borderRadius: RADII.pill,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Plus size={16} color="#fff" strokeWidth={2.5} />
+            <Text style={{ color: '#fff', fontSize: fs(12.5), fontWeight: '700' }}>
+              {t('tab_booking')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted }} numberOfLines={2}>
+          {t('jobs_subtitle')}{' '}
+          {dataUpdatedAt
+            ? `• ${lang === 'en' ? 'Updated at ' : 'Cập nhật lúc '}${formatTime(dayjs(dataUpdatedAt))}`
+            : ''}
+        </Text>
       </View>
 
       {/* Tabs Pill Bar */}
       <View
         style={{
-          backgroundColor: tc.surface,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+          borderBottomColor: PALETTE.border,
         }}
       >
         <ScrollView
@@ -251,31 +262,16 @@ export default function CustomerJobsScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}
         >
           {TABS.map((tab, i) => (
-            <TouchableOpacity
+            <FilterChip
               key={i}
-              activeOpacity={0.8}
+              label={t(tab.labelKey)}
+              active={activeTab === i}
               onPress={() => {
                 setActiveTab(i);
                 setPage(1);
                 setAccumulatedJobs([]);
               }}
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 8,
-                borderRadius: 14,
-                backgroundColor: activeTab === i ? COLORS.primary : COLORS.gray[100],
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: fs(13),
-                  fontWeight: activeTab === i ? '800' : '600',
-                  color: activeTab === i ? '#fff' : COLORS.gray[600],
-                }}
-              >
-                {t(tab.labelKey)}
-              </Text>
-            </TouchableOpacity>
+            />
           ))}
         </ScrollView>
       </View>
@@ -300,8 +296,8 @@ export default function CustomerJobsScreen() {
               setPage(1);
               refetch();
             }}
-            colors={[COLORS.primary]}
-            tintColor={COLORS.primary}
+            colors={[PALETTE.brand]}
+            tintColor={PALETTE.brand}
           />
         }
       >
@@ -311,16 +307,16 @@ export default function CustomerJobsScreen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 8,
-              backgroundColor: '#EFF6FF',
-              borderColor: '#BFDBFE',
+              backgroundColor: PALETTE.infoBg,
+              borderColor: PALETTE.infoBorder,
               borderWidth: 1,
-              borderRadius: 10,
+              borderRadius: RADII.sm,
               paddingHorizontal: 12,
               paddingVertical: 8,
             }}
           >
-            <ActivityIndicator size="small" color="#1D4ED8" />
-            <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: '#1D4ED8' }}>
+            <ActivityIndicator size="small" color={PALETTE.info} />
+            <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: PALETTE.infoText }}>
               {lang === 'en' ? 'Updating latest orders...' : 'Đang cập nhật dữ liệu mới nhất...'}
             </Text>
           </View>
@@ -338,9 +334,9 @@ export default function CustomerJobsScreen() {
             />
           </Card>
         ) : !isLoading && (!jobList || jobList.length === 0) ? (
-          <Card style={{ alignItems: 'center', paddingVertical: 40 }}>
+          <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
             <EmptyState
-              icon={<ClipboardList size={36} color={COLORS.gray[400]} />}
+              icon={<ClipboardList size={30} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
               title={t('jobs_empty_title')}
               subtitle={
                 activeTab === 0
@@ -382,38 +378,28 @@ export default function CustomerJobsScreen() {
                         flexDirection: 'row',
                         justifyContent: 'space-between',
                         alignItems: 'flex-start',
+                        gap: 8,
                       }}
                     >
                       <Text
                         style={{
                           fontWeight: '800',
-                          fontSize: fs(15),
-                          color: tc.text,
+                          fontSize: fs(15.5),
+                          color: PALETTE.ink,
                           flex: 1,
-                          marginRight: 8,
-                          lineHeight: Math.round(fs(20)),
+                          lineHeight: Math.round(fs(21)),
                         }}
                         numberOfLines={2}
                       >
                         {job.title}
                       </Text>
-                      {/* B109: badge SOS đỏ cho đơn SOS */}
-                      {job.is_sos ? (
-                        <View
-                          style={{
-                            backgroundColor: '#DC2626',
-                            borderRadius: 6,
-                            paddingHorizontal: 6,
-                            paddingVertical: 2,
-                            marginRight: 6,
-                          }}
-                        >
-                          <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(11) }}>
-                            SOS
-                          </Text>
-                        </View>
-                      ) : null}
-                      <JobStatusBadge status={job.status} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {/* B109: badge SOS đỏ cho đơn SOS */}
+                        {job.is_sos ? (
+                          <Badge tone="error" size="sm" label="SOS" />
+                        ) : null}
+                        <JobStatusBadge status={job.status} />
+                      </View>
                     </View>
 
                     <View
@@ -425,6 +411,7 @@ export default function CustomerJobsScreen() {
                       }}
                     >
                       <Badge
+                        tone="neutral"
                         label={tService(job.service_id) || t('jobs_service_fallback')}
                         size="sm"
                       />
@@ -432,8 +419,7 @@ export default function CustomerJobsScreen() {
                         <Badge
                           label={t('jobs_badge_recurring')}
                           size="sm"
-                          color="#EFF6FF"
-                          textColor="#1D4ED8"
+                          tone="info"
                         />
                       ) : null}
                       {job.private_offer_helper_id ? (
@@ -442,27 +428,27 @@ export default function CustomerJobsScreen() {
                           size="sm"
                           color="#FDF2F8"
                           textColor="#9D174D"
+                          borderColor="#FBCFE8"
                         />
                       ) : null}
                       {job.is_warranty ? (
                         <Badge
                           label={t('jobs_badge_warranty')}
                           size="sm"
-                          color="#FFFBEB"
-                          textColor="#92400E"
+                          tone="warning"
                         />
                       ) : null}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <MapPin size={13} color={COLORS.gray[500]} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <MapPin size={13} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
                         <Text
-                          style={{ fontSize: fs(12), color: tc.textSecondary, fontWeight: '500' }}
+                          style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, fontWeight: '500' }}
                         >
                           {job.address?.district || job.address?.city || t('jobs_unspecified')}
                         </Text>
                       </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Clock size={13} color={COLORS.gray[400]} />
-                        <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Clock size={13} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />
+                        <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted }}>
                           {formatRelativeTime(job.created_at, lang)}
                         </Text>
                       </View>
@@ -475,14 +461,14 @@ export default function CustomerJobsScreen() {
                         alignItems: 'center',
                         paddingTop: 10,
                         borderTopWidth: 1,
-                        borderTopColor: tc.border,
+                        borderTopColor: PALETTE.border,
                       }}
                     >
                       {(() => {
                         if (job.status === 'cancelled') {
                           return (
                             <Text
-                              style={{ fontSize: fs(12.5), color: COLORS.error, fontWeight: '700' }}
+                              style={{ fontSize: fs(12.5), color: PALETTE.errorText, fontWeight: '700' }}
                             >
                               {t('jobs_customer_cancelled')}
                             </Text>
@@ -493,7 +479,7 @@ export default function CustomerJobsScreen() {
                             <Text
                               style={{
                                 fontSize: fs(12.5),
-                                color: tc.textSecondary,
+                                color: PALETTE.inkSecondary,
                                 fontWeight: '700',
                               }}
                             >
@@ -504,7 +490,7 @@ export default function CustomerJobsScreen() {
                         if (job.status === 'disputed') {
                           return (
                             <Text
-                              style={{ fontSize: fs(12.5), color: COLORS.error, fontWeight: '700' }}
+                              style={{ fontSize: fs(12.5), color: PALETTE.errorText, fontWeight: '700' }}
                             >
                               {t('status_disputed')}
                             </Text>
@@ -515,7 +501,7 @@ export default function CustomerJobsScreen() {
                             <Text
                               style={{
                                 fontSize: fs(12.5),
-                                color: COLORS.success,
+                                color: PALETTE.successText,
                                 fontWeight: '700',
                               }}
                             >
@@ -530,12 +516,12 @@ export default function CustomerJobsScreen() {
                             <Text
                               style={{
                                 fontSize: fs(13),
-                                color: tc.textSecondary,
+                                color: PALETTE.inkSecondary,
                                 fontWeight: '600',
                               }}
                             >
                               {t('jobs_helper_label')}{' '}
-                              <Text style={{ color: tc.text, fontWeight: '700' }}>
+                              <Text style={{ color: PALETTE.ink, fontWeight: '700' }}>
                                 {(job.helper_id as any).full_name}
                               </Text>
                             </Text>
@@ -545,8 +531,9 @@ export default function CustomerJobsScreen() {
                           <Text
                             style={{
                               fontSize: fs(12.5),
-                              color: job.total_quotes_count > 0 ? COLORS.primary : COLORS.gray[500],
+                              color: job.total_quotes_count > 0 ? PALETTE.brand : PALETTE.inkMuted,
                               fontWeight: '700',
+                              ...TABULAR_NUMS,
                             }}
                           >
                             {job.total_quotes_count > 0
@@ -557,11 +544,11 @@ export default function CustomerJobsScreen() {
                       })()}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
                         <Text
-                          style={{ fontSize: fs(12.5), color: COLORS.primary, fontWeight: '700' }}
+                          style={{ fontSize: fs(12.5), color: PALETTE.brand, fontWeight: '700' }}
                         >
                           {t('jobs_details')}
                         </Text>
-                        <ChevronRight size={14} color={COLORS.primary} />
+                        <ChevronRight size={14} color={PALETTE.brand} strokeWidth={2.2} />
                       </View>
                     </View>
                   </Card>
@@ -601,28 +588,15 @@ export default function CustomerJobsScreen() {
             }}
           >
             {isRefetching ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
+              <ActivityIndicator size="small" color={PALETTE.brand} />
             ) : (
-              <TouchableOpacity
-                activeOpacity={0.8}
+              <Button
+                variant="outline"
+                size="sm"
+                fullWidth={false}
                 onPress={() => setPage(p => p + 1)}
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: COLORS.primaryLight,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: fs(13),
-                    fontWeight: '700',
-                    color: COLORS.primary,
-                  }}
-                >
-                  {lang === 'en' ? 'Load more...' : 'Tải thêm đơn...'}
-                </Text>
-              </TouchableOpacity>
+                title={lang === 'en' ? 'Load more...' : 'Tải thêm đơn...'}
+              />
             )}
           </View>
         )}

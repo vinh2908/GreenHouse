@@ -18,12 +18,21 @@ import { useTranslation } from '@/hooks/use-i18n';
 import { useLogin, useForgotPassword, useResetPassword } from '@/hooks/use-api';
 import { mapAuthErrorMessage } from '@/services/i18n';
 import { VIETNAMESE_PHONE_REGEX } from '@homemate/utils';
-import { Button, Input, COLORS, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Input,
+  Card,
+  NoticeBanner,
+  COLORS,
+  PALETTE,
+  RADII,
+  TOUCH_MIN,
+  ICON_STROKE,
+} from '@/components/ui';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { t, fs, lang } = useTranslation();
-  const tc = useThemeColors();
   const setAuth = useAuthStore(s => s.setAuth);
   const login = useLogin();
   const forgotPassword = useForgotPassword();
@@ -260,7 +269,7 @@ export default function LoginScreen() {
     <View
       style={{
         flex: 1,
-        backgroundColor: tc.surface,
+        backgroundColor: PALETTE.canvas,
         paddingTop: Math.max(insets.top, 16),
         paddingBottom: Math.max(insets.bottom, 16),
       }}
@@ -270,57 +279,64 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, justifyContent: 'center' }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingHorizontal: 20,
+            paddingVertical: 24,
+            justifyContent: 'center',
+          }}
           keyboardShouldPersistTaps="handled"
         >
           {/* ── Brand Logo & Header ────────────────────────────────────── */}
-          <View style={{ alignItems: 'center', marginBottom: 36 }}>
+          <View style={{ alignItems: 'center', marginBottom: 24 }}>
             <View
               style={{
-                width: 84,
-                height: 84,
-                borderRadius: 14,
-                backgroundColor: '#F0FDF4',
+                width: 78,
+                height: 78,
+                borderRadius: RADII.lg,
+                backgroundColor: PALETTE.brandTint,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
                 alignItems: 'center',
                 justifyContent: 'center',
                 marginBottom: 14,
-                shadowColor: COLORS.primary,
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.15,
-                shadowRadius: 12,
-                elevation: 4,
               }}
             >
               <Image
                 source={require('../../assets/images/logo.png')}
-                style={{ width: 84, height: 84, borderRadius: 14 }}
+                style={{ width: 66, height: 66, borderRadius: RADII.md }}
                 resizeMode="contain"
               />
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               <Text
                 style={{
-                  fontSize: fs(30),
+                  fontSize: fs(28),
                   fontWeight: '900',
-                  color: COLORS.primary,
-                  letterSpacing: -0.5,
+                  color: PALETTE.brand,
+                  letterSpacing: -0.6,
                 }}
               >
                 GREEN
               </Text>
               <Text
                 style={{
-                  fontSize: fs(30),
+                  fontSize: fs(28),
                   fontWeight: '900',
-                  color: tc.text,
-                  letterSpacing: -0.5,
+                  color: PALETTE.ink,
+                  letterSpacing: -0.6,
                 }}
               >
                 HOUSE
               </Text>
             </View>
             <Text
-              style={{ fontSize: fs(14), color: tc.textMuted, marginTop: 4, fontWeight: '600' }}
+              style={{
+                fontSize: fs(13.5),
+                color: PALETTE.inkMuted,
+                marginTop: 4,
+                fontWeight: '500',
+              }}
             >
               {lang === 'en'
                 ? 'Home Services & Professional Helpers 24/7'
@@ -328,8 +344,8 @@ export default function LoginScreen() {
             </Text>
           </View>
 
-          {/* ── Form Inputs ────────────────────────────────────────────── */}
-          <View style={{ gap: 14 }}>
+          {/* ── Form Card ──────────────────────────────────────────────── */}
+          <Card padding="lg" style={{ gap: 14 }}>
             <Input
               label={lang === 'en' ? 'Phone Number or Email' : 'Số điện thoại hoặc Email'}
               placeholder={
@@ -338,7 +354,7 @@ export default function LoginScreen() {
               autoCapitalize="none"
               value={phone}
               onChangeText={setPhone}
-              leftIcon={<Phone size={18} color={COLORS.gray[400]} />}
+              leftIcon={<Phone size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
             />
             <Input
               label={lang === 'en' ? 'Password' : 'Mật khẩu'}
@@ -346,13 +362,16 @@ export default function LoginScreen() {
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
-              leftIcon={<Lock size={18} color={COLORS.gray[400]} />}
+              leftIcon={<Lock size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
               rightIcon={
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
                   {showPassword ? (
-                    <EyeOff size={18} color={COLORS.gray[400]} />
+                    <EyeOff size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
                   ) : (
-                    <Eye size={18} color={COLORS.gray[400]} />
+                    <Eye size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
                   )}
                 </TouchableOpacity>
               }
@@ -364,70 +383,52 @@ export default function LoginScreen() {
                 setForgotStep('phone');
                 setShowForgotModal(true);
               }}
-              style={{ alignSelf: 'flex-end', marginTop: -2 }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{ alignSelf: 'flex-end', minHeight: 32, justifyContent: 'center' }}
             >
-              <Text style={{ color: COLORS.primary, fontSize: fs(13), fontWeight: '700' }}>
+              <Text style={{ color: PALETTE.brand, fontSize: fs(13), fontWeight: '700' }}>
                 {lang === 'en' ? 'Forgot password?' : 'Quên mật khẩu?'}
               </Text>
             </TouchableOpacity>
 
-            {loginError && (
-              <View
-                style={{
-                  backgroundColor: '#FEF2F2',
-                  borderWidth: 1,
-                  borderColor: '#FCA5A5',
-                  borderRadius: 8,
-                  padding: 10,
-                  marginTop: 6,
-                }}
-              >
-                <Text
-                  style={{
-                    color: '#DC2626',
-                    fontSize: fs(13),
-                    fontWeight: '600',
-                    textAlign: 'center',
-                  }}
-                >
-                  {loginError}
-                </Text>
-              </View>
-            )}
+            {loginError && <NoticeBanner tone="error" title={loginError} />}
 
             <Button
               title={lang === 'en' ? 'Log in' : 'Đăng nhập'}
               loading={login.isPending}
               onPress={handleLogin}
-              style={{ marginTop: 8 }}
+              style={{ marginTop: 4 }}
             />
-          </View>
+          </Card>
 
           {/* ── Divider ────────────────────────────────────────────────── */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 24 }}>
-            <View style={{ flex: 1, height: 1, backgroundColor: tc.border }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 20 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.border }} />
             <Text
               style={{
                 marginHorizontal: 12,
-                color: tc.textMuted,
-                fontSize: fs(13),
+                color: PALETTE.inkMuted,
+                fontSize: fs(12.5),
                 fontWeight: '500',
               }}
             >
               {lang === 'en' ? 'or' : 'hoặc'}
             </Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: tc.border }} />
+            <View style={{ flex: 1, height: 1, backgroundColor: PALETTE.border }} />
           </View>
 
           {/* ── Register Link & Guest Mode ──────────────────────────────────────── */}
           <View
-            style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 16 }}
+            style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 14 }}
           >
-            <Text style={{ color: tc.textSecondary, fontSize: fs(14) }}>
+            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14) }}>
               {lang === 'en' ? "Don't have an account?" : 'Chưa có tài khoản?'}
             </Text>
-            <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
-              <Text style={{ color: COLORS.primary, fontWeight: '800', fontSize: fs(14) }}>
+            <TouchableOpacity
+              onPress={() => router.push('/(auth)/register')}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+            >
+              <Text style={{ color: PALETTE.brand, fontWeight: '800', fontSize: fs(14) }}>
                 {lang === 'en' ? 'Register now' : 'Đăng ký ngay'}
               </Text>
             </TouchableOpacity>
@@ -435,9 +436,19 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             onPress={() => router.replace('/(customer)/home')}
-            style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 16 }}
+            style={{
+              alignSelf: 'center',
+              minHeight: TOUCH_MIN,
+              justifyContent: 'center',
+              paddingVertical: 8,
+              paddingHorizontal: 16,
+              borderRadius: RADII.pill,
+              borderWidth: 1,
+              borderColor: PALETTE.border,
+              backgroundColor: PALETTE.surface,
+            }}
           >
-            <Text style={{ color: tc.textMuted, fontSize: fs(13), fontWeight: '700' }}>
+            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(13), fontWeight: '700' }}>
               {lang === 'en' ? 'Skip, explore services now →' : 'Bỏ qua, khám phá dịch vụ ngay →'}
             </Text>
           </TouchableOpacity>
@@ -454,17 +465,19 @@ export default function LoginScreen() {
         <View
           style={{
             flex: 1,
-            backgroundColor: 'rgba(17,24,39,0.5)',
+            backgroundColor: 'rgba(20,36,27,0.48)',
             justifyContent: 'flex-end',
           }}
         >
           <View
             style={{
-              backgroundColor: tc.surface,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
+              backgroundColor: PALETTE.surface,
+              borderTopLeftRadius: RADII.xxl,
+              borderTopRightRadius: RADII.xxl,
               padding: 24,
               paddingBottom: Math.max(insets.bottom + 16, 28),
+              borderTopWidth: 1,
+              borderTopColor: PALETTE.border,
               gap: 16,
             }}
           >
@@ -475,9 +488,20 @@ export default function LoginScreen() {
                 alignItems: 'center',
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <KeyRound size={20} color={COLORS.primary} />
-                <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: RADII.sm,
+                    backgroundColor: PALETTE.brandTint,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <KeyRound size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                </View>
+                <Text style={{ fontSize: fs(18), fontWeight: '800', color: PALETTE.ink }}>
                   {forgotStep === 'phone'
                     ? lang === 'en'
                       ? 'Forgot Password'
@@ -487,14 +511,25 @@ export default function LoginScreen() {
                       : 'Đặt lại mật khẩu mới'}
                 </Text>
               </View>
-              <TouchableOpacity onPress={closeForgotModal}>
-                <X size={22} color={COLORS.gray[500]} />
+              <TouchableOpacity
+                onPress={closeForgotModal}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: RADII.pill,
+                  backgroundColor: PALETTE.surfaceMuted,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={18} color={PALETTE.inkMuted} strokeWidth={2} />
               </TouchableOpacity>
             </View>
 
             {forgotStep === 'phone' ? (
               <>
-                <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
+                <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary, lineHeight: 20 }}>
                   {lang === 'en'
                     ? 'Enter your registered phone number — the verification OTP will be sent to the email registered with this phone number.'
                     : 'Nhập số điện thoại đã đăng ký tài khoản — mã OTP sẽ được gửi tới email đã đăng ký với số điện thoại này.'}
@@ -505,7 +540,7 @@ export default function LoginScreen() {
                   keyboardType="phone-pad"
                   value={resetPhone}
                   onChangeText={setResetPhone}
-                  leftIcon={<Phone size={18} color={COLORS.gray[400]} />}
+                  leftIcon={<Phone size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
                 />
                 <Button
                   title={lang === 'en' ? 'Send OTP code' : 'Gửi mã OTP'}
@@ -515,16 +550,16 @@ export default function LoginScreen() {
               </>
             ) : (
               <>
-                <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
+                <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary, lineHeight: 20 }}>
                   {lang === 'en' ? (
                     <>
                       Enter the 6-digit OTP sent to the email registered with{' '}
-                      <Text style={{ fontWeight: '800' }}>{resetPhone}</Text> and your new password.
+                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text> and your new password.
                     </>
                   ) : (
                     <>
                       Nhập mã OTP 6 chữ số đã gửi tới email đăng ký với số{' '}
-                      <Text style={{ fontWeight: '800' }}>{resetPhone}</Text> và mật khẩu mới.
+                      <Text style={{ fontWeight: '800', color: PALETTE.ink }}>{resetPhone}</Text> và mật khẩu mới.
                     </>
                   )}
                 </Text>
@@ -546,14 +581,14 @@ export default function LoginScreen() {
                   secureTextEntry
                   value={newPassword}
                   onChangeText={setNewPassword}
-                  leftIcon={<Lock size={18} color={COLORS.gray[400]} />}
+                  leftIcon={<Lock size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
                 />
                 {/* P2-21: gửi lại mã khi OTP hết hạn (5 phút) */}
                 <View style={{ alignItems: 'center' }}>
                   {resetCountdown > 0 ? (
-                    <Text style={{ color: tc.textMuted, fontSize: fs(14) }}>
+                    <Text style={{ color: PALETTE.inkMuted, fontSize: fs(14) }}>
                       {lang === 'en' ? 'Resend in ' : 'Gửi lại sau '}
-                      <Text style={{ color: COLORS.primary, fontWeight: '600' }}>
+                      <Text style={{ color: PALETTE.brand, fontWeight: '700' }}>
                         {resetCountdown >= 120
                           ? `${Math.ceil(resetCountdown / 60)} min`
                           : `${resetCountdown}s`}
@@ -563,11 +598,12 @@ export default function LoginScreen() {
                     <TouchableOpacity
                       onPress={handleResendResetOtp}
                       disabled={forgotPassword.isPending}
+                      hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
                     >
                       <Text
                         style={{
-                          color: COLORS.primary,
-                          fontWeight: '600',
+                          color: PALETTE.brand,
+                          fontWeight: '700',
                           fontSize: fs(14),
                           opacity: forgotPassword.isPending ? 0.6 : 1,
                         }}

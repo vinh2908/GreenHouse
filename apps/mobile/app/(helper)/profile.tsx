@@ -29,7 +29,18 @@ import {
   useUpdateHelperLocation,
 } from '@/hooks/use-api';
 import { locationService } from '@/services/location.service';
-import { Avatar, Card, COLORS, Separator, useThemeColors } from '@/components/ui';
+import {
+  Avatar,
+  Button,
+  Card,
+  MenuRow,
+  COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TABULAR_NUMS,
+  useThemeColors,
+} from '@/components/ui';
 import { useTranslation } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { DisplaySettingsSection } from '@/components/common/display-settings';
@@ -177,7 +188,7 @@ export default function HelperProfileScreen() {
   const ratingScore = profile?.rating ?? profile?.average_rating ?? 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
@@ -188,13 +199,13 @@ export default function HelperProfileScreen() {
         {/* Header (Safe Insets) */}
         <View
           style={{
-            backgroundColor: tc.surface,
-            paddingHorizontal: 24,
-            paddingTop: Math.max(insets.top + 8, 20),
-            paddingBottom: 24,
+            backgroundColor: PALETTE.surface,
+            paddingHorizontal: 20,
+            paddingTop: Math.max(insets.top + 10, 22),
+            paddingBottom: 22,
             alignItems: 'center',
             borderBottomWidth: 1,
-            borderBottomColor: tc.border,
+            borderBottomColor: PALETTE.border,
           }}
         >
           <TouchableOpacity
@@ -202,32 +213,41 @@ export default function HelperProfileScreen() {
             onPress={() => router.push('/edit-profile?role=helper' as any)}
             style={{ alignItems: 'center' }}
           >
-            <Avatar name={user?.full_name} uri={user?.avatar} size={80} />
+            <Avatar name={user?.full_name} uri={user?.avatar} size={78} />
             <Text
               style={{
                 fontSize: fs(20),
                 fontWeight: '800',
-                color: tc.text,
+                color: PALETTE.ink,
                 marginTop: 12,
+                letterSpacing: -0.3,
               }}
             >
               {user?.full_name}
             </Text>
             <Text
-              style={{ fontSize: fs(14), color: tc.textMuted, marginTop: 4, fontWeight: '600' }}
+              style={{
+                fontSize: fs(13.5),
+                color: PALETTE.inkMuted,
+                marginTop: 3,
+                fontWeight: '600',
+                ...TABULAR_NUMS,
+              }}
             >
               {user?.phone}
             </Text>
             <View
               style={{
-                backgroundColor: tc.subtle,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 8,
-                marginTop: 6,
+                backgroundColor: PALETTE.brandTint,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                borderRadius: RADII.pill,
+                marginTop: 8,
               }}
             >
-              <Text style={{ fontSize: fs(12), fontWeight: '700', color: COLORS.primary }}>
+              <Text style={{ fontSize: fs(12), fontWeight: '700', color: PALETTE.brandDeep }}>
                 {t('profile_edit_helper')}
               </Text>
             </View>
@@ -238,38 +258,46 @@ export default function HelperProfileScreen() {
             <View
               style={{
                 flexDirection: 'row',
-                gap: 24,
-                marginTop: 16,
+                marginTop: 18,
                 paddingTop: 16,
                 borderTopWidth: 1,
-                borderTopColor: tc.border,
+                borderTopColor: PALETTE.border,
                 width: '100%',
-                justifyContent: 'center',
+                justifyContent: 'space-around',
               }}
             >
-              <View style={{ alignItems: 'center' }}>
-                <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+              <View style={{ alignItems: 'center', flex: 1 }}>
+                <Text
+                  style={{ fontSize: fs(19), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}
+                >
                   {completedCount}
                 </Text>
-                <Text style={{ fontSize: fs(12), color: tc.textMuted, fontWeight: '600' }}>
+                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
                   {t('helper_profile.completed_jobs')}
                 </Text>
               </View>
-              <View style={{ width: 1, backgroundColor: tc.border }} />
-              <View style={{ alignItems: 'center' }}>
-                <Text style={{ fontSize: fs(20), fontWeight: '800', color: '#D97706' }}>
-                  ★ {ratingScore > 0 ? ratingScore.toFixed(1) : '5.0'}
-                </Text>
-                <Text style={{ fontSize: fs(12), color: tc.textMuted, fontWeight: '600' }}>
+              <View style={{ width: 1, backgroundColor: PALETTE.border }} />
+              <View style={{ alignItems: 'center', flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Star size={16} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
+                  <Text
+                    style={{ fontSize: fs(19), fontWeight: '800', color: '#B45309', ...TABULAR_NUMS }}
+                  >
+                    {ratingScore > 0 ? ratingScore.toFixed(1) : '5.0'}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
                   {t('helper_profile.reputation_points')}
                 </Text>
               </View>
-              <View style={{ width: 1, backgroundColor: tc.border }} />
-              <View style={{ alignItems: 'center' }}>
-                <Text style={{ fontSize: fs(20), fontWeight: '800', color: COLORS.success }}>
+              <View style={{ width: 1, backgroundColor: PALETTE.border }} />
+              <View style={{ alignItems: 'center', flex: 1 }}>
+                <Text
+                  style={{ fontSize: fs(19), fontWeight: '800', color: PALETTE.brand, ...TABULAR_NUMS }}
+                >
                   {profile.completion_rate ?? 100}%
                 </Text>
-                <Text style={{ fontSize: fs(12), color: tc.textMuted, fontWeight: '600' }}>
+                <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600', marginTop: 2 }}>
                   {t('helper_profile.acceptance_rate')}
                 </Text>
               </View>
@@ -277,7 +305,7 @@ export default function HelperProfileScreen() {
           )}
         </View>
 
-        <View style={{ padding: 16, gap: 16 }}>
+        <View style={{ padding: 16, gap: 14 }}>
           {/* Switch to customer button - Chỉ hiển thị khi tài khoản có vai trò customer (M-04) */}
           {Array.isArray(user?.roles) && user.roles.includes('customer') && (
             <TouchableOpacity
@@ -289,15 +317,18 @@ export default function HelperProfileScreen() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
-                padding: 14,
-                borderWidth: 1.5,
-                borderColor: COLORS.primary,
-                borderRadius: 14,
-                backgroundColor: COLORS.primaryLight,
+                paddingHorizontal: 16,
+                paddingVertical: 13,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
+                borderRadius: RADII.md,
+                backgroundColor: PALETTE.brandTint,
               }}
             >
-              <Home size={18} color={COLORS.primary} />
-              <Text style={{ fontSize: fs(15), fontWeight: '800', color: COLORS.primary }}>
+              <Home size={17} color={PALETTE.brand} strokeWidth={ICON_STROKE} style={{ flexShrink: 0 }} />
+              <Text
+                style={{ fontSize: fs(14), fontWeight: '800', color: PALETTE.brandDeep, flexShrink: 1, textAlign: 'center' }}
+              >
                 {isSwitching ? t('profile_switching') : t('profile_switch_customer')}
               </Text>
             </TouchableOpacity>
@@ -306,17 +337,17 @@ export default function HelperProfileScreen() {
           {/* Online toggle */}
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+              <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                 {t('helper_profile.receiving_status')}
               </Text>
               <Text
                 style={{
                   fontSize: fs(13),
                   color: isWorking
-                    ? '#D97706'
+                    ? PALETTE.warningText
                     : effectiveOnline
-                      ? COLORS.success
-                      : COLORS.gray[500],
+                      ? PALETTE.brand
+                      : PALETTE.inkMuted,
                   fontWeight: effectiveOnline ? '700' : '500',
                   marginTop: 2,
                 }}
@@ -387,7 +418,7 @@ export default function HelperProfileScreen() {
                   },
                 });
               }}
-              trackColor={{ false: COLORS.gray[300], true: isWorking ? '#F59E0B' : COLORS.primary }}
+              trackColor={{ false: PALETTE.borderStrong, true: isWorking ? PALETTE.warning : PALETTE.brandVivid }}
               thumbColor="#fff"
             />
           </Card>
@@ -403,9 +434,26 @@ export default function HelperProfileScreen() {
                 alignItems: 'center',
                 gap: 12,
                 backgroundColor: KYC_STATUS.bg,
+                borderColor:
+                  statusKey === 'approved'
+                    ? PALETTE.brandBorder
+                    : statusKey === 'pending'
+                      ? PALETTE.warningBorder
+                      : PALETTE.border,
               }}
             >
-              <ShieldCheck size={24} color={KYC_STATUS.color} />
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: RADII.sm,
+                  backgroundColor: PALETTE.surface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <ShieldCheck size={20} color={KYC_STATUS.color} strokeWidth={ICON_STROKE} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontWeight: '800', fontSize: fs(14), color: KYC_STATUS.color }}>
                   {t('helper_profile.kyc_title')}
@@ -421,12 +469,12 @@ export default function HelperProfileScreen() {
                   {KYC_STATUS.label}
                 </Text>
               </View>
-              <ChevronRight size={16} color={KYC_STATUS.color} />
+              <ChevronRight size={18} color={KYC_STATUS.color} strokeWidth={2} />
             </Card>
           </TouchableOpacity>
 
           {/* Menu Items */}
-          <Card style={{ gap: 0 }}>
+          <Card padding="none">
             {[
               {
                 icon: CreditCard,
@@ -488,45 +536,15 @@ export default function HelperProfileScreen() {
                   }
                 },
               },
-            ].map((item, i) => (
-              <View key={item.label}>
-                {i > 0 && <Separator my={0} />}
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={item.onPress}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 14,
-                    paddingVertical: 14,
-                  }}
-                >
-                  <item.icon size={20} color={COLORS.gray[600]} />
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        fontSize: fs(15),
-                        color: tc.text,
-                        fontWeight: '600',
-                      }}
-                    >
-                      {item.label}
-                    </Text>
-                    {item.subtitle ? (
-                      <Text
-                        style={{
-                          fontSize: fs(12),
-                          color: tc.textSecondary,
-                          marginTop: 2,
-                        }}
-                      >
-                        {item.subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <ChevronRight size={16} color={COLORS.gray[400]} />
-                </TouchableOpacity>
-              </View>
+            ].map((item, i, arr) => (
+              <MenuRow
+                key={item.label}
+                icon={<item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />}
+                label={item.label}
+                subtitle={item.subtitle}
+                divider={i < arr.length - 1}
+                onPress={item.onPress}
+              />
             ))}
           </Card>
 
@@ -534,26 +552,12 @@ export default function HelperProfileScreen() {
           <DisplaySettingsSection />
 
           {/* Logout */}
-          <TouchableOpacity
-            activeOpacity={0.8}
+          <Button
+            variant="softDanger"
             onPress={handleLogout}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: 14,
-              borderWidth: 1.5,
-              borderColor: '#FFE4E1',
-              borderRadius: 14,
-              backgroundColor: '#FFF5F5',
-            }}
-          >
-            <LogOut size={18} color={COLORS.error} />
-            <Text style={{ fontSize: fs(15), fontWeight: '800', color: COLORS.error }}>
-              {t('profile_logout')}
-            </Text>
-          </TouchableOpacity>
+            icon={<LogOut size={17} color={PALETTE.errorText} strokeWidth={ICON_STROKE} />}
+            title={t('profile_logout')}
+          />
 
           <TouchableOpacity
             activeOpacity={0.8}
@@ -563,10 +567,10 @@ export default function HelperProfileScreen() {
               alignItems: 'center',
               justifyContent: 'center',
               gap: 8,
-              padding: 14,
+              padding: 12,
             }}
           >
-            <Text style={{ fontSize: fs(14), fontWeight: '700', color: COLORS.error }}>
+            <Text style={{ fontSize: fs(13.5), fontWeight: '700', color: PALETTE.error }}>
               {t('delete_account')}
             </Text>
           </TouchableOpacity>
@@ -575,7 +579,7 @@ export default function HelperProfileScreen() {
             style={{
               textAlign: 'center',
               fontSize: fs(12),
-              color: tc.textMuted,
+              color: PALETTE.inkMuted,
               fontWeight: '500',
             }}
           >

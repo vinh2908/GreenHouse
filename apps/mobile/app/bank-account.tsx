@@ -15,7 +15,6 @@ import { Alert } from '@/components/common/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft,
   CreditCard,
   ShieldCheck,
   CheckCircle2,
@@ -42,7 +41,11 @@ import {
   Button,
   Card,
   LoadingSpinner,
+  ScreenHeader,
   COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
   Separator,
   EmptyState,
   useThemeColors,
@@ -252,47 +255,20 @@ export default function BankAccountScreen() {
   if (isHelper && isLoading) return <LoadingSpinner />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Header (Safe Insets) ─────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {isHelper
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={
+          isHelper
             ? lang === 'en'
               ? 'Linked Bank Account'
               : 'Tài khoản ngân hàng liên kết'
             : lang === 'en'
               ? 'Payment Methods & Wallet'
-              : 'Phương thức thanh toán & Ví'}
-        </Text>
-        <View style={{ width: 38 }} />
-      </View>
+              : 'Phương thức thanh toán & Ví'
+        }
+        onBack={handleBack}
+        centerTitle
+      />
 
       {!isHelper ? (
         /* ── GIAO DIỆN DÀNH CHO KHÁCH HÀNG ────────────────────────────── */
@@ -302,12 +278,10 @@ export default function BankAccountScreen() {
         >
           {/* Customer Wallet Balance Card */}
           <Card
+            variant="dark"
             style={{
-              backgroundColor: '#0F172A',
               padding: 20,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderRadius: RADII.xl,
             }}
           >
             <View
@@ -319,8 +293,8 @@ export default function BankAccountScreen() {
             >
               <View style={{ gap: 4 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <WalletIcon size={16} color="#38BDF8" />
-                  <Text style={{ color: '#94A3B8', fontSize: fs(12.5), fontWeight: '700' }}>
+                  <WalletIcon size={16} color="#4ADE80" strokeWidth={ICON_STROKE} />
+                  <Text style={{ color: 'rgba(255,255,255,0.72)', fontSize: fs(12.5), fontWeight: '700' }}>
                     {lang === 'en' ? 'GreenHouse Wallet Balance' : 'Số dư ví GreenHouse'}
                   </Text>
                 </View>
@@ -334,27 +308,27 @@ export default function BankAccountScreen() {
                   textStyle={{
                     color: '#FFFFFF',
                     fontSize: fs(24),
-                    fontWeight: '900',
+                    fontWeight: '800',
                     marginTop: 2,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.3,
                   }}
                 />
               </View>
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 onPress={() => setShowCustomerTopup(true)}
                 style={{
-                  backgroundColor: COLORS.primary,
-                  paddingHorizontal: 16,
+                  backgroundColor: PALETTE.brand,
+                  paddingHorizontal: 14,
                   paddingVertical: 10,
-                  borderRadius: 14,
+                  borderRadius: RADII.pill,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 6,
                 }}
               >
-                <PlusCircle size={18} color="#fff" />
-                <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(13.5) }}>
+                <PlusCircle size={16} color="#fff" strokeWidth={2.2} />
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(13) }}>
                   {lang === 'en' ? 'Top up' : 'Nạp tiền'}
                 </Text>
               </TouchableOpacity>

@@ -3,12 +3,17 @@ import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-
 import { formatDateTime } from '@/utils/date-format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Star, Gift, Wrench } from 'lucide-react-native';
+import { Star, Gift, Wrench } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import { useLoyaltyAccount, useLoyaltyHistory } from '@/hooks/use-api';
 import {
   Card,
   COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
   EmptyState,
   ErrorState,
   LoadingSpinner,
@@ -118,27 +123,8 @@ export default function LoyaltyScreen() {
       : 100;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity activeOpacity={0.7} onPress={handleBack}>
-          <ArrowLeft size={22} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {t('loyalty_title')}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader title={t('loyalty_title')} onBack={handleBack} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -147,20 +133,29 @@ export default function LoyaltyScreen() {
           <RefreshControl
             refreshing={isRefetchingAccount || isRefetchingHistory}
             onRefresh={handleRefresh}
+            colors={[PALETTE.brand]}
           />
         }
       >
         {/* Balance + tier */}
-        <Card style={{ gap: 12, backgroundColor: '#FFFBEB' }}>
+        <Card
+          style={{
+            gap: 12,
+            backgroundColor: PALETTE.warningBg,
+            borderColor: PALETTE.warningBorder,
+          }}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Star size={22} color="#D97706" />
-            <Text style={{ fontSize: fs(15), fontWeight: '800', color: '#92400E' }}>
+            <Star size={20} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
+            <Text style={{ fontSize: fs(15), fontWeight: '800', color: PALETTE.warningText }}>
               {t('loyalty_tier_name', { tier: tLoyaltyTier(account?.tier_label) })}
             </Text>
           </View>
-          <Text style={{ fontSize: fs(32), fontWeight: '800', color: tc.text }}>
+          <Text
+            style={{ fontSize: fs(30), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}
+          >
             {fmt(account?.points_balance ?? 0)}{' '}
-            <Text style={{ fontSize: fs(16), color: tc.textMuted }}>
+            <Text style={{ fontSize: fs(15), color: PALETTE.inkMuted, fontWeight: '700' }}>
               {t('loyalty_points_unit')}
             </Text>
           </Text>

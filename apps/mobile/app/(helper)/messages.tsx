@@ -11,6 +11,7 @@ import {
   Card,
   Avatar,
   COLORS,
+  PALETTE,
   EmptyState,
   ErrorState,
   LoadingSpinner,
@@ -34,26 +35,26 @@ export default function HelperConversationsScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <View
         style={{
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 8, 20),
           paddingBottom: 14,
-          backgroundColor: tc.surface,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+          borderBottomColor: PALETTE.border,
         }}
       >
-        <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+        <Text style={{ fontSize: fs(20), fontWeight: '800', color: PALETTE.ink }}>
           {t('messages_title')}
         </Text>
-        <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
+        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 2 }}>
           {t('messages_subtitle')}
         </Text>
         {/* A97: Thời gian cập nhật lần cuối — đổi mỗi khi tải lại dữ liệu */}
         {dataUpdatedAt ? (
-          <Text style={{ fontSize: fs(11), color: tc.textMuted, marginTop: 2 }}>
+          <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted, marginTop: 2 }}>
             {lang === 'en' ? 'Updated at' : 'Cập nhật lúc'} {formatTime(dataUpdatedAt)}
           </Text>
         ) : null}
@@ -146,8 +147,8 @@ export default function HelperConversationsScreen() {
                     alignItems: 'center',
                     gap: 14,
                     padding: 14,
-                    backgroundColor: isUnread ? '#F0FDF4' : '#FFFFFF',
-                    borderColor: isUnread ? '#BBF7D0' : 'rgba(0, 0, 0, 0.04)',
+                    backgroundColor: isUnread ? PALETTE.brandTint : PALETTE.surface,
+                    borderColor: isUnread ? PALETTE.brandBorder : PALETTE.border,
                   }}
                 >
                   <Avatar name={partnerName} uri={partnerAvatar} size={50} />

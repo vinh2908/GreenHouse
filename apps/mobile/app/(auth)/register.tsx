@@ -16,7 +16,15 @@ import { useTranslation } from '@/hooks/use-i18n';
 import { useRegister } from '@/hooks/use-api';
 import { mapAuthErrorMessage } from '@/services/i18n';
 import { VIETNAMESE_PHONE_REGEX } from '@homemate/utils';
-import { Button, Input, COLORS, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Input,
+  Card,
+  ScreenHeader,
+  PALETTE,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -149,191 +157,168 @@ export default function RegisterScreen() {
   };
 
   const insets = useSafeAreaInsets();
+  void insets;
+  void tc;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.surface }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Create New Account' : 'Tạo tài khoản mới'}
+        onBack={handleBack}
+      />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-          {/* Header (Safe Insets) */}
-          <View
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: 20,
-              paddingTop: Math.max(insets.top + 6, 18),
-              paddingBottom: 16,
+              fontSize: fs(13.5),
+              color: PALETTE.inkMuted,
+              marginBottom: 16,
+              lineHeight: 20,
+              paddingHorizontal: 4,
             }}
           >
+            {lang === 'en'
+              ? 'A single account to book services or earn income as a helper.'
+              : 'Một tài khoản duy nhất để đặt dịch vụ hoặc nhận việc kiếm thêm thu nhập.'}
+          </Text>
+
+          <Card padding="lg" style={{ gap: 14 }}>
+            <Input
+              label={lang === 'en' ? 'Full Name' : 'Họ và tên'}
+              placeholder={lang === 'en' ? 'E.g. John Doe' : 'VD: Nguyễn Văn A'}
+              value={fullName}
+              onChangeText={setFullName}
+              leftIcon={<User size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+            />
+            <Input
+              label={lang === 'en' ? 'Email' : 'Email'}
+              placeholder={lang === 'en' ? 'E.g. user@gmail.com' : 'VD: nguyenvana@gmail.com'}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              value={email}
+              onChangeText={setEmail}
+              leftIcon={<Mail size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+            />
+            <Input
+              label={lang === 'en' ? 'Phone Number' : 'Số điện thoại'}
+              placeholder={lang === 'en' ? 'E.g. 0901 234 567' : 'VD: 0901 234 567'}
+              keyboardType="phone-pad"
+              value={phone}
+              onChangeText={setPhone}
+              leftIcon={<Phone size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+            />
+            <Input
+              label={lang === 'en' ? 'Password' : 'Mật khẩu'}
+              placeholder={lang === 'en' ? 'At least 8 characters' : 'Tối thiểu 8 ký tự'}
+              secureTextEntry={!showPw}
+              value={password}
+              onChangeText={setPassword}
+              leftIcon={<Lock size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+              rightIcon={
+                <TouchableOpacity
+                  onPress={() => setShowPw(!showPw)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  {showPw ? (
+                    <EyeOff size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                  ) : (
+                    <Eye size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                  )}
+                </TouchableOpacity>
+              }
+            />
+            <Input
+              label={lang === 'en' ? 'Confirm Password' : 'Xác nhận mật khẩu'}
+              placeholder={lang === 'en' ? 'Re-enter password' : 'Nhập lại mật khẩu'}
+              secureTextEntry={!showPw}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              leftIcon={<Lock size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />}
+            />
+
+            {/* Terms */}
+            <Text
+              style={{
+                fontSize: fs(12),
+                color: PALETTE.inkMuted,
+                textAlign: 'center',
+                lineHeight: 18,
+                marginTop: 4,
+              }}
+            >
+              {lang === 'en' ? (
+                <>
+                  By registering, you agree to the{' '}
+                  <Text
+                    onPress={() =>
+                      router.push({ pathname: '/policy-insurance', params: { tab: 'terms' } })
+                    }
+                    style={{ color: PALETTE.brand, fontWeight: '700' }}
+                  >
+                    Terms of Service
+                  </Text>{' '}
+                  and{' '}
+                  <Text
+                    onPress={() =>
+                      router.push({ pathname: '/policy-insurance', params: { tab: 'privacy' } })
+                    }
+                    style={{ color: PALETTE.brand, fontWeight: '700' }}
+                  >
+                    Privacy Policy
+                  </Text>{' '}
+                  of Green House.
+                </>
+              ) : (
+                <>
+                  Bằng cách đăng ký, bạn đồng ý với{' '}
+                  <Text
+                    onPress={() =>
+                      router.push({ pathname: '/policy-insurance', params: { tab: 'terms' } })
+                    }
+                    style={{ color: PALETTE.brand, fontWeight: '700' }}
+                  >
+                    Điều khoản dịch vụ
+                  </Text>{' '}
+                  và{' '}
+                  <Text
+                    onPress={() =>
+                      router.push({ pathname: '/policy-insurance', params: { tab: 'privacy' } })
+                    }
+                    style={{ color: PALETTE.brand, fontWeight: '700' }}
+                  >
+                    Chính sách bảo mật
+                  </Text>{' '}
+                  của Green House.
+                </>
+              )}
+            </Text>
+
+            <Button
+              title={lang === 'en' ? 'Create Account' : 'Đăng ký tài khoản'}
+              loading={register.isPending}
+              onPress={handleRegister}
+              style={{ marginTop: 6 }}
+            />
+          </Card>
+
+          <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 22, gap: 6 }}>
+            <Text style={{ color: PALETTE.inkSecondary, fontSize: fs(14) }}>
+              {lang === 'en' ? 'Already have an account?' : 'Đã có tài khoản?'}
+            </Text>
             <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleBack}
-              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 14,
-                backgroundColor: tc.subtle,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              onPress={() => router.back()}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
             >
-              <ArrowLeft size={20} color={COLORS.gray[800]} />
+              <Text style={{ color: PALETTE.brand, fontWeight: '800', fontSize: fs(14) }}>
+                {lang === 'en' ? 'Log in' : 'Đăng nhập'}
+              </Text>
             </TouchableOpacity>
-            <Text
-              style={{
-                fontSize: fs(18),
-                fontWeight: '800',
-                color: tc.text,
-                marginLeft: 12,
-              }}
-            >
-              {lang === 'en' ? 'Create New Account' : 'Tạo tài khoản mới'}
-            </Text>
-          </View>
-
-          <View style={{ paddingHorizontal: 24, paddingBottom: 40 }}>
-            <Text
-              style={{
-                fontSize: fs(14),
-                color: tc.textMuted,
-                marginBottom: 24,
-                lineHeight: 20,
-              }}
-            >
-              {lang === 'en'
-                ? 'A single account to book services or earn income as a helper.'
-                : 'Một tài khoản duy nhất để đặt dịch vụ hoặc nhận việc kiếm thêm thu nhập.'}
-            </Text>
-
-            <View style={{ gap: 14 }}>
-              <Input
-                label={lang === 'en' ? 'Full Name' : 'Họ và tên'}
-                placeholder={lang === 'en' ? 'E.g. John Doe' : 'VD: Nguyễn Văn A'}
-                value={fullName}
-                onChangeText={setFullName}
-                leftIcon={<User size={18} color={COLORS.gray[400]} />}
-              />
-              <Input
-                label={lang === 'en' ? 'Email' : 'Email'}
-                placeholder={lang === 'en' ? 'E.g. user@gmail.com' : 'VD: nguyenvana@gmail.com'}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
-                leftIcon={<Mail size={18} color={COLORS.gray[400]} />}
-              />
-              <Input
-                label={lang === 'en' ? 'Phone Number' : 'Số điện thoại'}
-                placeholder={lang === 'en' ? 'E.g. 0901 234 567' : 'VD: 0901 234 567'}
-                keyboardType="phone-pad"
-                value={phone}
-                onChangeText={setPhone}
-                leftIcon={<Phone size={18} color={COLORS.gray[400]} />}
-              />
-              <Input
-                label={lang === 'en' ? 'Password' : 'Mật khẩu'}
-                placeholder={lang === 'en' ? 'At least 8 characters' : 'Tối thiểu 8 ký tự'}
-                secureTextEntry={!showPw}
-                value={password}
-                onChangeText={setPassword}
-                leftIcon={<Lock size={18} color={COLORS.gray[400]} />}
-                rightIcon={
-                  <TouchableOpacity onPress={() => setShowPw(!showPw)}>
-                    {showPw ? (
-                      <EyeOff size={18} color={COLORS.gray[400]} />
-                    ) : (
-                      <Eye size={18} color={COLORS.gray[400]} />
-                    )}
-                  </TouchableOpacity>
-                }
-              />
-              <Input
-                label={lang === 'en' ? 'Confirm Password' : 'Xác nhận mật khẩu'}
-                placeholder={lang === 'en' ? 'Re-enter password' : 'Nhập lại mật khẩu'}
-                secureTextEntry={!showPw}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                leftIcon={<Lock size={18} color={COLORS.gray[400]} />}
-              />
-
-              {/* Terms */}
-              <Text
-                style={{
-                  fontSize: fs(12),
-                  color: tc.textMuted,
-                  textAlign: 'center',
-                  lineHeight: 18,
-                  marginTop: 6,
-                }}
-              >
-                {lang === 'en' ? (
-                  <>
-                    By registering, you agree to the{' '}
-                    <Text
-                      onPress={() =>
-                        router.push({ pathname: '/policy-insurance', params: { tab: 'terms' } })
-                      }
-                      style={{ color: COLORS.primary, fontWeight: '700' }}
-                    >
-                      Terms of Service
-                    </Text>{' '}
-                    and{' '}
-                    <Text
-                      onPress={() =>
-                        router.push({ pathname: '/policy-insurance', params: { tab: 'privacy' } })
-                      }
-                      style={{ color: COLORS.primary, fontWeight: '700' }}
-                    >
-                      Privacy Policy
-                    </Text>{' '}
-                    of Green House.
-                  </>
-                ) : (
-                  <>
-                    Bằng cách đăng ký, bạn đồng ý với{' '}
-                    <Text
-                      onPress={() =>
-                        router.push({ pathname: '/policy-insurance', params: { tab: 'terms' } })
-                      }
-                      style={{ color: COLORS.primary, fontWeight: '700' }}
-                    >
-                      Điều khoản dịch vụ
-                    </Text>{' '}
-                    và{' '}
-                    <Text
-                      onPress={() =>
-                        router.push({ pathname: '/policy-insurance', params: { tab: 'privacy' } })
-                      }
-                      style={{ color: COLORS.primary, fontWeight: '700' }}
-                    >
-                      Chính sách bảo mật
-                    </Text>{' '}
-                    của Green House.
-                  </>
-                )}
-              </Text>
-
-              <Button
-                title={lang === 'en' ? 'Create Account' : 'Đăng ký tài khoản'}
-                loading={register.isPending}
-                onPress={handleRegister}
-                style={{ marginTop: 8 }}
-              />
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 24, gap: 6 }}>
-              <Text style={{ color: tc.textSecondary, fontSize: fs(14) }}>
-                {lang === 'en' ? 'Already have an account?' : 'Đã có tài khoản?'}
-              </Text>
-              <TouchableOpacity onPress={() => router.back()}>
-                <Text style={{ color: COLORS.primary, fontWeight: '800', fontSize: fs(14) }}>
-                  {lang === 'en' ? 'Log in' : 'Đăng nhập'}
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

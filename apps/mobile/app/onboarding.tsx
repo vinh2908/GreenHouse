@@ -18,7 +18,7 @@ import { CalendarCheck, Siren, Wallet, ClipboardCheck, ChevronRight } from 'luci
 import { useAuthStore } from '@/stores/auth.store';
 import { UserRole } from '@homemate/types';
 import { useTranslation } from '@/hooks/use-i18n';
-import { Button, COLORS, useThemeColors } from '@/components/ui';
+import { Button, PALETTE, RADII, ICON_STROKE, useThemeColors } from '@/components/ui';
 
 export const ONBOARDING_SEEN_KEY = 'gh_onboarding_seen_v1';
 
@@ -35,6 +35,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { t, fs } = useTranslation();
   const tc = useThemeColors();
+  void tc;
   const { user } = useAuthStore();
   const [page, setPage] = useState(0);
   const listRef = useRef<FlatList>(null);
@@ -62,11 +63,15 @@ export default function OnboardingScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.surface, paddingTop: Math.max(insets.top, 16) }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas, paddingTop: Math.max(insets.top, 16) }}>
       {/* Bỏ qua */}
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20 }}>
-        <TouchableOpacity onPress={() => void goHome()} hitSlop={12}>
-          <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textMuted }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 20, paddingTop: 4 }}>
+        <TouchableOpacity
+          onPress={() => void goHome()}
+          hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+          style={{ minHeight: 36, justifyContent: 'center' }}
+        >
+          <Text style={{ fontSize: fs(14), fontWeight: '700', color: PALETTE.inkMuted }}>
             {t('onboarding_skip')}
           </Text>
         </TouchableOpacity>
@@ -95,25 +100,33 @@ export default function OnboardingScreen() {
             >
               <View
                 style={{
-                  width: 120,
-                  height: 120,
-                  borderRadius: 999,
-                  backgroundColor: COLORS.primaryLight,
+                  width: 112,
+                  height: 112,
+                  borderRadius: RADII.xxl + 8,
+                  backgroundColor: PALETTE.brandTint,
+                  borderWidth: 1,
+                  borderColor: PALETTE.brandBorder,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Icon size={56} color={COLORS.primaryDark} />
+                <Icon size={50} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
               </View>
               <Text
-                style={{ fontSize: fs(22), fontWeight: '800', color: tc.text, textAlign: 'center' }}
+                style={{
+                  fontSize: fs(22),
+                  fontWeight: '800',
+                  color: PALETTE.ink,
+                  textAlign: 'center',
+                  letterSpacing: -0.4,
+                }}
               >
                 {t(item.titleKey)}
               </Text>
               <Text
                 style={{
                   fontSize: fs(15),
-                  color: tc.textSecondary,
+                  color: PALETTE.inkSecondary,
                   lineHeight: 23,
                   textAlign: 'center',
                 }}
@@ -140,8 +153,8 @@ export default function OnboardingScreen() {
               style={{
                 width: i === page ? 24 : 8,
                 height: 8,
-                borderRadius: 999,
-                backgroundColor: i === page ? COLORS.primary : COLORS.gray[200],
+                borderRadius: RADII.pill,
+                backgroundColor: i === page ? PALETTE.brand : PALETTE.borderStrong,
               }}
             />
           ))}
@@ -149,7 +162,7 @@ export default function OnboardingScreen() {
         <Button
           title={isLast ? t('onboarding_start') : t('onboarding_next')}
           onPress={handleNext}
-          icon={<ChevronRight size={18} color="#fff" />}
+          icon={<ChevronRight size={18} color="#fff" strokeWidth={2} />}
         />
       </View>
     </View>

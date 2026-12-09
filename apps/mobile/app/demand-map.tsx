@@ -11,10 +11,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, MapPin, Moon, Flame } from 'lucide-react-native';
+import { MapPin, Moon, Flame } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useDemandMap, useHelperProfile, type DemandArea } from '@/hooks/use-api';
-import { Card, COLORS, EmptyState, useThemeColors } from '@/components/ui';
+import {
+  Card,
+  EmptyState,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 import { DemandMapView } from '@/components/common/demand-map-view';
 import { useTranslation } from '@/hooks/use-i18n';
 
@@ -23,6 +32,8 @@ export default function DemandMapScreen() {
   const insets = useSafeAreaInsets();
   const { t, fs, lang } = useTranslation();
   const tc = useThemeColors();
+  void tc;
+  void insets;
   const { data: helperProfile } = useHelperProfile();
   const { data: areas, isLoading, isRefetching, refetch } = useDemandMap();
   const [focus, setFocus] = useState<DemandArea | null>(null);
@@ -43,46 +54,15 @@ export default function DemandMapScreen() {
   const activeFocus = focus ?? sorted[0] ?? null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header */}
-      <View
-        style={{
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 8, 20),
-          paddingBottom: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => router.back()}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(19), fontWeight: '800', color: tc.text }}>
-            {t('demand_map.title')}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
-            {totalJobs > 0
-              ? t('demand_map.total_summary', { count: totalJobs, areas: sorted.length })
-              : t('demand_map.subtitle_empty')}
-          </Text>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={t('demand_map.title')}
+        subtitle={
+          totalJobs > 0
+            ? t('demand_map.total_summary', { count: totalJobs, areas: sorted.length })
+            : t('demand_map.subtitle_empty')
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -91,8 +71,8 @@ export default function DemandMapScreen() {
           <RefreshControl
             refreshing={isRefetching}
             onRefresh={refetch}
-            colors={[COLORS.primary]}
-            tintColor={COLORS.primary}
+            colors={[PALETTE.brand]}
+            tintColor={PALETTE.brand}
           />
         }
       >
@@ -106,13 +86,15 @@ export default function DemandMapScreen() {
 
         {isLoading ? (
           <Card style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
-            <ActivityIndicator size="small" color={COLORS.primary} />
-            <Text style={{ fontSize: fs(13), color: tc.textMuted }}>{t('demand_map.loading')}</Text>
+            <ActivityIndicator size="small" color={PALETTE.brand} />
+            <Text style={{ fontSize: fs(13), color: PALETTE.inkMuted }}>
+              {t('demand_map.loading')}
+            </Text>
           </Card>
         ) : sorted.length === 0 ? (
-          <Card style={{ alignItems: 'center', paddingVertical: 32 }}>
+          <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
             <EmptyState
-              icon={<Moon size={36} color={COLORS.gray[400]} />}
+              icon={<Moon size={32} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
               title={t('demand_map.no_jobs_title')}
               subtitle={t('demand_map.no_jobs_desc')}
             />
@@ -150,40 +132,54 @@ export default function DemandMapScreen() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 12,
-                    padding: 16,
-                    borderWidth: isFocused ? 1.5 : 0,
-                    borderColor: isFocused ? COLORS.primary : 'transparent',
+                    padding: 15,
+                    borderWidth: isFocused ? 1.5 : 1,
+                    borderColor: isFocused ? PALETTE.brand : PALETTE.border,
+                    backgroundColor: isFocused ? PALETTE.brandTint : PALETTE.surface,
                   }}
                 >
                   <View
                     style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 14,
-                      backgroundColor: idx === 0 ? '#DCFCE7' : COLORS.gray[100],
+                      width: 42,
+                      height: 42,
+                      borderRadius: RADII.md,
+                      backgroundColor: idx === 0 ? PALETTE.brandSoft : PALETTE.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor: idx === 0 ? PALETTE.brandBorder : PALETTE.border,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
                     {idx === 0 ? (
-                      <Flame size={20} color="#16A34A" />
+                      <Flame size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
                     ) : (
-                      <MapPin size={20} color={COLORS.gray[500]} />
+                      <MapPin size={20} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
                     )}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                       {area.district}
                       {area.city ? `, ${area.city}` : ''}
                     </Text>
-                    <Text style={{ fontSize: fs(12.5), color: tc.textMuted, marginTop: 2 }}>
+                    <Text
+                      style={{
+                        fontSize: fs(12.5),
+                        color: PALETTE.inkMuted,
+                        marginTop: 2,
+                        ...TABULAR_NUMS,
+                      }}
+                    >
                       {area.open_jobs} {t('demand_map.jobs_waiting_quotes')}
                       {area.fixed_price_jobs
                         ? ` · ${t('demand_map.fixed_price_count', { count: area.fixed_price_jobs })}`
                         : ''}
                     </Text>
                   </View>
-                  <MapPin size={18} color={isFocused ? COLORS.primary : COLORS.gray[300]} />
+                  <MapPin
+                    size={18}
+                    color={isFocused ? PALETTE.brand : PALETTE.borderStrong}
+                    strokeWidth={ICON_STROKE}
+                  />
                 </Card>
               </TouchableOpacity>
             );

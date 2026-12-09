@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Send, Headset } from 'lucide-react-native';
+import { Send, Headset } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import Toast from 'react-native-toast-message';
 import { useAuthStore } from '@/stores/auth.store';
@@ -28,7 +28,13 @@ import {
 import { useSupportSocket } from '@/hooks/use-socket';
 import { getSupportFaqs } from '@/components/common/support-faq';
 import { useTranslation } from '@/hooks/use-i18n';
-import { COLORS, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  COLORS,
+  PALETTE,
+  ScreenHeader,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 
 // Bong bóng cục bộ (FAQ tĩnh, không lưu server)
 interface LocalBubble {
@@ -184,57 +190,28 @@ export default function SupportChatScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Header ─────────────────────────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 12,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/help-center'))}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 14,
-            backgroundColor: COLORS.primaryLight,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Headset size={21} color={COLORS.primaryDark} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
-            {t('support_title')}
-          </Text>
-          <Text style={{ fontSize: fs(11.5), color: COLORS.success, fontWeight: '700' }}>
-            {t('support_online')}
-          </Text>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={t('support_title')}
+        subtitle={t('support_online')}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/help-center'))}
+        right={
+          <View
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              backgroundColor: PALETTE.brandTint,
+              borderWidth: 1,
+              borderColor: PALETTE.brandBorder,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Headset size={19} color={PALETTE.brand} />
+          </View>
+        }
+      />
 
       {isLoading ? (
         <LoadingSpinner />

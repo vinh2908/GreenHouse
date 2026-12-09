@@ -3,22 +3,77 @@ import { translate } from '../services/i18n';
 
 export const JOB_STATUS_CONFIG: Record<
   string,
-  { label: string; color: string; textColor: string }
+  { label: string; color: string; textColor: string; borderColor?: string }
 > = {
-  draft: { label: 'Bản nháp', color: '#F3F4F6', textColor: '#6B7280' },
-  open: { label: 'Đang tìm thợ', color: '#EFF6FF', textColor: '#1D4ED8' },
-  receiving_quotes: { label: 'Có báo giá', color: '#F5F3FF', textColor: '#6D28D9' },
-  quote_selected: { label: 'Chờ thợ xác nhận', color: '#FFF7ED', textColor: '#C2410C' },
-  confirmed: { label: 'Đã nhận đơn', color: '#FFF7ED', textColor: '#C2410C' },
-  helper_on_the_way: { label: 'Đang di chuyển', color: '#FEF3C7', textColor: '#92400E' },
-  helper_arrived: { label: 'Đã đến nơi', color: '#ECFDF5', textColor: '#065F46' },
-  in_progress: { label: 'Đang thực hiện', color: '#F0FDF4', textColor: '#166534' },
-  pending_review: { label: 'Chờ nghiệm thu', color: '#EFF6FF', textColor: '#1E40AF' },
-  completed: { label: 'Hoàn tất', color: '#ECFDF5', textColor: '#065F46' },
-  cancelled: { label: 'Đã hủy', color: '#FEF2F2', textColor: '#991B1B' },
-  disputed: { label: 'Đang tranh chấp', color: '#FEF2F2', textColor: '#991B1B' },
-  refunded: { label: 'Đã hoàn tiền', color: '#F3F4F6', textColor: '#374151' },
-  expired: { label: 'Hết hạn', color: '#F3F4F6', textColor: '#6B7280' },
+  draft: { label: 'Bản nháp', color: '#F1F2EE', textColor: '#525C69', borderColor: '#E5E7E1' },
+  open: { label: 'Đang tìm thợ', color: '#F0FDFA', textColor: '#0F766E', borderColor: '#99F6E4' },
+  receiving_quotes: {
+    label: 'Có báo giá',
+    color: '#F0FDFA',
+    textColor: '#115E59',
+    borderColor: '#99F6E4',
+  },
+  quote_selected: {
+    label: 'Chờ thợ xác nhận',
+    color: '#FFFBEB',
+    textColor: '#92400E',
+    borderColor: '#FDE68A',
+  },
+  confirmed: {
+    label: 'Đã nhận đơn',
+    color: '#ECFDF5',
+    textColor: '#15803D',
+    borderColor: '#BBF7D0',
+  },
+  helper_on_the_way: {
+    label: 'Đang di chuyển',
+    color: '#FFFBEB',
+    textColor: '#B45309',
+    borderColor: '#FDE68A',
+  },
+  helper_arrived: {
+    label: 'Đã đến nơi',
+    color: '#ECFDF5',
+    textColor: '#14532D',
+    borderColor: '#86EFAC',
+  },
+  in_progress: {
+    label: 'Đang thực hiện',
+    color: '#F0FDF4',
+    textColor: '#15803D',
+    borderColor: '#BBF7D0',
+  },
+  pending_review: {
+    label: 'Chờ nghiệm thu',
+    color: '#F0FDFA',
+    textColor: '#0F766E',
+    borderColor: '#99F6E4',
+  },
+  completed: {
+    label: 'Hoàn tất',
+    color: '#ECFDF5',
+    textColor: '#166534',
+    borderColor: '#BBF7D0',
+  },
+  cancelled: {
+    label: 'Đã hủy',
+    color: '#FEF2F2',
+    textColor: '#991B1B',
+    borderColor: '#FECACA',
+  },
+  disputed: {
+    label: 'Đang tranh chấp',
+    color: '#FEF2F2',
+    textColor: '#991B1B',
+    borderColor: '#FECACA',
+  },
+  refunded: {
+    label: 'Đã hoàn tiền',
+    color: '#F1F2EE',
+    textColor: '#374151',
+    borderColor: '#D0D4CA',
+  },
+  expired: { label: 'Hết hạn', color: '#F1F2EE', textColor: '#525C69', borderColor: '#E5E7E1' },
 };
 
 export function jobStatusBadgeLabel(

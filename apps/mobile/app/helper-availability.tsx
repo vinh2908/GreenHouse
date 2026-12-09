@@ -2,11 +2,22 @@ import { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Switch } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Trash2, Plus } from 'lucide-react-native';
+import { Trash2, Plus } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useMyAvailability, useUpdateAvailability } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
-import { Button, Card, COLORS, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Card,
+  COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  FilterChip,
+  LoadingSpinner,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 import { TimeDropdownPicker } from '@/components/common/time-dropdown-picker';
 
 // JS getDay(): 0 = Chủ nhật … 6 = Thứ 7
@@ -168,27 +179,11 @@ export default function HelperAvailabilityScreen() {
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity activeOpacity={0.7} onPress={handleBack}>
-          <ArrowLeft size={22} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {lang === 'en' ? 'Working Schedule' : 'Lịch làm việc'}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Working Schedule' : 'Lịch làm việc'}
+        onBack={handleBack}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -196,10 +191,10 @@ export default function HelperAvailabilityScreen() {
       >
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+            <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
               {lang === 'en' ? 'Enable Working Schedule' : 'Bật lịch làm việc'}
             </Text>
-            <Text style={{ fontSize: fs(13), color: tc.textMuted, marginTop: 2, lineHeight: 19 }}>
+            <Text style={{ fontSize: fs(13), color: PALETTE.inkMuted, marginTop: 2, lineHeight: 19 }}>
               {lang === 'en'
                 ? 'When enabled, you only see & get notified for jobs during your working days/hours. When disabled, you receive all jobs as usual.'
                 : 'Khi bật, bạn chỉ thấy & được thông báo các đơn rơi vào ngày/giờ làm việc của mình. Khi tắt, bạn nhận mọi đơn như trước.'}
@@ -208,41 +203,25 @@ export default function HelperAvailabilityScreen() {
           <Switch
             value={enabled}
             onValueChange={handleToggleEnabled}
-            trackColor={{ false: COLORS.gray[300], true: COLORS.primary }}
+            trackColor={{ false: PALETTE.borderStrong, true: PALETTE.brandVivid }}
             thumbColor="#fff"
           />
         </Card>
 
         <Card style={{ gap: 12 }}>
-          <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+          <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
             {lang === 'en' ? 'Working Days of Week' : 'Ngày làm việc trong tuần'}
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {dayChips.map(({ day, label }) => {
               const active = days.includes(day);
               return (
-                <TouchableOpacity
+                <FilterChip
                   key={day}
-                  activeOpacity={0.8}
+                  label={label}
+                  active={active}
                   onPress={() => toggleDay(day)}
-                  style={{
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    borderRadius: 999,
-                    borderWidth: 1.5,
-                    borderColor: active ? COLORS.primary : COLORS.gray[200],
-                    backgroundColor: active ? COLORS.primaryLight : '#fff',
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontWeight: '800',
-                      color: active ? COLORS.primaryDark : COLORS.gray[600],
-                    }}
-                  >
-                    {label}
-                  </Text>
-                </TouchableOpacity>
+                />
               );
             })}
           </View>

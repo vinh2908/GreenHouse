@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Switch, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Bell, Tag, Volume2, Shield, Smartphone } from 'lucide-react-native';
+import { Bell, Tag, Volume2, Shield, Smartphone } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { useTranslation } from '@/hooks/use-i18n';
@@ -11,6 +11,8 @@ import { useAuthStore } from '@/stores/auth.store';
 import {
   Card,
   COLORS,
+  PALETTE,
+  ScreenHeader,
   Separator,
   LoadingSpinner,
   ErrorState,
@@ -135,47 +137,11 @@ export default function NotificationSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Bar ──────────────────────────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: fs(18),
-            fontWeight: '800',
-            color: tc.text,
-            marginLeft: 12,
-            flex: 1,
-          }}
-        >
-          {lang === 'en' ? 'Notification Settings' : 'Cài đặt thông báo'}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Notification Settings' : 'Cài đặt thông báo'}
+        onBack={handleBack}
+      />
 
       {!isAuth ? (
         <EmptyState

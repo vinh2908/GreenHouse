@@ -38,6 +38,11 @@ import {
   Card,
   Button,
   COLORS,
+  PALETTE,
+  RADII,
+  SHADOWS,
+  TABULAR_NUMS,
+  ICON_STROKE,
   LoadingSpinner,
   Separator,
   PriceText,
@@ -274,75 +279,88 @@ export default function HelperEarningsScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
       >
-        {/* ── Wallet header (Safe Insets) ─────────────────────────────── */}
+        {/* ── Wallet Hero Header (Safe Insets) ────────────────────────── */}
         <View
           style={{
-            backgroundColor: COLORS.primary,
-            paddingHorizontal: 24,
-            paddingTop: Math.max(insets.top + 8, 24),
-            paddingBottom: 60,
-            borderBottomLeftRadius: 32,
-            borderBottomRightRadius: 32,
+            backgroundColor: PALETTE.surface,
+            paddingHorizontal: 16,
+            paddingTop: Math.max(insets.top + 8, 20),
+            paddingBottom: 16,
+            borderBottomWidth: 1,
+            borderBottomColor: PALETTE.border,
           }}
         >
-          <Text
+          <View
             style={{
-              color: 'rgba(255,255,255,0.75)',
-              fontSize: fs(13),
-              marginBottom: 4,
-              fontWeight: '600',
+              backgroundColor: PALETTE.surfaceDark,
+              borderRadius: RADII.xl,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: '#1F3A2B',
+              ...SHADOWS.card,
             }}
           >
-            {t('earn_wallet_balance_label')}
-          </Text>
-          <PriceText
-            amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
-            size={36}
-            color="#fff"
-          />
-          {/* R13-N1: phí sàn tiền mặt còn nợ — trừ dần từ thu nhập sau
-              này; hiển thị để thợ không bất ngờ khi rút tiền bị trừ. */}
-          {(wallet?.commission_debt ?? 0) > 0 && (
             <Text
               style={{
-                color: 'rgba(255,255,255,0.8)',
-                fontSize: fs(12),
-                marginTop: 4,
-                fontWeight: '600',
+                color: 'rgba(255,255,255,0.72)',
+                fontSize: fs(12.5),
+                marginBottom: 6,
+                fontWeight: '700',
+                letterSpacing: 0.4,
+                textTransform: 'uppercase',
               }}
             >
-              {lang === 'en'
-                ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫ — deducted from future earnings`
-                : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — sẽ trừ dần từ thu nhập sau này`}
+              {t('earn_wallet_balance_label')}
             </Text>
-          )}
-          <Text
-            style={{
-              color: 'rgba(255,255,255,0.8)',
-              fontSize: fs(13),
-              marginTop: 6,
-              fontWeight: '500',
-            }}
-          >
-            {t('earn_total_received')} {fmt(wallet?.total_earned ?? 0)}₫
-          </Text>
+            <PriceText
+              amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
+              size={32}
+              color="#fff"
+            />
+            {(wallet?.commission_debt ?? 0) > 0 && (
+              <Text
+                style={{
+                  color: '#FDE68A',
+                  fontSize: fs(12),
+                  marginTop: 6,
+                  fontWeight: '600',
+                  ...TABULAR_NUMS,
+                }}
+              >
+                {lang === 'en'
+                  ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫ — deducted from future earnings`
+                  : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — sẽ trừ dần từ thu nhập sau này`}
+              </Text>
+            )}
+            <Text
+              style={{
+                color: '#86EFAC',
+                fontSize: fs(13),
+                marginTop: 8,
+                fontWeight: '600',
+                ...TABULAR_NUMS,
+              }}
+            >
+              {t('earn_total_received')} {fmt(wallet?.total_earned ?? 0)}₫
+            </Text>
+          </View>
         </View>
 
         {/* ── Stats ─────────────────────────────────────────────────── */}
-        <View style={{ paddingHorizontal: 16, marginTop: -28 }}>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Card style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-              <TrendingUp size={22} color={COLORS.success} />
-              <PriceText amount={wallet?.total_earned ?? 0} size={14} color={tc.text} />
+        <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Card style={{ flex: 1, alignItems: 'center', gap: 6, padding: 14 }}>
+              <TrendingUp size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+              <PriceText amount={wallet?.total_earned ?? 0} size={15} color={PALETTE.ink} />
               <Text
                 style={{
-                  fontSize: fs(11),
-                  color: tc.textMuted,
+                  fontSize: fs(11.5),
+                  color: PALETTE.inkMuted,
                   textAlign: 'center',
                   fontWeight: '600',
                 }}
@@ -350,13 +368,13 @@ export default function HelperEarningsScreen() {
                 {t('earn_total_income')}
               </Text>
             </Card>
-            <Card style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-              <ArrowDownCircle size={22} color={COLORS.secondary} />
-              <PriceText amount={wallet?.total_withdrawn ?? 0} size={14} color={tc.text} />
+            <Card style={{ flex: 1, alignItems: 'center', gap: 6, padding: 14 }}>
+              <ArrowDownCircle size={20} color={PALETTE.info} strokeWidth={ICON_STROKE} />
+              <PriceText amount={wallet?.total_withdrawn ?? 0} size={15} color={PALETTE.ink} />
               <Text
                 style={{
-                  fontSize: fs(11),
-                  color: tc.textMuted,
+                  fontSize: fs(11.5),
+                  color: PALETTE.inkMuted,
                   textAlign: 'center',
                   fontWeight: '600',
                 }}

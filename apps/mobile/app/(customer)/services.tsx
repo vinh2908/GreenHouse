@@ -11,7 +11,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ChevronLeft,
   Search,
   Sparkles,
   Zap,
@@ -33,7 +32,19 @@ import { useServices } from '@/hooks/use-api';
 import { formatCurrency, I18nKey } from '@/services/i18n';
 import { removeVietnameseDiacritics } from '@/utils/search';
 import { buildServicePrefill } from '@/utils/service-prefill';
-import { COLORS, useThemeColors } from '@/components/ui';
+import {
+  Badge,
+  EmptyState,
+  FilterChip,
+  PALETTE,
+  RADII,
+  SHADOWS,
+  ScreenHeader,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  TOUCH_MIN,
+  useThemeColors,
+} from '@/components/ui';
 
 export interface ServiceItem {
   id: string;
@@ -322,61 +333,11 @@ export default function AllServicesScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Header Bar ── */}
-      <View
-        style={{
-          paddingTop: Math.max(insets.top + 8, 20),
-          paddingBottom: 14,
-          paddingHorizontal: 16,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => router.back()}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              backgroundColor: tc.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <ChevronLeft size={20} color={tc.text} />
-          </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ fontSize: 15.5, fontWeight: '700', color: tc.text }}>
-              {lang === 'en' ? 'All Services' : 'Tất cả dịch vụ'}
-            </Text>
-            <View
-              style={{
-                backgroundColor: '#ECFDF5',
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                borderRadius: 12,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: '700',
-                  color: '#059669',
-                }}
-              >
-                {filteredServices.length}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'All Services' : 'Tất cả dịch vụ'}
+        right={<Badge tone="brand" label={String(filteredServices.length)} pill />}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -392,24 +353,24 @@ export default function AllServicesScreen() {
         {/* ── Search Input ── */}
         <View
           style={{
-            backgroundColor: tc.subtle,
-            borderRadius: 12,
+            backgroundColor: PALETTE.surface,
+            borderRadius: RADII.md,
             borderWidth: 1,
-            borderColor: tc.border,
+            borderColor: PALETTE.borderStrong,
             flexDirection: 'row',
             alignItems: 'center',
             paddingHorizontal: 14,
-            height: 44,
+            minHeight: TOUCH_MIN + 2,
             marginBottom: 14,
           }}
         >
-          <Search size={17} color={tc.textMuted} />
+          <Search size={18} color={PALETTE.inkSubtle} strokeWidth={ICON_STROKE} />
           <TextInput
             style={{
               flex: 1,
-              marginLeft: 8,
-              fontSize: 13,
-              color: tc.text,
+              marginLeft: 10,
+              fontSize: 14,
+              color: PALETTE.ink,
               paddingVertical: Platform.OS === 'ios' ? 10 : 8,
             }}
             placeholder={
@@ -417,7 +378,7 @@ export default function AllServicesScreen() {
                 ? 'Search cleaning, electrician, cooking...'
                 : 'Tìm dịch vụ dọn nhà, sửa điện, nấu ăn...'
             }
-            placeholderTextColor={tc.textMuted}
+            placeholderTextColor={PALETTE.inkSubtle}
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -426,9 +387,9 @@ export default function AllServicesScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => setSearchQuery('')}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <X size={16} color="#64748B" />
+              <X size={16} color={PALETTE.inkMuted} strokeWidth={2} />
             </TouchableOpacity>
           )}
         </View>
@@ -442,32 +403,15 @@ export default function AllServicesScreen() {
           {CATEGORIES.map(cat => {
             const isSelected = selectedCategory === cat.key && !searchQuery.trim();
             return (
-              <TouchableOpacity
+              <FilterChip
                 key={cat.key}
-                activeOpacity={0.8}
+                label={t(cat.labelKey)}
+                active={isSelected}
                 onPress={() => {
                   setSelectedCategory(cat.key);
                   if (searchQuery.trim()) setSearchQuery('');
                 }}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 9999,
-                  backgroundColor: isSelected ? '#059669' : tc.subtle,
-                  borderWidth: 1,
-                  borderColor: isSelected ? '#059669' : tc.border,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? '700' : '500',
-                    color: isSelected ? '#FFFFFF' : tc.textSecondary,
-                  }}
-                >
-                  {t(cat.labelKey)}
-                </Text>
-              </TouchableOpacity>
+              />
             );
           })}
         </ScrollView>
@@ -476,69 +420,27 @@ export default function AllServicesScreen() {
         {filteredServices.length === 0 ? (
           <View
             style={{
-              backgroundColor: tc.surface,
-              borderRadius: 20,
+              backgroundColor: PALETTE.surface,
+              borderRadius: RADII.lg,
               borderWidth: 1,
-              borderColor: tc.border,
-              padding: 24,
-              alignItems: 'center',
-              marginTop: 10,
+              borderColor: PALETTE.border,
+              marginTop: 8,
             }}
           >
-            <View
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 26,
-                backgroundColor: tc.subtle,
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginBottom: 12,
-              }}
-            >
-              <Search size={24} color={tc.textMuted} />
-            </View>
-            <Text
-              style={{
-                fontSize: 14.5,
-                fontWeight: '700',
-                color: tc.text,
-                textAlign: 'center',
-              }}
-            >
-              {lang === 'en' ? 'No matching services found' : 'Không tìm thấy dịch vụ phù hợp'}
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                color: '#64748B',
-                textAlign: 'center',
-                marginTop: 6,
-                marginBottom: 16,
-              }}
-            >
-              {lang === 'en'
-                ? 'Try another search term or choose "Custom Service" to post any request.'
-                : 'Thử tìm từ khóa khác hoặc chọn "Dịch vụ khác" để tự đăng việc theo ý bạn.'}
-            </Text>
-
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
+            <EmptyState
+              icon={<Search size={28} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
+              title={lang === 'en' ? 'No matching services found' : 'Không tìm thấy dịch vụ phù hợp'}
+              subtitle={
+                lang === 'en'
+                  ? 'Try another search term or choose "Custom Service" to post any request.'
+                  : 'Thử tìm từ khóa khác hoặc chọn "Dịch vụ khác" để tự đăng việc theo ý bạn.'
+              }
+              action={lang === 'en' ? 'Select Custom Service' : 'Chọn Dịch vụ khác'}
+              onAction={() => {
                 const customSvc = SERVICES_CATALOG.find(s => s.isCustom);
                 if (customSvc) handleSelectService(customSvc);
               }}
-              style={{
-                backgroundColor: '#059669',
-                paddingVertical: 10,
-                paddingHorizontal: 18,
-                borderRadius: 9999,
-              }}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#FFFFFF' }}>
-                {lang === 'en' ? 'Select Custom Service' : 'Chọn Dịch vụ khác'}
-              </Text>
-            </TouchableOpacity>
+            />
           </View>
         ) : (
           <View
@@ -571,45 +473,21 @@ export default function AllServicesScreen() {
                   onPress={() => handleSelectService(svc)}
                   style={{
                     width: cardWidth,
-                    minHeight: 126,
-                    backgroundColor: isCustom ? '#ECFDF5' : tc.surface,
-                    borderRadius: 20,
-                    borderWidth: 1.5,
-                    borderColor: isCustom ? '#86EFAC' : tc.border,
+                    minHeight: 132,
+                    backgroundColor: isCustom ? PALETTE.brandTint : PALETTE.surface,
+                    borderRadius: RADII.lg,
+                    borderWidth: 1,
+                    borderColor: isCustom ? PALETTE.brandBorder : PALETTE.border,
                     padding: 14,
                     justifyContent: 'space-between',
                     position: 'relative',
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.03,
-                    shadowRadius: 6,
-                    elevation: 1,
+                    ...SHADOWS.card,
                   }}
                 >
                   {/* Badge Mới cho Dịch vụ khác */}
                   {isCustom && (
-                    <View
-                      style={{
-                        position: 'absolute',
-                        top: 10,
-                        right: 10,
-                        backgroundColor: '#DCFCE7',
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: '#86EFAC',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 9.5,
-                          fontWeight: '800',
-                          color: '#059669',
-                        }}
-                      >
-                        {t('badge_new')}
-                      </Text>
+                    <View style={{ position: 'absolute', top: 10, right: 10 }}>
+                      <Badge tone="brand" size="sm" label={t('badge_new')} />
                     </View>
                   )}
 
@@ -618,8 +496,10 @@ export default function AllServicesScreen() {
                     style={{
                       width: 44,
                       height: 44,
-                      borderRadius: 14,
+                      borderRadius: RADII.md,
                       backgroundColor: svc.pastelBg,
+                      borderWidth: 1,
+                      borderColor: PALETTE.border,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
@@ -631,13 +511,13 @@ export default function AllServicesScreen() {
                   </View>
 
                   {/* Name and Price */}
-                  <View style={{ marginTop: 8 }}>
+                  <View style={{ marginTop: 10 }}>
                     <Text
                       style={{
-                        fontSize: 13,
+                        fontSize: 13.5,
                         fontWeight: '700',
-                        color: tc.text,
-                        lineHeight: 17,
+                        color: PALETTE.ink,
+                        lineHeight: 18,
                       }}
                       numberOfLines={2}
                     >
@@ -646,10 +526,11 @@ export default function AllServicesScreen() {
 
                     <Text
                       style={{
-                        fontSize: 11.5,
-                        fontWeight: '600',
-                        color: isCustom ? '#059669' : tc.textMuted,
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: isCustom ? PALETTE.brand : PALETTE.inkMuted,
                         marginTop: 4,
+                        ...TABULAR_NUMS,
                       }}
                       numberOfLines={1}
                     >

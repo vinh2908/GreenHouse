@@ -2,12 +2,21 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Check, Star } from 'lucide-react-native';
+import { Check, Star } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useFavorites, useAddresses, useServices, useCreateMonthlyContract } from '@/hooks/use-api';
 import { vnDateKey } from '@/utils/date-format';
 import { useTranslation } from '@/hooks/use-i18n';
-import { Avatar, Button, Card, COLORS, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Avatar,
+  Button,
+  Card,
+  COLORS,
+  PALETTE,
+  ScreenHeader,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 import { locationService } from '@/services/location.service';
 import { resolveMonthlyContractCity } from '@/utils/monthly-contract-city';
 
@@ -260,48 +269,18 @@ export default function MonthlyContractCreateScreen() {
   } as const;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace('/monthly-contracts')
-          }
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'Hire Helper by Month' : 'Thuê giúp việc theo tháng'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? 'Helper will review the contract before it takes effect'
-              : 'Thợ sẽ duyệt hợp đồng trước khi có hiệu lực'}
-          </Text>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Hire Helper by Month' : 'Thuê giúp việc theo tháng'}
+        subtitle={
+          lang === 'en'
+            ? 'Helper will review the contract before it takes effect'
+            : 'Thợ sẽ duyệt hợp đồng trước khi có hiệu lực'
+        }
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace('/monthly-contracts')
+        }
+      />
 
       <ScrollView
         ref={scrollRef}

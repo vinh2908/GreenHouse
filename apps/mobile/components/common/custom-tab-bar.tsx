@@ -4,7 +4,7 @@ import { View, Text, Platform, StyleSheet, useWindowDimensions } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Home, Clock, MessageSquare, User, Plus, Briefcase, TrendingUp } from 'lucide-react-native';
-import { COLORS, useThemeColors } from '@/components/ui';
+import { COLORS, PALETTE, SHADOWS, TABULAR_NUMS, useThemeColors } from '@/components/ui';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { useConversations } from '@/hooks/use-api';
 import { ScalePressable } from '@/components/common/scale-pressable';
@@ -202,51 +202,51 @@ export function CustomTabBar({
           if (route.name === 'dashboard') label = t('tab_overview');
           if (route.name === 'earnings') label = t('tab_earnings');
 
-          const iconColor = isFocused ? COLORS.primary : COLORS.gray[400];
+          const iconColor = isFocused ? PALETTE.brand : PALETTE.inkSubtle;
           const iconSize = dims.iconSize;
 
           const renderIcon = () => {
             switch (route.name) {
               case 'home':
                 return (
-                  <Home size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.4 : 1.8} />
+                  <Home size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.25 : 1.8} />
                 );
               case 'jobs':
                 return mode === 'helper' ? (
                   <Briefcase
                     size={iconSize}
                     color={iconColor}
-                    strokeWidth={isFocused ? 2.4 : 1.8}
+                    strokeWidth={isFocused ? 2.25 : 1.8}
                   />
                 ) : (
-                  <Clock size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.4 : 1.8} />
+                  <Clock size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.25 : 1.8} />
                 );
               case 'messages':
                 return (
                   <MessageSquare
                     size={iconSize}
                     color={iconColor}
-                    strokeWidth={isFocused ? 2.4 : 1.8}
+                    strokeWidth={isFocused ? 2.25 : 1.8}
                   />
                 );
               case 'profile':
                 return (
-                  <User size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.4 : 1.8} />
+                  <User size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.25 : 1.8} />
                 );
               case 'dashboard':
                 return (
-                  <Home size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.4 : 1.8} />
+                  <Home size={iconSize} color={iconColor} strokeWidth={isFocused ? 2.25 : 1.8} />
                 );
               case 'earnings':
                 return (
                   <TrendingUp
                     size={iconSize}
                     color={iconColor}
-                    strokeWidth={isFocused ? 2.4 : 1.8}
+                    strokeWidth={isFocused ? 2.25 : 1.8}
                   />
                 );
               default:
-                return <Home size={iconSize} color={iconColor} />;
+                return <Home size={iconSize} color={iconColor} strokeWidth={1.8} />;
             }
           };
 
@@ -257,14 +257,23 @@ export function CustomTabBar({
               onPress={onPress}
               style={styles.tabItem}
             >
-              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+              <View
+                style={{
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: isFocused ? PALETTE.brandTint : 'transparent',
+                }}
+              >
                 {renderIcon()}
                 {route.name === 'messages' && unreadMessagesCount > 0 && (
                   <View
                     style={{
                       position: 'absolute',
-                      top: -4,
-                      right: -10,
+                      top: -2,
+                      right: 2,
                       backgroundColor: COLORS.error,
                       borderRadius: 999,
                       minWidth: 16,
@@ -272,31 +281,22 @@ export function CustomTabBar({
                       paddingHorizontal: 4,
                       alignItems: 'center',
                       justifyContent: 'center',
+                      borderWidth: 1.5,
+                      borderColor: '#FFFFFF',
                     }}
                   >
                     <Text
                       style={{
                         color: '#FFFFFF',
-                        fontSize: fs(10),
+                        fontSize: fs(9.5),
                         fontWeight: '800',
-                        lineHeight: 12,
+                        lineHeight: 11,
+                        ...TABULAR_NUMS,
                       }}
                     >
                       {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
                     </Text>
                   </View>
-                )}
-                {isFocused && (
-                  <View
-                    style={{
-                      width: 4,
-                      height: 4,
-                      borderRadius: 8,
-                      backgroundColor: COLORS.primary,
-                      marginTop: 2,
-                      marginBottom: -6,
-                    }}
-                  />
                 )}
               </View>
               <Text
@@ -305,8 +305,8 @@ export function CustomTabBar({
                   {
                     fontSize: fs(dims.tabFontSize),
                     letterSpacing: dims.letterSpacing,
-                    color: isFocused ? COLORS.primary : tc.textMuted,
-                    fontWeight: isFocused ? '800' : '600',
+                    color: isFocused ? PALETTE.brand : PALETTE.inkMuted,
+                    fontWeight: isFocused ? '700' : '500',
                   },
                 ]}
                 numberOfLines={1}
@@ -335,17 +335,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0, 0, 0, 0.05)',
+    borderTopColor: PALETTE.border,
     paddingBottom: Platform.OS === 'ios' ? 24 : 8,
     paddingTop: 6,
     paddingHorizontal: 4,
     maxWidth: 640,
     width: '100%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 12,
+    ...SHADOWS.sticky,
   },
   tabItem: {
     flex: 1,
@@ -357,7 +353,7 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: fs(10),
-    marginTop: 2,
+    marginTop: 1,
     textAlign: 'center',
   },
   centerTabContainer: {
@@ -371,21 +367,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerIconWrapper: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: PALETTE.brand,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3.5,
+    borderWidth: 3,
     borderColor: '#FFFFFF',
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
-    elevation: 8,
+    ...SHADOWS.cta,
   },
   centerLabel: {
     fontSize: fs(10),
-    fontWeight: '800',
-    color: COLORS.primary,
+    fontWeight: '700',
+    color: PALETTE.brand,
     marginTop: 2,
     textAlign: 'center',
   },

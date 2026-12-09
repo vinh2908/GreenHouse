@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,7 +9,7 @@ import Toast from 'react-native-toast-message';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
 import { useSwitchRole } from '@/hooks/use-api';
-import { Button, Card, COLORS, useThemeColors } from '@/components/ui';
+import { Button, Card, PALETTE, RADII, ICON_STROKE, useThemeColors } from '@/components/ui';
 
 export default function SelectRoleScreen() {
   const router = useRouter();
@@ -75,46 +75,49 @@ export default function SelectRoleScreen() {
   };
 
   const insets = useSafeAreaInsets();
+  void tc;
 
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: tc.surface,
+        backgroundColor: PALETTE.canvas,
         paddingTop: Math.max(insets.top, 16),
         paddingBottom: Math.max(insets.bottom, 16),
       }}
     >
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'space-between' }}
+        contentContainerStyle={{ flexGrow: 1, padding: 20, justifyContent: 'space-between' }}
       >
         <View>
           {/* Header */}
-          <View style={{ alignItems: 'center', marginTop: 20, marginBottom: 32 }}>
+          <View style={{ alignItems: 'center', marginTop: 12, marginBottom: 28 }}>
             <View
               style={{
-                width: 64,
-                height: 64,
-                borderRadius: 14,
-                backgroundColor: COLORS.primary,
+                width: 68,
+                height: 68,
+                borderRadius: RADII.lg,
+                backgroundColor: PALETTE.brandTint,
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
                 alignItems: 'center',
                 justifyContent: 'center',
-                marginBottom: 16,
-                shadowColor: COLORS.primary,
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.3,
-                shadowRadius: 12,
-                elevation: 6,
+                marginBottom: 14,
               }}
             >
-              <Text style={{ color: '#fff', fontSize: fs(28), fontWeight: '800' }}>G</Text>
+              <Image
+                source={require('../../assets/images/logo.png')}
+                style={{ width: 56, height: 56, borderRadius: RADII.md }}
+                resizeMode="contain"
+              />
             </View>
             <Text
               style={{
-                fontSize: fs(24),
+                fontSize: fs(23),
                 fontWeight: '800',
-                color: tc.text,
+                color: PALETTE.ink,
                 textAlign: 'center',
+                letterSpacing: -0.4,
               }}
             >
               {lang === 'en'
@@ -123,8 +126,8 @@ export default function SelectRoleScreen() {
             </Text>
             <Text
               style={{
-                fontSize: fs(15),
-                color: tc.textMuted,
+                fontSize: fs(14.5),
+                color: PALETTE.inkSecondary,
                 textAlign: 'center',
                 marginTop: 8,
                 lineHeight: 22,
@@ -133,7 +136,7 @@ export default function SelectRoleScreen() {
               {lang === 'en'
                 ? 'How would you like to use Green House?\n'
                 : 'Bạn muốn sử dụng Green House như thế nào?\n'}
-              <Text style={{ fontSize: fs(13), color: tc.textMuted }}>
+              <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted }}>
                 {lang === 'en'
                   ? '(You can switch anytime in settings)'
                   : '(Bạn có thể chuyển đổi linh hoạt bất kỳ lúc nào)'}
@@ -142,16 +145,15 @@ export default function SelectRoleScreen() {
           </View>
 
           {/* Role Cards */}
-          <View style={{ gap: 16 }}>
+          <View style={{ gap: 14 }}>
             {/* Customer Option */}
             <TouchableOpacity activeOpacity={0.85} onPress={() => setSelectedRole('customer')}>
               <Card
+                variant={selectedRole === 'customer' ? 'accent' : 'default'}
+                padding="lg"
                 style={{
-                  borderWidth: 2,
-                  borderColor: selectedRole === 'customer' ? COLORS.primary : COLORS.gray[200],
-                  backgroundColor: selectedRole === 'customer' ? COLORS.primaryLight : '#fff',
-                  padding: 20,
-                  borderRadius: 14,
+                  borderWidth: selectedRole === 'customer' ? 2 : 1,
+                  borderColor: selectedRole === 'customer' ? PALETTE.brand : PALETTE.border,
                   gap: 12,
                 }}
               >
@@ -164,42 +166,49 @@ export default function SelectRoleScreen() {
                 >
                   <View
                     style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: 14,
-                      backgroundColor: selectedRole === 'customer' ? '#fff' : COLORS.gray[100],
+                      width: 48,
+                      height: 48,
+                      borderRadius: RADII.md,
+                      backgroundColor:
+                        selectedRole === 'customer' ? PALETTE.surface : PALETTE.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor:
+                        selectedRole === 'customer' ? PALETTE.brandBorder : PALETTE.border,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
                     <Home
-                      size={28}
-                      color={selectedRole === 'customer' ? COLORS.primary : COLORS.gray[600]}
+                      size={24}
+                      color={selectedRole === 'customer' ? PALETTE.brand : PALETTE.inkMuted}
+                      strokeWidth={ICON_STROKE}
                     />
                   </View>
                   <View
                     style={{
                       width: 24,
                       height: 24,
-                      borderRadius: 14,
+                      borderRadius: RADII.pill,
                       borderWidth: 2,
-                      borderColor: selectedRole === 'customer' ? COLORS.primary : COLORS.gray[300],
+                      borderColor:
+                        selectedRole === 'customer' ? PALETTE.brand : PALETTE.borderStrong,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: selectedRole === 'customer' ? COLORS.primary : 'transparent',
+                      backgroundColor:
+                        selectedRole === 'customer' ? PALETTE.brand : 'transparent',
                     }}
                   >
-                    {selectedRole === 'customer' && <CheckCircle2 size={18} color="#fff" />}
+                    {selectedRole === 'customer' && <CheckCircle2 size={16} color="#fff" />}
                   </View>
                 </View>
                 <View>
-                  <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text }}>
+                  <Text style={{ fontSize: fs(17), fontWeight: '800', color: PALETTE.ink }}>
                     {lang === 'en' ? 'I need services' : 'Tôi cần thuê dịch vụ'}
                   </Text>
                   <Text
                     style={{
-                      fontSize: fs(14),
-                      color: tc.textSecondary,
+                      fontSize: fs(13.5),
+                      color: PALETTE.inkSecondary,
                       marginTop: 4,
                       lineHeight: 20,
                     }}
@@ -215,12 +224,11 @@ export default function SelectRoleScreen() {
             {/* Helper / Worker Option */}
             <TouchableOpacity activeOpacity={0.85} onPress={() => setSelectedRole('helper')}>
               <Card
+                variant={selectedRole === 'helper' ? 'accent' : 'default'}
+                padding="lg"
                 style={{
-                  borderWidth: 2,
-                  borderColor: selectedRole === 'helper' ? COLORS.primary : COLORS.gray[200],
-                  backgroundColor: selectedRole === 'helper' ? COLORS.primaryLight : '#fff',
-                  padding: 20,
-                  borderRadius: 14,
+                  borderWidth: selectedRole === 'helper' ? 2 : 1,
+                  borderColor: selectedRole === 'helper' ? PALETTE.brand : PALETTE.border,
                   gap: 12,
                 }}
               >
@@ -233,42 +241,48 @@ export default function SelectRoleScreen() {
                 >
                   <View
                     style={{
-                      width: 52,
-                      height: 52,
-                      borderRadius: 14,
-                      backgroundColor: selectedRole === 'helper' ? '#fff' : COLORS.gray[100],
+                      width: 48,
+                      height: 48,
+                      borderRadius: RADII.md,
+                      backgroundColor:
+                        selectedRole === 'helper' ? PALETTE.surface : PALETTE.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor:
+                        selectedRole === 'helper' ? PALETTE.brandBorder : PALETTE.border,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
                     <Wrench
-                      size={28}
-                      color={selectedRole === 'helper' ? COLORS.primary : COLORS.gray[600]}
+                      size={24}
+                      color={selectedRole === 'helper' ? PALETTE.brand : PALETTE.inkMuted}
+                      strokeWidth={ICON_STROKE}
                     />
                   </View>
                   <View
                     style={{
                       width: 24,
                       height: 24,
-                      borderRadius: 14,
+                      borderRadius: RADII.pill,
                       borderWidth: 2,
-                      borderColor: selectedRole === 'helper' ? COLORS.primary : COLORS.gray[300],
+                      borderColor:
+                        selectedRole === 'helper' ? PALETTE.brand : PALETTE.borderStrong,
                       alignItems: 'center',
                       justifyContent: 'center',
-                      backgroundColor: selectedRole === 'helper' ? COLORS.primary : 'transparent',
+                      backgroundColor: selectedRole === 'helper' ? PALETTE.brand : 'transparent',
                     }}
                   >
-                    {selectedRole === 'helper' && <CheckCircle2 size={18} color="#fff" />}
+                    {selectedRole === 'helper' && <CheckCircle2 size={16} color="#fff" />}
                   </View>
                 </View>
                 <View>
-                  <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text }}>
+                  <Text style={{ fontSize: fs(17), fontWeight: '800', color: PALETTE.ink }}>
                     {lang === 'en' ? 'I want to work' : 'Tôi muốn nhận việc'}
                   </Text>
                   <Text
                     style={{
-                      fontSize: fs(14),
-                      color: tc.textSecondary,
+                      fontSize: fs(13.5),
+                      color: PALETTE.inkSecondary,
                       marginTop: 4,
                       lineHeight: 20,
                     }}
@@ -289,7 +303,7 @@ export default function SelectRoleScreen() {
             title={lang === 'en' ? 'Get Started' : 'Bắt đầu trải nghiệm'}
             loading={loading}
             onPress={handleConfirmRole}
-            icon={<ArrowRight size={18} color="#fff" />}
+            icon={<ArrowRight size={18} color="#fff" strokeWidth={2} />}
           />
         </View>
       </ScrollView>

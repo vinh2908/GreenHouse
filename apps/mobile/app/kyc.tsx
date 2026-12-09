@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  ArrowLeft,
   Camera,
   ShieldCheck,
   CheckCircle2,
@@ -35,7 +34,9 @@ import {
   Button,
   Card,
   LoadingSpinner,
+  ScreenHeader,
   COLORS,
+  PALETTE,
   Separator,
   Input,
   useThemeColors,
@@ -233,41 +234,12 @@ export default function KycScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Header (Safe Insets) ─────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {lang === 'en' ? 'Identity Verification (e-KYC)' : 'Xác thực danh tính (e-KYC)'}
-        </Text>
-        <View style={{ width: 38 }} />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Identity Verification (e-KYC)' : 'Xác thực danh tính (e-KYC)'}
+        onBack={handleBack}
+        centerTitle
+      />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}

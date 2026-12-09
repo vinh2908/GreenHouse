@@ -3,7 +3,6 @@ import { View, Text, ScrollView, TouchableOpacity, Linking } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft,
   ShieldCheck,
   Lock,
   FileCheck,
@@ -15,7 +14,16 @@ import {
   HeartHandshake,
   FileText,
 } from 'lucide-react-native';
-import { Button, Card, COLORS, Badge, Separator, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Card,
+  COLORS,
+  PALETTE,
+  Badge,
+  ScreenHeader,
+  Separator,
+  useThemeColors,
+} from '@/components/ui';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import Toast from 'react-native-toast-message';
 
@@ -49,52 +57,17 @@ export default function PolicyInsuranceScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Header Bar ────────────────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.back()}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: fs(18),
-            fontWeight: '800',
-            color: tc.text,
-            marginLeft: 12,
-            flex: 1,
-          }}
-        >
-          {lang === 'en' ? 'Privacy & Insurance' : 'Bảo mật & Bảo hiểm'}
-        </Text>
-        <Badge
-          label={lang === 'en' ? '100% Guaranteed' : 'Bảo đảm 100%'}
-          color="#ECFDF5"
-          textColor={COLORS.success}
-        />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Privacy & Insurance' : 'Bảo mật & Bảo hiểm'}
+        right={
+          <Badge
+            label={lang === 'en' ? '100% Guaranteed' : 'Bảo đảm 100%'}
+            tone="success"
+            pill
+          />
+        }
+      />
 
       {/* ── Tabs Selector ─────────────────────────────────────────────── */}
       <View

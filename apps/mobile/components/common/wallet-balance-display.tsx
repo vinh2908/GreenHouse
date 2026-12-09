@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { RefreshCw } from 'lucide-react-native';
 import { useTranslation, fs } from '@/hooks/use-i18n';
+import { TABULAR_NUMS } from '@/components/ui';
 import { formatCurrency } from '@/services/i18n';
 
 interface WalletBalanceDisplayProps {
@@ -91,7 +92,7 @@ export function WalletBalanceDisplay({
 
   return (
     <View style={containerStyle}>
-      <Text style={textStyle}>{formatted}₫</Text>
+      <Text style={[TABULAR_NUMS, textStyle]}>{formatted}₫</Text>
     </View>
   );
 }

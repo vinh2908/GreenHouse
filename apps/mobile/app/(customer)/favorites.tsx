@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Heart, Star, Briefcase, CalendarPlus, RotateCcw } from 'lucide-react-native';
+import { Heart, Briefcase, CalendarPlus, RotateCcw } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { Alert } from '@/components/common/app-alert';
 import {
@@ -15,11 +15,18 @@ import { useAuthStore } from '@/stores/auth.store';
 import apiClient from '@/services/api-client';
 import {
   Avatar,
+  Button,
   Card,
   COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TABULAR_NUMS,
   EmptyState,
   ErrorState,
   LoadingSpinner,
+  ScreenHeader,
+  StarRating,
   useThemeColors,
 } from '@/components/ui';
 
@@ -47,6 +54,8 @@ export default function FavoriteHelpersScreen() {
   const insets = useSafeAreaInsets();
   const { t, fs, lang } = useTranslation();
   const tc = useThemeColors();
+  void tc;
+  void insets;
   const { data: favorites, isLoading, isError, isRefetching, refetch } = useFavorites();
   const isAuth = useAuthStore(s => s.isAuthenticated);
   const removeFavorite = useRemoveFavorite();
@@ -145,47 +154,16 @@ export default function FavoriteHelpersScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'Favorite Helpers' : 'Thợ yêu thích'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? 'Quick rebooking and exclusive dispatch priority for trusted helpers'
-              : 'Đặt việc nhanh và ưu tiên gửi riêng cho thợ quen'}
-          </Text>
-        </View>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Favorite Helpers' : 'Thợ yêu thích'}
+        subtitle={
+          lang === 'en'
+            ? 'Quick rebooking and exclusive dispatch priority for trusted helpers'
+            : 'Đặt việc nhanh và ưu tiên gửi riêng cho thợ quen'
+        }
+        onBack={handleBack}
+      />
 
       {isError ? (
         <ErrorState
@@ -287,7 +265,7 @@ export default function FavoriteHelpersScreen() {
                   >
                     <Avatar name={helper.full_name} uri={helper.avatar} size={54} />
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: fs(16), fontWeight: '800', color: tc.text }}>
+                      <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: PALETTE.ink }}>
                         {helper.full_name ?? (lang === 'en' ? 'Helper' : 'Thợ')}
                       </Text>
                       <View
@@ -295,28 +273,24 @@ export default function FavoriteHelpersScreen() {
                           flexDirection: 'row',
                           alignItems: 'center',
                           gap: 12,
-                          marginTop: 3,
+                          marginTop: 4,
                         }}
                       >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                          <Star size={13} color="#F59E0B" fill="#F59E0B" />
-                          <Text
-                            style={{
-                              fontSize: fs(12.5),
-                              fontWeight: '700',
-                              color: tc.textSecondary,
-                            }}
-                          >
-                            {hasReviews
-                              ? `${(p?.rating ?? 0).toFixed(1)} (${p?.total_reviews ?? 0})`
-                              : lang === 'en'
-                                ? 'No reviews yet'
-                                : 'Chưa có đánh giá'}
+                        {hasReviews ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <StarRating rating={p?.rating ?? 0} size={12.5} />
+                            <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, ...TABULAR_NUMS }}>
+                              ({p?.total_reviews ?? 0})
+                            </Text>
+                          </View>
+                        ) : (
+                          <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted }}>
+                            {lang === 'en' ? 'No reviews yet' : 'Chưa có đánh giá'}
                           </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                          <Briefcase size={13} color={COLORS.gray[500]} />
-                          <Text style={{ fontSize: fs(12.5), color: tc.textSecondary }}>
+                        )}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Briefcase size={13} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                          <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary, ...TABULAR_NUMS }}>
                             {(p?.completed_jobs ?? 0) +
                               (lang === 'en' ? ' jobs done' : ' đơn đã xong')}
                           </Text>
@@ -327,51 +301,28 @@ export default function FavoriteHelpersScreen() {
                       onPress={() => handleRemove(fav)}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     >
-                      <Heart size={20} color="#EC4899" fill="#EC4899" />
+                      <Heart size={20} color="#E11D48" fill="#E11D48" strokeWidth={ICON_STROKE} />
                     </TouchableOpacity>
                   </TouchableOpacity>
 
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity
-                      activeOpacity={0.85}
+                    <Button
+                      size="sm"
+                      fullWidth={false}
+                      style={{ flex: 1 }}
                       onPress={() => handleRebook(fav)}
-                      style={{
-                        flex: 1,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        backgroundColor: COLORS.primary,
-                        paddingVertical: 10,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <RotateCcw size={15} color="#fff" />
-                      <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(13) }}>
-                        {lang === 'en' ? '1-Tap Rebook' : 'Đặt lại 1 chạm'}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      activeOpacity={0.85}
+                      icon={<RotateCcw size={14} color="#fff" strokeWidth={2} />}
+                      title={lang === 'en' ? '1-Tap Rebook' : 'Đặt lại 1 chạm'}
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      fullWidth={false}
+                      style={{ flex: 1, backgroundColor: PALETTE.brandTint }}
                       onPress={() => handleBookWithHelper(fav)}
-                      style={{
-                        flex: 1,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        backgroundColor: COLORS.primaryLight,
-                        paddingVertical: 10,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <CalendarPlus size={15} color={COLORS.primaryDark} />
-                      <Text
-                        style={{ color: COLORS.primaryDark, fontWeight: '700', fontSize: fs(13) }}
-                      >
-                        {lang === 'en' ? 'Book New Job' : 'Đặt việc mới'}
-                      </Text>
-                    </TouchableOpacity>
+                      icon={<CalendarPlus size={14} color={PALETTE.brand} strokeWidth={2} />}
+                      title={lang === 'en' ? 'Book New Job' : 'Đặt việc mới'}
+                    />
                   </View>
                 </Card>
               );

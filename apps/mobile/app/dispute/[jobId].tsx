@@ -14,7 +14,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft,
   ImagePlus,
   Scale,
   Send,
@@ -54,6 +53,9 @@ import {
   Button,
   Card,
   COLORS,
+  PALETTE,
+  ScreenHeader,
+  ICON_STROKE,
   EmptyState,
   LoadingSpinner,
   useThemeColors,
@@ -220,48 +222,17 @@ export default function DisputeCaseScreen() {
   if (isLoading) return <LoadingSpinner />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'Dispute Case' : 'Hồ sơ tranh chấp'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? 'All records preserved for fair administrative arbitration'
-              : 'Toàn bộ diễn biến được lưu lại để Admin phân xử công bằng'}
-          </Text>
-        </View>
-        <Scale size={22} color={COLORS.gray[400]} />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Dispute Case' : 'Hồ sơ tranh chấp'}
+        subtitle={
+          lang === 'en'
+            ? 'All records preserved for fair administrative arbitration'
+            : 'Toàn bộ diễn biến được lưu lại để Admin phân xử công bằng'
+        }
+        onBack={handleBack}
+        right={<Scale size={20} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
+      />
 
       {!caseData ? (
         <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>

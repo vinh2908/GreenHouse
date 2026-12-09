@@ -17,7 +17,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
-  ArrowLeft,
   Camera,
   User,
   Phone,
@@ -50,7 +49,9 @@ import {
   Button,
   Card,
   LoadingSpinner,
+  ScreenHeader,
   COLORS,
+  PALETTE,
   Separator,
   Avatar,
   useThemeColors,
@@ -500,7 +501,7 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <LocationPicker
         visible={pickerFor !== null}
         title={
@@ -516,46 +517,19 @@ export default function EditProfileScreen() {
         onClose={() => setPickerFor(null)}
         onConfirm={handlePickerConfirm}
       />
-      {/* ── Top Header (Safe Insets) ─────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
-          {isHelper && activeTab === 'career'
+      <ScreenHeader
+        title={
+          isHelper && activeTab === 'career'
             ? lang === 'en'
               ? 'Career Profile & Skills'
               : 'Hồ sơ nghề nghiệp & Kỹ năng'
             : lang === 'en'
               ? 'Edit Profile'
-              : 'Chỉnh sửa thông tin cá nhân'}
-        </Text>
-        <View style={{ width: 40 }} />
-      </View>
+              : 'Chỉnh sửa thông tin cá nhân'
+        }
+        onBack={handleBack}
+        centerTitle
+      />
 
       {/* ── Helper Tab Switcher ────────────────────────────────────── */}
       {isHelper && (

@@ -3,7 +3,7 @@ import { vnDateKey } from '@/utils/date-format';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useEarningsReport, useSetIncomeGoal } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
-import { Card, COLORS, useThemeColors } from '@/components/ui';
+import { Card, COLORS, PALETTE, TABULAR_NUMS, useThemeColors } from '@/components/ui';
 import { formatCurrency } from '@/services/i18n';
 
 const fmt = (n: number, l: any = 'vi') => formatCurrency(n, l);
@@ -140,7 +140,14 @@ export function EarningsReport() {
           <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
             {lang === 'en' ? 'This Week (Mon – Sun)' : 'Tuần này (T2 – CN)'}
           </Text>
-          <Text style={{ fontWeight: '800', fontSize: fs(15), color: COLORS.primaryDark }}>
+          <Text
+            style={{
+              fontWeight: '800',
+              fontSize: fs(15),
+              color: PALETTE.brand,
+              ...TABULAR_NUMS,
+            }}
+          >
             {fmt(report.week.total)}₫
           </Text>
         </View>
@@ -174,7 +181,7 @@ export function EarningsReport() {
                   <View
                     style={{
                       height: `${heightPct}%`,
-                      backgroundColor: isToday ? COLORS.primaryDark : COLORS.primary,
+                      backgroundColor: isToday ? PALETTE.brand : PALETTE.brandBorder,
                       borderRadius: 8,
                     }}
                   />

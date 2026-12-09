@@ -55,6 +55,12 @@ import {
   EmptyState,
   ErrorState,
   COLORS,
+  PALETTE,
+  RADII,
+  SHADOWS,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  TOUCH_MIN,
   SectionHeader,
   PriceText,
   Badge,
@@ -298,14 +304,14 @@ export default function HelperDashboardScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={pLoading}
             onRefresh={handleRefresh}
-            colors={[COLORS.primary]}
+            colors={[PALETTE.brand]}
           />
         }
         contentContainerStyle={{ paddingBottom: 130 }}
@@ -313,19 +319,19 @@ export default function HelperDashboardScreen() {
         {/* ── 1. Top Header Thợ (Safe Insets) ──────────────────────────── */}
         <View
           style={{
-            backgroundColor: tc.surface,
-            paddingHorizontal: 18,
+            backgroundColor: PALETTE.surface,
+            paddingHorizontal: 16,
             paddingTop: Math.max(insets.top + 8, 20),
-            paddingBottom: 16,
+            paddingBottom: 14,
             borderBottomWidth: 1,
-            borderBottomColor: tc.border,
+            borderBottomColor: PALETTE.border,
           }}
         >
           <View
             style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
           >
             <TouchableOpacity
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               onPress={() => router.push('/(helper)/profile')}
               style={{
                 flexDirection: 'row',
@@ -337,12 +343,12 @@ export default function HelperDashboardScreen() {
             >
               <Avatar name={user?.full_name} uri={user?.avatar} size={44} />
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <Text
                     style={{
                       fontSize: fs(16),
                       fontWeight: '800',
-                      color: tc.text,
+                      color: PALETTE.ink,
                       flexShrink: 1,
                     }}
                     numberOfLines={1}
@@ -350,11 +356,11 @@ export default function HelperDashboardScreen() {
                     {user?.full_name}
                   </Text>
                   {profile?.verification_status === 'approved' && (
-                    <ShieldCheck size={16} color={COLORS.success} />
+                    <ShieldCheck size={16} color={PALETTE.brand} strokeWidth={2.2} />
                   )}
                 </View>
                 <Text
-                  style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 1 }}
+                  style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 1 }}
                   numberOfLines={1}
                 >
                   {t('dash_helper_role_label')}
@@ -366,23 +372,26 @@ export default function HelperDashboardScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TouchableOpacity
                 onPress={() => router.push('/notifications')}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 14,
-                  backgroundColor: tc.subtle,
+                  width: TOUCH_MIN,
+                  height: TOUCH_MIN,
+                  borderRadius: RADII.pill,
+                  backgroundColor: PALETTE.surfaceMuted,
+                  borderWidth: 1,
+                  borderColor: PALETTE.border,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Bell size={18} color={COLORS.gray[700]} />
+                <Bell size={19} color={PALETTE.ink} strokeWidth={ICON_STROKE} />
                 {!!unread && unread > 0 && (
                   <View
                     style={{
                       position: 'absolute',
-                      top: 6,
-                      right: 6,
+                      top: 9,
+                      right: 10,
                       width: 8,
                       height: 8,
                       borderRadius: 8,
@@ -578,27 +587,23 @@ export default function HelperDashboardScreen() {
           <View
             style={{
               backgroundColor: pLoading
-                ? '#FFFFFF'
+                ? PALETTE.surface
                 : isWorking
-                  ? '#FFFBEB'
+                  ? PALETTE.warningBg
                   : effectiveOnline
-                    ? '#1E1E24'
-                    : '#FFFFFF',
-              borderRadius: 14,
-              padding: 18,
+                    ? PALETTE.surfaceDark
+                    : PALETTE.surface,
+              borderRadius: RADII.lg,
+              padding: 16,
               borderWidth: 1,
               borderColor: pLoading
-                ? COLORS.gray[200]
+                ? PALETTE.border
                 : isWorking
-                  ? '#FDE68A'
+                  ? PALETTE.warningBorder
                   : effectiveOnline
-                    ? 'transparent'
-                    : COLORS.gray[200],
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: 0.08,
-              shadowRadius: 10,
-              elevation: 3,
+                    ? '#1F3A2B'
+                    : PALETTE.border,
+              ...SHADOWS.card,
             }}
           >
             {pLoading ? (
@@ -615,7 +620,7 @@ export default function HelperDashboardScreen() {
                       width: 140,
                       height: 18,
                       borderRadius: 8,
-                      backgroundColor: tc.border,
+                      backgroundColor: PALETTE.surfaceMuted,
                     }}
                   />
                   <View
@@ -623,7 +628,7 @@ export default function HelperDashboardScreen() {
                       width: 200,
                       height: 13,
                       borderRadius: 8,
-                      backgroundColor: tc.subtle,
+                      backgroundColor: PALETTE.surfaceMuted,
                       marginTop: 8,
                     }}
                   />
@@ -633,7 +638,7 @@ export default function HelperDashboardScreen() {
                     width: 48,
                     height: 28,
                     borderRadius: 14,
-                    backgroundColor: tc.border,
+                    backgroundColor: PALETTE.surfaceMuted,
                   }}
                 />
               </View>
@@ -646,24 +651,24 @@ export default function HelperDashboardScreen() {
                 }}
               >
                 <View style={{ flex: 1, marginRight: 12 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View
                       style={{
-                        width: 10,
-                        height: 10,
+                        width: 9,
+                        height: 9,
                         borderRadius: 8,
                         backgroundColor: isWorking
-                          ? '#F59E0B'
+                          ? PALETTE.warning
                           : effectiveOnline
-                            ? '#10B981'
-                            : COLORS.gray[400],
+                            ? PALETTE.brandBright
+                            : PALETTE.inkSubtle,
                       }}
                     />
                     <Text
                       style={{
-                        fontSize: fs(16.5),
+                        fontSize: fs(16),
                         fontWeight: '800',
-                        color: isWorking ? '#92400E' : effectiveOnline ? '#FFFFFF' : tc.text,
+                        color: isWorking ? PALETTE.warningText : effectiveOnline ? '#FFFFFF' : PALETTE.ink,
                       }}
                     >
                       {isWorking
@@ -677,12 +682,12 @@ export default function HelperDashboardScreen() {
                     style={{
                       fontSize: fs(13),
                       color: isWorking
-                        ? '#B45309'
+                        ? PALETTE.warningText
                         : effectiveOnline
-                          ? 'rgba(255,255,255,0.7)'
-                          : COLORS.gray[500],
+                          ? 'rgba(255,255,255,0.78)'
+                          : PALETTE.inkMuted,
                       marginTop: 4,
-                      lineHeight: 18,
+                      lineHeight: 19,
                     }}
                   >
                     {isWorking
@@ -697,8 +702,8 @@ export default function HelperDashboardScreen() {
                   value={effectiveOnline}
                   onValueChange={handleToggleOnline}
                   trackColor={{
-                    false: COLORS.gray[300],
-                    true: isWorking ? '#F59E0B' : COLORS.primary,
+                    false: PALETTE.borderStrong,
+                    true: isWorking ? PALETTE.warning : PALETTE.brandVivid,
                   }}
                   thumbColor="#FFFFFF"
                   disabled={isWorking || pLoading}
@@ -709,68 +714,113 @@ export default function HelperDashboardScreen() {
         </View>
 
         {/* ── 3. Thống kê Ví doanh thu & Hiệu suất ─────────────────────── */}
-        <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
+        <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
           {statsLoading ? (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {[0, 1, 2].map(i => (
-                <View
-                  key={i}
-                  style={{
-                    flex: 1,
-                    height: 92,
-                    borderRadius: 14,
-                    backgroundColor: tc.border,
-                  }}
-                />
-              ))}
+            <View style={{ gap: 10 }}>
+              <View
+                style={{
+                  height: 76,
+                  borderRadius: RADII.lg,
+                  backgroundColor: PALETTE.surfaceMuted,
+                }}
+              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {[0, 1].map(i => (
+                  <View
+                    key={i}
+                    style={{
+                      flex: 1,
+                      height: 82,
+                      borderRadius: RADII.lg,
+                      backgroundColor: PALETTE.surfaceMuted,
+                    }}
+                  />
+                ))}
+              </View>
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {/* Ví tiền */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push('/(helper)/earnings')}
-                style={{ flex: 1 }}
-              >
-                <Card style={{ padding: 14, gap: 4 }}>
+            <View style={{ gap: 10 }}>
+              {/* Ví thu nhập — full width strip so balance never wraps "đ" */}
+              <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/(helper)/earnings')}>
+                <Card
+                  style={{
+                    padding: 15,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 42,
+                        height: 42,
+                        borderRadius: RADII.md,
+                        backgroundColor: PALETTE.brandTint,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <TrendingUp size={20} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: fs(11.5),
+                          color: PALETTE.inkMuted,
+                          fontWeight: '700',
+                          letterSpacing: 0.4,
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {t('dash_wallet')}
+                      </Text>
+                      <WalletBalanceDisplay
+                        balance={
+                          wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
+                        }
+                        isLoading={wLoading}
+                        isError={wError}
+                        onRetry={refetchWallet}
+                        tone="light"
+                        textStyle={{
+                          fontSize: fs(21),
+                          fontWeight: '800',
+                          color: PALETTE.ink,
+                          marginTop: 2,
+                        }}
+                      />
+                    </View>
+                  </View>
                   <View
                     style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
+                      backgroundColor: PALETTE.brandTint,
+                      borderWidth: 1,
+                      borderColor: PALETTE.brandBorder,
+                      borderRadius: RADII.pill,
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
                     }}
                   >
-                    <Text style={{ fontSize: fs(11), color: tc.textMuted, fontWeight: '700' }}>
-                      {t('dash_wallet')}
+                    <Text
+                      style={{
+                        fontSize: fs(12),
+                        color: PALETTE.brandDeep,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {t('dash_withdraw')}
                     </Text>
-                    <TrendingUp size={16} color={COLORS.success} />
                   </View>
-                  <WalletBalanceDisplay
-                    balance={
-                      wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
-                    }
-                    isLoading={wLoading}
-                    isError={wError}
-                    onRetry={refetchWallet}
-                    tone="light"
-                    textStyle={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: fs(11),
-                      color: COLORS.primary,
-                      fontWeight: '700',
-                      marginTop: 2,
-                    }}
-                  >
-                    {t('dash_withdraw')}
-                  </Text>
                 </Card>
               </TouchableOpacity>
 
-              {/* Đơn hoàn thành */}
-              <View style={{ flex: 1 }}>
-                <Card style={{ padding: 14, gap: 4 }}>
+              {/* Row 2: Đơn hoàn thành + Điểm uy tín */}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Card style={{ flex: 1, padding: 14, gap: 4 }}>
                   <View
                     style={{
                       flexDirection: 'row',
@@ -778,23 +828,34 @@ export default function HelperDashboardScreen() {
                       alignItems: 'center',
                     }}
                   >
-                    <Text style={{ fontSize: fs(11), color: tc.textMuted, fontWeight: '700' }}>
+                    <Text
+                      style={{
+                        fontSize: fs(11),
+                        color: PALETTE.inkMuted,
+                        fontWeight: '700',
+                        letterSpacing: 0.3,
+                      }}
+                    >
                       {t('dash_done')}
                     </Text>
-                    <Briefcase size={16} color={COLORS.secondary} />
+                    <Briefcase size={16} color={PALETTE.info} strokeWidth={ICON_STROKE} />
                   </View>
-                  <Text style={{ fontSize: fs(17), fontWeight: '800', color: tc.text }}>
+                  <Text
+                    style={{
+                      fontSize: fs(19),
+                      fontWeight: '800',
+                      color: PALETTE.ink,
+                      ...TABULAR_NUMS,
+                    }}
+                  >
                     {t('dash_jobs_unit', { count: totalCompleted })}
                   </Text>
-                  <Text style={{ fontSize: fs(11), color: tc.textMuted, marginTop: 2 }}>
+                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted }}>
                     {t('dash_acceptance_rate')}
                   </Text>
                 </Card>
-              </View>
 
-              {/* Đánh giá sao */}
-              <View style={{ flex: 1 }}>
-                <Card style={{ padding: 14, gap: 4 }}>
+                <Card style={{ flex: 1, padding: 14, gap: 4 }}>
                   <View
                     style={{
                       flexDirection: 'row',
@@ -802,15 +863,34 @@ export default function HelperDashboardScreen() {
                       alignItems: 'center',
                     }}
                   >
-                    <Text style={{ fontSize: fs(11), color: tc.textMuted, fontWeight: '700' }}>
+                    <Text
+                      style={{
+                        fontSize: fs(11),
+                        color: PALETTE.inkMuted,
+                        fontWeight: '700',
+                        letterSpacing: 0.3,
+                      }}
+                    >
                       {t('dash_reputation')}
                     </Text>
-                    <Star size={16} color="#F59E0B" />
+                    <Star size={16} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
                   </View>
-                  <Text style={{ fontSize: fs(17), fontWeight: '800', color: '#F59E0B' }}>
-                    ★ {avgRating.toFixed(1)}
-                  </Text>
-                  <Text style={{ fontSize: fs(11), color: tc.textMuted, marginTop: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Text
+                      style={{
+                        fontSize: fs(19),
+                        fontWeight: '800',
+                        color: '#B45309',
+                        ...TABULAR_NUMS,
+                      }}
+                    >
+                      {avgRating.toFixed(1)}
+                    </Text>
+                    <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: PALETTE.inkMuted }}>
+                      / 5.0
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkMuted }}>
                     {t('dash_top_helper')}
                   </Text>
                 </Card>

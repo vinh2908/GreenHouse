@@ -92,7 +92,21 @@ import { useResendVerification } from '@/components/common/verification-banner';
 import apiClient from '@/services/api-client';
 import { mapAuthErrorMessage, formatCurrency } from '@/services/i18n';
 import { locationService, OsmPlace, parseVietnameseAddress } from '@/services/location.service';
-import { Button, Input, Card, COLORS, Skeleton, useThemeColors } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Input,
+  Card,
+  COLORS,
+  PALETTE,
+  RADII,
+  SHADOWS,
+  ScreenHeader,
+  Skeleton,
+  TABULAR_NUMS,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 import { VoucherInput } from '@/components/common/voucher-input';
 import type { VoucherPreview } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
@@ -1513,53 +1527,34 @@ export default function BookingScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.surface }}>
-      {/* Header (Safe Insets) */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 20,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text, marginLeft: 12 }}>
-          {t('booking_screen_title')}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader title={t('booking_screen_title')} onBack={handleBack} borderless />
 
       {/* Progress bar */}
-      <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
-        <View style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+      <View
+        style={{
+          backgroundColor: PALETTE.surface,
+          paddingHorizontal: 16,
+          paddingTop: 2,
+          paddingBottom: 12,
+          borderBottomWidth: 1,
+          borderBottomColor: PALETTE.border,
+        }}
+      >
+        <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
           {STEPS.map((_, i) => (
             <View
               key={i}
               style={{
                 flex: 1,
                 height: 4,
-                borderRadius: 8,
-                backgroundColor: i <= step ? COLORS.primary : COLORS.gray[200],
+                borderRadius: RADII.pill,
+                backgroundColor: i <= step ? PALETTE.brand : PALETTE.border,
               }}
             />
           ))}
         </View>
-        <Text style={{ fontSize: fs(12), color: tc.textMuted, fontWeight: '600' }}>
+        <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, fontWeight: '600' }}>
           {t('booking_step_indicator', {
             step: step + 1,
             total: STEPS.length,
@@ -1574,32 +1569,55 @@ export default function BookingScreen() {
       >
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ padding: 20, paddingBottom: 180 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 185 }}
           keyboardShouldPersistTaps="handled"
         >
           {/* ── STEP 0: Chọn dịch vụ ─────────────────────────────────── */}
           {step === 0 && (
             <View style={{ gap: 16 }}>
               {/* AI Assistant */}
-              <Card style={{ backgroundColor: '#1E1E24', gap: 12, padding: 16 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Sparkles size={20} color={COLORS.primary} />
-                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(16) }}>
+              <Card
+                variant="accent"
+                style={{
+                  gap: 12,
+                  padding: 16,
+                  borderColor: PALETTE.brandBorder,
+                  borderWidth: 1,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: RADII.sm,
+                      backgroundColor: PALETTE.surface,
+                      borderWidth: 1,
+                      borderColor: PALETTE.brandBorder,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Sparkles size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                  </View>
+                  <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(15.5) }}>
                     {t('booking_ai_desc_title')}
                   </Text>
                 </View>
                 <TextInput
                   style={{
-                    backgroundColor: 'rgba(255,255,255,0.1)',
-                    borderRadius: 14,
+                    backgroundColor: PALETTE.surface,
+                    borderWidth: 1,
+                    borderColor: PALETTE.brandBorder,
+                    borderRadius: RADII.md,
                     padding: 12,
-                    color: '#fff',
+                    color: PALETTE.ink,
                     fontSize: fs(14),
-                    minHeight: 80,
+                    minHeight: 78,
                     textAlignVertical: 'top',
                   }}
                   placeholder=""
-                  placeholderTextColor="rgba(255,255,255,0.4)"
+                  placeholderTextColor={PALETTE.inkSubtle}
                   value={aiInput}
                   onChangeText={setAiInput}
                   multiline
@@ -1609,22 +1627,29 @@ export default function BookingScreen() {
                   loading={analyzeAI.isPending}
                   onPress={handleAiAnalyze}
                   size="sm"
-                  style={{ backgroundColor: COLORS.primary }}
                 />
                 {aiSuggestion && (
                   <View
                     style={{
                       gap: 8,
-                      backgroundColor: 'rgba(255,255,255,0.06)',
-                      padding: 12,
-                      borderRadius: 14,
-                      borderLeftWidth: 3,
-                      borderLeftColor: COLORS.primary,
-                      marginTop: 4,
+                      backgroundColor: PALETTE.surface,
+                      padding: 14,
+                      borderRadius: RADII.md,
+                      borderWidth: 1,
+                      borderColor: PALETTE.brandBorder,
+                      borderLeftWidth: 4,
+                      borderLeftColor: PALETTE.brand,
+                      marginTop: 2,
                     }}
                   >
                     {aiSuggestion.note && (
-                      <Text style={{ color: '#FCD34D', fontSize: fs(11.5), fontStyle: 'italic' }}>
+                      <Text
+                        style={{
+                          color: PALETTE.warningText,
+                          fontSize: fs(12),
+                          fontWeight: '600',
+                        }}
+                      >
                         {aiSuggestion.note}
                       </Text>
                     )}
@@ -1636,13 +1661,26 @@ export default function BookingScreen() {
                       }}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Check size={15} color="#34D399" />
-                        <Text style={{ color: '#34D399', fontWeight: '800', fontSize: fs(13.5) }}>
+                        <Check size={15} color={PALETTE.brand} strokeWidth={2.2} />
+                        <Text
+                          style={{
+                            color: PALETTE.brandDeep,
+                            fontWeight: '800',
+                            fontSize: fs(14),
+                          }}
+                        >
                           {aiSuggestion.service_name || t('booking_ai_done')}
                         </Text>
                       </View>
                       {aiSuggestion.estimated_duration_hours && (
-                        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: fs(12) }}>
+                        <Text
+                          style={{
+                            color: PALETTE.inkMuted,
+                            fontSize: fs(12),
+                            fontWeight: '600',
+                            ...TABULAR_NUMS,
+                          }}
+                        >
                           {t('booking_ai_est_duration', {
                             hours: aiSuggestion.estimated_duration_hours,
                           })}
@@ -1654,7 +1692,7 @@ export default function BookingScreen() {
                       <View style={{ gap: 3 }}>
                         <Text
                           style={{
-                            color: 'rgba(255,255,255,0.6)',
+                            color: PALETTE.inkMuted,
                             fontSize: fs(11.5),
                             fontWeight: '700',
                           }}
@@ -1662,7 +1700,7 @@ export default function BookingScreen() {
                           {t('booking_ai_tasks_needed')}
                         </Text>
                         {aiSuggestion.tasks.map((t, i) => (
-                          <Text key={i} style={{ color: '#fff', fontSize: fs(12.5) }}>
+                          <Text key={i} style={{ color: PALETTE.inkSecondary, fontSize: fs(12.5) }}>
                             • {t}
                           </Text>
                         ))}
@@ -1672,10 +1710,11 @@ export default function BookingScreen() {
                     {aiSuggestion.price_min && (
                       <Text
                         style={{
-                          color: '#FBBF24',
+                          color: PALETTE.brand,
                           fontWeight: '800',
-                          fontSize: fs(13.5),
+                          fontSize: fs(14),
                           marginTop: 2,
+                          ...TABULAR_NUMS,
                         }}
                       >
                         {t('booking_ai_est_price')} {formatCurrency(aiSuggestion.price_min, lang)}₫
@@ -1686,7 +1725,7 @@ export default function BookingScreen() {
                     {aiSuggestion.notes && (
                       <Text
                         style={{
-                          color: 'rgba(255,255,255,0.5)',
+                          color: PALETTE.inkMuted,
                           fontSize: fs(11.5),
                           fontStyle: 'italic',
                         }}
@@ -1695,8 +1734,9 @@ export default function BookingScreen() {
                       </Text>
                     )}
 
-                    <TouchableOpacity
-                      activeOpacity={0.85}
+                    <Button
+                      size="sm"
+                      title={t('booking_use_suggestion')}
                       onPress={() => {
                         if (!selectedService) {
                           setSelectedService(svcList[0]._id);
@@ -1704,23 +1744,13 @@ export default function BookingScreen() {
                         clearFieldError('service');
                         setStep(1);
                       }}
-                      style={{
-                        backgroundColor: COLORS.primary,
-                        paddingVertical: 9,
-                        borderRadius: 8,
-                        alignItems: 'center',
-                        marginTop: 4,
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(13) }}>
-                        {t('booking_use_suggestion')}
-                      </Text>
-                    </TouchableOpacity>
+                      style={{ marginTop: 4 }}
+                    />
                   </View>
                 )}
               </Card>
 
-              <Text style={{ fontSize: fs(16), fontWeight: '800', color: tc.text }}>
+              <Text style={{ fontSize: fs(16), fontWeight: '800', color: PALETTE.ink }}>
                 {t('booking_or_choose_below')}
               </Text>
 
@@ -1734,12 +1764,12 @@ export default function BookingScreen() {
                   // B28: skeleton hàng dịch vụ giữ khung thay spinner trắng
                   <View style={{ gap: 10 }}>
                     {[1, 2, 3].map(i => (
-                      <Skeleton key={i} width="100%" height={72} radius={14} />
+                      <Skeleton key={i} width="100%" height={76} radius={16} />
                     ))}
                     <Text
                       style={{
                         fontSize: fs(13),
-                        color: tc.textMuted,
+                        color: PALETTE.inkMuted,
                         fontWeight: '600',
                         textAlign: 'center',
                       }}
@@ -1751,10 +1781,10 @@ export default function BookingScreen() {
                   <View
                     style={{
                       padding: 24,
-                      backgroundColor: '#FEF2F2',
-                      borderRadius: 14,
+                      backgroundColor: PALETTE.errorBg,
+                      borderRadius: RADII.lg,
                       borderWidth: 1,
-                      borderColor: '#FCA5A5',
+                      borderColor: PALETTE.errorBorder,
                       alignItems: 'center',
                       gap: 12,
                     }}
@@ -1762,31 +1792,26 @@ export default function BookingScreen() {
                     <Text
                       style={{
                         fontSize: fs(14),
-                        color: '#991B1B',
+                        color: PALETTE.errorText,
                         fontWeight: '700',
                         textAlign: 'center',
                       }}
                     >
                       {t('booking_services_load_error')}
                     </Text>
-                    <TouchableOpacity
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      fullWidth={false}
                       onPress={() => refetchServices()}
-                      style={{
-                        backgroundColor: '#DC2626',
-                        paddingHorizontal: 16,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(13) }}>
-                        {t('booking_services_reload')}
-                      </Text>
-                    </TouchableOpacity>
+                      title={t('booking_services_reload')}
+                    />
                   </View>
                 ) : (
                   svcList.map(svc => (
                     <TouchableOpacity
                       key={svc._id}
+                      activeOpacity={0.85}
                       onPress={() => {
                         setSelectedService(svc._id);
                         clearFieldError('service');
@@ -1801,42 +1826,52 @@ export default function BookingScreen() {
                         setStep(1);
                       }}
                       style={{
-                        borderWidth: 2,
+                        borderWidth: selectedService === svc._id ? 2 : 1,
                         borderColor:
-                          selectedService === svc._id ? COLORS.primary : COLORS.gray[200],
-                        borderRadius: 14,
-                        padding: 16,
+                          selectedService === svc._id ? PALETTE.brand : PALETTE.border,
+                        borderRadius: RADII.lg,
+                        padding: 15,
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 14,
-                        backgroundColor: selectedService === svc._id ? COLORS.primaryLight : '#fff',
+                        backgroundColor:
+                          selectedService === svc._id ? PALETTE.brandTint : PALETTE.surface,
+                        ...SHADOWS.card,
                       }}
                     >
                       <View
                         style={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 14,
+                          width: 46,
+                          height: 46,
+                          borderRadius: RADII.md,
                           backgroundColor:
-                            selectedService === svc._id ? '#DCFCE7' : COLORS.gray[100],
+                            selectedService === svc._id ? PALETTE.brandSoft : PALETTE.surfaceMuted,
+                          borderWidth: 1,
+                          borderColor:
+                            selectedService === svc._id ? PALETTE.brandBorder : PALETTE.border,
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
                       >
                         {renderServiceIcon(
                           svc.slug,
-                          26,
-                          selectedService === svc._id ? COLORS.primary : COLORS.gray[700],
+                          24,
+                          selectedService === svc._id ? PALETTE.brand : PALETTE.inkSecondary,
                         )}
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                        <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                           {tService(svc)}
                         </Text>
                         {svc.description && (
                           <Text
-                            style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}
-                            numberOfLines={1}
+                            style={{
+                              fontSize: fs(12.5),
+                              color: PALETTE.inkMuted,
+                              marginTop: 2,
+                              lineHeight: 17,
+                            }}
+                            numberOfLines={2}
                           >
                             {tServiceDesc(svc)}
                           </Text>
@@ -1844,10 +1879,11 @@ export default function BookingScreen() {
                         {svc.pricing_model === 'fixed' && svc.fixed_price ? (
                           <Text
                             style={{
-                              fontSize: fs(12),
-                              color: COLORS.primary,
-                              marginTop: 4,
+                              fontSize: fs(12.5),
+                              color: PALETTE.brand,
+                              marginTop: 5,
                               fontWeight: '700',
+                              ...TABULAR_NUMS,
                             }}
                           >
                             {t('booking_fixed_price')} {formatCurrency(svc.fixed_price, lang)}₫ —{' '}
@@ -1856,10 +1892,11 @@ export default function BookingScreen() {
                         ) : svc.base_price_min ? (
                           <Text
                             style={{
-                              fontSize: fs(12),
-                              color: COLORS.primary,
-                              marginTop: 4,
+                              fontSize: fs(12.5),
+                              color: PALETTE.brand,
+                              marginTop: 5,
                               fontWeight: '700',
+                              ...TABULAR_NUMS,
                             }}
                           >
                             {lang === 'en'
@@ -1868,19 +1905,21 @@ export default function BookingScreen() {
                           </Text>
                         ) : null}
                       </View>
-                      {selectedService === svc._id && (
+                      {selectedService === svc._id ? (
                         <View
                           style={{
                             width: 24,
                             height: 24,
-                            borderRadius: 14,
-                            backgroundColor: COLORS.primary,
+                            borderRadius: RADII.pill,
+                            backgroundColor: PALETTE.brand,
                             alignItems: 'center',
                             justifyContent: 'center',
                           }}
                         >
-                          <Check size={16} color="#fff" />
+                          <Check size={15} color="#fff" strokeWidth={2.5} />
                         </View>
+                      ) : (
+                        <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} />
                       )}
                     </TouchableOpacity>
                   ))
@@ -1894,11 +1933,13 @@ export default function BookingScreen() {
                     clearFieldError('service');
                   }}
                   style={{
-                    padding: 16,
-                    borderRadius: 14,
-                    borderWidth: 2,
-                    borderColor: selectedService === 'custom' ? COLORS.primary : '#86EFAC',
-                    backgroundColor: selectedService === 'custom' ? COLORS.primaryLight : '#F0FDF4',
+                    padding: 15,
+                    borderRadius: RADII.lg,
+                    borderWidth: selectedService === 'custom' ? 2 : 1.5,
+                    borderStyle: selectedService === 'custom' ? 'solid' : 'dashed',
+                    borderColor: selectedService === 'custom' ? PALETTE.brand : PALETTE.brandVivid,
+                    backgroundColor:
+                      selectedService === 'custom' ? PALETTE.brandSoft : PALETTE.surfaceWarm,
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 14,
@@ -1906,44 +1947,40 @@ export default function BookingScreen() {
                 >
                   <View
                     style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 14,
-                      backgroundColor: '#DCFCE7',
+                      width: 46,
+                      height: 46,
+                      borderRadius: RADII.md,
+                      backgroundColor: PALETTE.brandTint,
+                      borderWidth: 1,
+                      borderColor: PALETTE.brandBorder,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <Lightbulb size={24} color={COLORS.primary} />
+                    <Lightbulb size={22} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                         {t('booking_other_service_title')}
                       </Text>
-                      <View
-                        style={{
-                          backgroundColor: '#DCFCE7',
-                          paddingHorizontal: 6,
-                          paddingVertical: 2,
-                          borderRadius: 8,
-                        }}
-                      >
-                        <Text
-                          style={{ fontSize: fs(10), fontWeight: '900', color: COLORS.primary }}
-                        >
-                          {t('booking_new_badge')}
-                        </Text>
-                      </View>
+                      <Badge tone="brand" size="sm" label={t('booking_new_badge')} />
                     </View>
-                    <Text style={{ fontSize: fs(12), color: tc.textSecondary, marginTop: 2 }}>
+                    <Text
+                      style={{
+                        fontSize: fs(12.5),
+                        color: PALETTE.inkSecondary,
+                        marginTop: 3,
+                        lineHeight: 17,
+                      }}
+                    >
                       {t('booking_other_service_desc')}
                     </Text>
                     <Text
                       style={{
-                        fontSize: fs(12),
-                        color: COLORS.primary,
-                        marginTop: 4,
+                        fontSize: fs(12.5),
+                        color: PALETTE.brand,
+                        marginTop: 5,
                         fontWeight: '700',
                       }}
                     >
@@ -1955,13 +1992,13 @@ export default function BookingScreen() {
                       style={{
                         width: 24,
                         height: 24,
-                        borderRadius: 14,
-                        backgroundColor: COLORS.primary,
+                        borderRadius: RADII.pill,
+                        backgroundColor: PALETTE.brand,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Check size={16} color="#fff" />
+                      <Check size={15} color="#fff" strokeWidth={2.5} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -3004,11 +3041,22 @@ export default function BookingScreen() {
               </Card>
 
               {/* ── Chọn hạng thợ (R44) ──────────────────────────────────── */}
-              <Card style={{ gap: 10 }}>
+              <Card style={{ gap: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Award size={20} color={COLORS.primary} />
+                  <View
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: RADII.sm,
+                      backgroundColor: PALETTE.brandTint,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Award size={17} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
                       {lang === 'en' ? 'Choose helper tier' : 'Chọn hạng thợ'}
                     </Text>
                   </View>
@@ -3019,16 +3067,19 @@ export default function BookingScreen() {
                     return (
                       <TouchableOpacity
                         key={opt.key}
+                        activeOpacity={0.82}
                         onPress={() => setRequestedTier(opt.key)}
                         style={{
                           flex: 1,
+                          minHeight: 54,
                           paddingVertical: 10,
                           paddingHorizontal: 6,
-                          borderRadius: 14,
-                          borderWidth: 1.5,
-                          borderColor: active ? COLORS.primary : tc.border,
-                          backgroundColor: active ? COLORS.primaryLight : tc.surface,
+                          borderRadius: RADII.md,
+                          borderWidth: active ? 2 : 1,
+                          borderColor: active ? PALETTE.brand : PALETTE.border,
+                          backgroundColor: active ? PALETTE.brandTint : PALETTE.surface,
                           alignItems: 'center',
+                          justifyContent: 'center',
                         }}
                       >
                         <Text
@@ -3036,7 +3087,7 @@ export default function BookingScreen() {
                           style={{
                             fontWeight: '800',
                             fontSize: fs(13.5),
-                            color: active ? COLORS.primaryDark : tc.text,
+                            color: active ? PALETTE.brandDeep : PALETTE.ink,
                           }}
                         >
                           {lang === 'en' ? opt.label_en : opt.label}
@@ -3045,8 +3096,9 @@ export default function BookingScreen() {
                           style={{
                             fontSize: fs(12),
                             fontWeight: '700',
-                            color: active ? COLORS.primaryDark : tc.textMuted,
+                            color: active ? PALETTE.brand : PALETTE.inkMuted,
                             marginTop: 2,
+                            ...TABULAR_NUMS,
                           }}
                         >
                           {opt.multText}
@@ -3136,15 +3188,15 @@ export default function BookingScreen() {
 
                 return (
                   <Card
+                    variant="warm"
                     style={{
-                      backgroundColor: tc.subtle,
-                      borderColor: tc.border,
+                      borderColor: PALETTE.border,
                       borderWidth: 1,
                       gap: 12,
                       padding: 16,
                     }}
                   >
-                    <Text style={{ fontSize: fs(15), fontWeight: '800', color: tc.text }}>
+                    <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: PALETTE.ink }}>
                       {lang === 'en' ? 'Price Summary' : 'Tóm tắt chi phí'}
                     </Text>
                     <View style={{ gap: 8 }}>
@@ -3156,10 +3208,17 @@ export default function BookingScreen() {
                           alignItems: 'center',
                         }}
                       >
-                        <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
+                        <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary }}>
                           {lang === 'en' ? 'Subtotal (est.)' : 'Tạm tính'}
                         </Text>
-                        <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
+                        <Text
+                          style={{
+                            fontSize: fs(14),
+                            fontWeight: '700',
+                            color: PALETTE.ink,
+                            ...TABULAR_NUMS,
+                          }}
+                        >
                           {subtotalText}
                         </Text>
                       </View>
@@ -3175,7 +3234,7 @@ export default function BookingScreen() {
                         <Text
                           style={{
                             fontSize: fs(13.5),
-                            color: voucherPreview ? '#16A34A' : COLORS.gray[600],
+                            color: voucherPreview ? PALETTE.brand : PALETTE.inkMuted,
                           }}
                         >
                           {lang === 'en' ? 'Voucher discount' : 'Tiền giảm'}
@@ -3184,7 +3243,8 @@ export default function BookingScreen() {
                           style={{
                             fontSize: fs(14),
                             fontWeight: '700',
-                            color: voucherPreview ? '#16A34A' : tc.text,
+                            color: voucherPreview ? PALETTE.brand : PALETTE.ink,
+                            ...TABULAR_NUMS,
                           }}
                         >
                           {discountText}
@@ -3194,7 +3254,7 @@ export default function BookingScreen() {
                       <View
                         style={{
                           height: 1,
-                          backgroundColor: tc.border,
+                          backgroundColor: PALETTE.border,
                           marginVertical: 2,
                         }}
                       />
@@ -3207,14 +3267,15 @@ export default function BookingScreen() {
                           alignItems: 'center',
                         }}
                       >
-                        <Text style={{ fontSize: fs(14.5), fontWeight: '800', color: tc.text }}>
+                        <Text style={{ fontSize: fs(15), fontWeight: '800', color: PALETTE.ink }}>
                           {lang === 'en' ? 'Est. payment' : 'Còn phải trả'}
                         </Text>
                         <Text
                           style={{
-                            fontSize: fs(16),
-                            fontWeight: '900',
-                            color: COLORS.primaryDark,
+                            fontSize: fs(17),
+                            fontWeight: '800',
+                            color: PALETTE.brand,
+                            ...TABULAR_NUMS,
                           }}
                         >
                           {netToPayText}
@@ -3254,16 +3315,12 @@ export default function BookingScreen() {
               : Math.max(Platform.OS === 'ios' ? 96 : 80, insets.bottom + 72),
           left: 0,
           right: 0,
-          backgroundColor: tc.surface,
-          paddingHorizontal: 20,
+          backgroundColor: PALETTE.surface,
+          paddingHorizontal: 16,
           paddingVertical: 12,
           borderTopWidth: 1,
-          borderTopColor: tc.border,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.08,
-          shadowRadius: 10,
-          elevation: 10,
+          borderTopColor: PALETTE.border,
+          ...SHADOWS.sticky,
           zIndex: 900,
         }}
       >
@@ -3271,7 +3328,11 @@ export default function BookingScreen() {
           title={step === STEPS.length - 1 ? t('booking_submit') : t('booking_continue')}
           loading={createJob.isPending}
           onPress={handleNextStep}
-          icon={step < STEPS.length - 1 ? <ArrowRight size={18} color="#fff" /> : undefined}
+          icon={
+            step < STEPS.length - 1 ? (
+              <ArrowRight size={18} color="#fff" strokeWidth={2} />
+            ) : undefined
+          }
         />
       </View>
 

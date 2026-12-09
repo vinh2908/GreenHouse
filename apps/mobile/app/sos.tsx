@@ -41,6 +41,8 @@ import {
   Card,
   LoadingSpinner,
   COLORS,
+  PALETTE,
+  RADII,
   Separator,
   PriceText,
   useThemeColors,
@@ -266,7 +268,7 @@ export default function SosScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       {/* ── Top Header (Safe Insets) ─────────────────────────────────── */}
       <View
         style={{
@@ -276,30 +278,31 @@ export default function SosScreen() {
           paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 6, 18),
           paddingBottom: 14,
-          backgroundColor: '#EF4444',
+          backgroundColor: '#B91C1C',
         }}
       >
         <TouchableOpacity
-          activeOpacity={0.7}
+          activeOpacity={0.75}
           onPress={() => router.back()}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            backgroundColor: 'rgba(255,255,255,0.2)',
+            width: 44,
+            height: 44,
+            borderRadius: RADII.pill,
+            backgroundColor: 'rgba(255,255,255,0.18)',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <ArrowLeft size={20} color="#FFFFFF" />
+          <ArrowLeft size={20} color="#FFFFFF" strokeWidth={2.2} />
         </TouchableOpacity>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <ShieldAlert size={22} color="#FFFFFF" />
-          <Text style={{ fontSize: fs(18), fontWeight: '900', color: '#FFFFFF' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <ShieldAlert size={20} color="#FFFFFF" strokeWidth={2.2} />
+          <Text style={{ fontSize: fs(16.5), fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 }}>
             {lang === 'en' ? 'EMERGENCY SOS DISPATCH' : 'CỨU HỘ KHẨN CẤP SOS'}
           </Text>
         </View>
-        <View style={{ width: 38 }} />
+        <View style={{ width: 44 }} />
       </View>
 
       <KeyboardAvoidingView

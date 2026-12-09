@@ -2,7 +2,7 @@ import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from 'react-
 import { formatDate } from '@/utils/date-format';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Plus, ChevronRight, Calendar } from 'lucide-react-native';
+import { Plus, ChevronRight, Calendar } from 'lucide-react-native';
 import {
   useMonthlyContracts,
   type MonthlyContractItem,
@@ -12,7 +12,17 @@ import { useMonthlyContractSocket } from '@/hooks/use-socket';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
-import { Badge, Card, COLORS, EmptyState, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Badge,
+  Card,
+  COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
+  EmptyState,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 
 const WEEKDAY_LABELS_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const WEEKDAY_LABELS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -87,66 +97,38 @@ export default function MonthlyContractsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'Monthly Contracts' : 'Hợp đồng theo tháng'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? isHelper
-                ? 'Long-term helper contracts you are handling'
-                : 'Hire a dedicated monthly helper — check-in & finalize wages in app'
-              : isHelper
-                ? 'Các hợp đồng giúp việc dài hạn bạn đang thực hiện'
-                : 'Thuê 1 thợ cố định theo tháng — điểm danh & chốt lương trong app'}
-          </Text>
-        </View>
-        {!isHelper && (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => router.push('/monthly-contract-create')}
-            style={{
-              backgroundColor: COLORS.primary,
-              width: 38,
-              height: 38,
-              borderRadius: 14,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Plus size={22} color="#fff" strokeWidth={2.5} />
-          </TouchableOpacity>
-        )}
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Monthly Contracts' : 'Hợp đồng theo tháng'}
+        subtitle={
+          lang === 'en'
+            ? isHelper
+              ? 'Long-term helper contracts you are handling'
+              : 'Hire a dedicated monthly helper — check-in & finalize wages in app'
+            : isHelper
+              ? 'Các hợp đồng giúp việc dài hạn bạn đang thực hiện'
+              : 'Thuê 1 thợ cố định theo tháng — điểm danh & chốt lương trong app'
+        }
+        onBack={handleBack}
+        right={
+          !isHelper ? (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push('/monthly-contract-create')}
+              style={{
+                backgroundColor: PALETTE.brand,
+                width: 40,
+                height: 40,
+                borderRadius: RADII.pill,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Plus size={20} color="#fff" strokeWidth={2.5} />
+            </TouchableOpacity>
+          ) : undefined
+        }
+      />
 
       {isLoading && !contracts ? (
         <LoadingSpinner />

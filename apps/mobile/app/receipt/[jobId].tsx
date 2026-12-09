@@ -4,15 +4,7 @@ import { formatCurrency } from '@/services/i18n';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Download,
-  ShieldCheck,
-  Calendar,
-  User,
-  CreditCard,
-} from 'lucide-react-native';
+import { CheckCircle2, Download, ShieldCheck } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import Toast from 'react-native-toast-message';
 import { useJobDetail, useJobContract } from '@/hooks/use-api';
@@ -21,9 +13,14 @@ import { receiptPaymentMethodLabel, receiptSettlementBadge } from '@/utils/payme
 import { downloadInvoicePdf } from '@/services/invoice.service';
 import {
   Button,
-  Card,
   LoadingSpinner,
+  ScreenHeader,
   COLORS,
+  PALETTE,
+  RADII,
+  SHADOWS,
+  TABULAR_NUMS,
+  ICON_STROKE,
   Separator,
   PriceText,
   useThemeColors,
@@ -124,21 +121,11 @@ export default function ReceiptScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backBtn}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <ArrowLeft size={20} color={tc.text} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { fontSize: fs(18) }]}>
-          {lang === 'en' ? 'Payment Receipt' : 'Biên lai thanh toán'}
-        </Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <View style={styles.container}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Payment Receipt' : 'Biên lai thanh toán'}
+        centerTitle
+      />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Receipt Card */}
@@ -146,7 +133,7 @@ export default function ReceiptScreen() {
           {/* Top Brand Banner */}
           <View style={styles.brandBanner}>
             <View style={styles.successIcon}>
-              <CheckCircle2 size={32} color="#10B981" />
+              <CheckCircle2 size={30} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
             </View>
             <Text style={[styles.brandName, { fontSize: fs(20) }]}>GREENHOUSE</Text>
             <Text style={[styles.brandSubtitle, { fontSize: fs(12) }]}>
@@ -154,13 +141,25 @@ export default function ReceiptScreen() {
                 ? 'Official Electronic Payment Receipt'
                 : 'Biên lai thanh toán điện tử chính thức'}
             </Text>
-            <View style={[styles.paidBadge, !settlementSettled && { backgroundColor: '#FEF3C7' }]}>
-              <ShieldCheck size={14} color={settlementSettled ? '#059669' : '#D97706'} />
+            <View
+              style={[
+                styles.paidBadge,
+                !settlementSettled && {
+                  backgroundColor: PALETTE.warningBg,
+                  borderColor: PALETTE.warningBorder,
+                },
+              ]}
+            >
+              <ShieldCheck
+                size={14}
+                color={settlementSettled ? PALETTE.brand : PALETTE.warning}
+                strokeWidth={ICON_STROKE}
+              />
               <Text
                 style={[
                   styles.paidBadgeText,
-                  { fontSize: fs(11) },
-                  !settlementSettled && { color: '#92400E' },
+                  { fontSize: fs(11.5) },
+                  !settlementSettled && { color: PALETTE.warningText },
                 ]}
               >
                 {settlementText}
@@ -173,8 +172,8 @@ export default function ReceiptScreen() {
             <Text style={[styles.amountLabel, { fontSize: fs(13) }]}>
               {lang === 'en' ? 'Total Amount Paid' : 'Tổng số tiền đã thanh toán'}
             </Text>
-            <PriceText amount={amountPaid} size={28} color={COLORS.primaryDark} />
-            <Text style={[styles.paymentMethodText, { fontSize: fs(12) }]}>
+            <PriceText amount={amountPaid} size={28} color={PALETTE.brand} />
+            <Text style={[styles.paymentMethodText, { fontSize: fs(12.5) }]}>
               {paymentMethodLabel}
             </Text>
           </View>
@@ -311,29 +310,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
   StyleSheet.create({
     container: {
       flex: 1,
-      backgroundColor: tc.background,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      backgroundColor: tc.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: tc.border,
-    },
-    backBtn: {
-      width: 38,
-      height: 38,
-      borderRadius: 14,
-      backgroundColor: tc.subtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    headerTitle: {
-      fontWeight: '800',
-      color: tc.text,
+      backgroundColor: PALETTE.canvas,
     },
     content: {
       padding: 16,
@@ -341,16 +318,12 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       gap: 16,
     },
     receiptCard: {
-      backgroundColor: tc.surface,
-      borderRadius: 14,
+      backgroundColor: PALETTE.surface,
+      borderRadius: RADII.lg,
       padding: 20,
       borderWidth: 1,
-      borderColor: tc.border,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.06,
-      shadowRadius: 12,
-      elevation: 3,
+      borderColor: PALETTE.border,
+      ...SHADOWS.card,
     },
     brandBanner: {
       alignItems: 'center',
@@ -360,62 +333,67 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
     successIcon: {
       width: 56,
       height: 56,
-      borderRadius: 999,
-      backgroundColor: '#ECFDF5',
+      borderRadius: RADII.xl,
+      backgroundColor: PALETTE.brandTint,
+      borderWidth: 1,
+      borderColor: PALETTE.brandBorder,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 6,
+      marginBottom: 8,
     },
     brandName: {
       fontWeight: '900',
-      color: '#10B981',
+      color: PALETTE.brand,
       letterSpacing: 1,
     },
     brandSubtitle: {
-      color: tc.textMuted,
+      color: PALETTE.inkMuted,
       fontWeight: '500',
     },
     paidBadge: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      backgroundColor: '#ECFDF5',
+      gap: 5,
+      backgroundColor: PALETTE.successBg,
+      borderWidth: 1,
+      borderColor: PALETTE.successBorder,
       paddingHorizontal: 10,
       paddingVertical: 4,
-      borderRadius: 14,
+      borderRadius: RADII.pill,
       marginTop: 6,
     },
     paidBadgeText: {
-      fontWeight: '800',
-      color: '#059669',
+      fontWeight: '700',
+      color: PALETTE.successText,
     },
     amountBox: {
-      backgroundColor: tc.subtle,
-      borderRadius: 14,
+      backgroundColor: PALETTE.surfaceWarm,
+      borderRadius: RADII.md,
       padding: 16,
       alignItems: 'center',
       gap: 4,
       borderWidth: 1,
-      borderColor: tc.border,
+      borderColor: PALETTE.border,
     },
     amountLabel: {
-      color: tc.textMuted,
+      color: PALETTE.inkMuted,
       fontWeight: '600',
     },
     paymentMethodText: {
-      color: tc.textSecondary,
-      fontWeight: '500',
+      color: PALETTE.inkSecondary,
+      fontWeight: '600',
     },
     detailsList: {
-      gap: 8,
+      gap: 10,
     },
     detailRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+      gap: 10,
     },
     detailKey: {
-      color: tc.textMuted,
+      color: PALETTE.inkMuted,
       fontWeight: '500',
     },
     detailVal: {
@@ -423,6 +401,7 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       color: tc.text,
       maxWidth: '60%',
       textAlign: 'right',
+      ...TABULAR_NUMS,
     },
     detailValMono: {
       fontWeight: '800',
@@ -433,13 +412,13 @@ const createStyles = (tc: ReturnType<typeof useThemeColors>) =>
       marginTop: 20,
       paddingTop: 16,
       borderTopWidth: 1,
-      borderTopColor: tc.border,
+      borderTopColor: PALETTE.border,
       alignItems: 'center',
     },
     stampText: {
-      color: tc.textMuted,
+      color: PALETTE.inkMuted,
       textAlign: 'center',
-      lineHeight: 16,
+      lineHeight: 17,
     },
     actions: {
       gap: 10,

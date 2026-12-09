@@ -42,6 +42,10 @@ import { formatDayLabel, formatTime, toVnDayjs } from '@/utils/date-format';
 import {
   Avatar,
   COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TOUCH_MIN,
   LoadingSpinner,
   EmptyState,
   Skeleton,
@@ -461,7 +465,7 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       {/* ── Top Header Bar (Safe Insets) ───────────────────────────── */}
       <View
         style={{
@@ -471,34 +475,36 @@ export default function ChatScreen() {
           paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 6, 18),
           paddingBottom: 12,
-          backgroundColor: tc.surface,
+          backgroundColor: PALETTE.surface,
           borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+          borderBottomColor: PALETTE.border,
         }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           <TouchableOpacity
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             onPress={handleBack}
-            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              backgroundColor: tc.subtle,
+              width: TOUCH_MIN,
+              height: TOUCH_MIN,
+              borderRadius: RADII.pill,
+              backgroundColor: PALETTE.surfaceMuted,
+              borderWidth: 1,
+              borderColor: PALETTE.border,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <ArrowLeft size={20} color={COLORS.gray[800]} />
+            <ArrowLeft size={20} color={PALETTE.ink} strokeWidth={2} />
           </TouchableOpacity>
 
-          <Avatar name={partnerName} uri={partnerAvatar} size={42} />
+          <Avatar name={partnerName} uri={partnerAvatar} size={40} />
 
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Text
-                style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}
+                style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink }}
                 numberOfLines={1}
               >
                 {partnerName}
@@ -510,7 +516,7 @@ export default function ChatScreen() {
         {/* ── Gọi thoại che số (Roadmap Phase 1) — ẩn khi server chưa cấu hình VoIP ── */}
         {callConfig?.enabled && (
           <TouchableOpacity
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             onPress={() =>
               router.push({
                 pathname: '/call/[jobId]',
@@ -519,15 +525,17 @@ export default function ChatScreen() {
             }
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 14,
-              backgroundColor: COLORS.primaryLight,
+              width: TOUCH_MIN,
+              height: TOUCH_MIN,
+              borderRadius: RADII.pill,
+              backgroundColor: PALETTE.brandTint,
+              borderWidth: 1,
+              borderColor: PALETTE.brandBorder,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Phone size={19} color={COLORS.primaryDark} />
+            <Phone size={19} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
           </TouchableOpacity>
         )}
       </View>

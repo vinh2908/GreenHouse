@@ -40,6 +40,9 @@ import {
   Avatar,
   LoadingSpinner,
   COLORS,
+  PALETTE,
+  RADII,
+  TOUCH_MIN,
   Separator,
   PriceText,
   Skeleton,
@@ -238,7 +241,7 @@ export default function SosTrackingScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       {/* ── Top Header (Safe Insets) ─────────────────────────────────── */}
       <View
         style={{
@@ -248,24 +251,27 @@ export default function SosTrackingScreen() {
           paddingHorizontal: 16,
           paddingTop: Math.max(insets.top + 6, 18),
           paddingBottom: 14,
-          backgroundColor: isTerminal ? '#6B7280' : isMatched ? '#10B981' : '#DC2626',
+          backgroundColor: isTerminal ? PALETTE.inkMuted : isMatched ? PALETTE.brand : '#B91C1C',
         }}
       >
         <TouchableOpacity
-          activeOpacity={0.7}
+          activeOpacity={0.75}
           onPress={() => router.replace('/(customer)/home')}
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            backgroundColor: 'rgba(255,255,255,0.2)',
+            width: TOUCH_MIN,
+            height: TOUCH_MIN,
+            borderRadius: RADII.pill,
+            backgroundColor: 'rgba(255,255,255,0.18)',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <ArrowLeft size={20} color="#FFFFFF" />
+          <ArrowLeft size={20} color="#FFFFFF" strokeWidth={2.2} />
         </TouchableOpacity>
-        <Text style={{ fontSize: fs(17), fontWeight: '900', color: '#FFFFFF' }}>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: fs(15.5), fontWeight: '900', color: '#FFFFFF', flex: 1, textAlign: 'center', marginHorizontal: 8 }}
+        >
           {isTerminal
             ? lang === 'en'
               ? 'RESCUE REQUEST ENDED'
@@ -279,18 +285,18 @@ export default function SosTrackingScreen() {
                 : 'ĐANG TÌM THỢ KHẨN CẤP'}
         </Text>
         <TouchableOpacity
-          activeOpacity={0.7}
+          activeOpacity={0.75}
           onPress={handleShareSos}
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            backgroundColor: 'rgba(255,255,255,0.2)',
+            width: TOUCH_MIN,
+            height: TOUCH_MIN,
+            borderRadius: RADII.pill,
+            backgroundColor: 'rgba(255,255,255,0.18)',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Share2 size={18} color="#FFFFFF" />
+          <Share2 size={18} color="#FFFFFF" strokeWidth={2.1} />
         </TouchableOpacity>
       </View>
 

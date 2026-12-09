@@ -3,7 +3,6 @@ import { View, Text, ScrollView, TouchableOpacity, Linking, TextInput } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  ArrowLeft,
   PhoneCall,
   Sparkles,
   ChevronDown,
@@ -13,7 +12,15 @@ import {
   Zap,
   MessageCircle,
 } from 'lucide-react-native';
-import { Card, COLORS, Badge, Separator, useThemeColors } from '@/components/ui';
+import {
+  Card,
+  COLORS,
+  PALETTE,
+  Badge,
+  ScreenHeader,
+  Separator,
+  useThemeColors,
+} from '@/components/ui';
 import { useAiSupport } from '@/hooks/use-api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
@@ -159,58 +166,22 @@ export default function HelpCenterScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* ── Top Header Bar ────────────────────────────────────────────── */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Green House Help Center' : 'Trợ giúp Green House'}
+        onBack={() => {
+          if (router.canGoBack()) {
+            router.back();
+            return;
+          }
+          if (user?.active_role === 'helper') {
+            router.replace('/(helper)/dashboard');
+          } else {
+            router.replace('/(customer)/home');
+          }
         }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-              return;
-            }
-            if (user?.active_role === 'helper') {
-              router.replace('/(helper)/dashboard');
-            } else {
-              router.replace('/(customer)/home');
-            }
-          }}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text
-          style={{
-            fontSize: fs(18),
-            fontWeight: '800',
-            color: tc.text,
-            marginLeft: 12,
-            flex: 1,
-          }}
-        >
-          {lang === 'en' ? 'Green House Help Center' : 'Trợ giúp Green House'}
-        </Text>
-        <Badge label="24/7 Online" color="#ECFDF5" textColor={COLORS.success} />
-      </View>
+        right={<Badge label="24/7 Online" tone="success" pill />}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -218,11 +189,9 @@ export default function HelpCenterScreen() {
       >
         {/* ── 1. Hotline & Emergency Card ─────────────────────────────── */}
         <Card
+          variant="dark"
           style={{
-            backgroundColor: '#0F172A',
             padding: 18,
-            borderRadius: 14,
-            borderWidth: 0,
             gap: 14,
           }}
         >

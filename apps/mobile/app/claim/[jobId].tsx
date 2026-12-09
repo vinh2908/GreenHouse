@@ -3,7 +3,7 @@ import { formatDateTime } from '@/utils/date-format';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ImagePlus, ShieldCheck, CheckCircle2 } from 'lucide-react-native';
+import { ImagePlus, ShieldCheck, CheckCircle2 } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
@@ -12,7 +12,17 @@ import Toast from 'react-native-toast-message';
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
 import { useClaimForJob, useCreateClaim, type InsuranceClaimStatus } from '@/hooks/use-api';
-import { Badge, Button, Card, COLORS, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  COLORS,
+  PALETTE,
+  ScreenHeader,
+  ICON_STROKE,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 
 const fmt = (n?: number, l: string = 'vi') => formatCurrency(n, l as any);
 
@@ -173,47 +183,17 @@ export default function ClaimScreen() {
   const meta = claim ? STATUS_META[claim.status] : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'Insurance Claim' : 'Bồi thường bảo hiểm'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? '30-day insurance warranty for all completed jobs'
-              : 'Bảo hiểm 30 ngày cho mọi đơn đã hoàn thành'}
-          </Text>
-        </View>
-        <ShieldCheck size={22} color={COLORS.gray[400]} />
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'Insurance Claim' : 'Bồi thường bảo hiểm'}
+        subtitle={
+          lang === 'en'
+            ? '30-day insurance warranty for all completed jobs'
+            : 'Bảo hiểm 30 ngày cho mọi đơn đã hoàn thành'
+        }
+        onBack={handleBack}
+        right={<ShieldCheck size={22} color={PALETTE.brand} strokeWidth={ICON_STROKE} />}
+      />
 
       {isLoading ? (
         <LoadingSpinner />

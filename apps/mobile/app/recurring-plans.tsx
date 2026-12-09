@@ -12,7 +12,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  ArrowLeft,
   Pause,
   Play,
   SkipForward,
@@ -39,6 +38,9 @@ import {
   Button,
   Card,
   COLORS,
+  PALETTE,
+  RADII,
+  ScreenHeader,
   EmptyState,
   LoadingSpinner,
   useThemeColors,
@@ -141,63 +143,34 @@ export default function RecurringPlansScreen() {
     ]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-            {lang === 'en' ? 'My Recurring Plans' : 'Gói định kỳ của tôi'}
-          </Text>
-          <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-            {lang === 'en'
-              ? 'Automated repeating service — no need to repost each time'
-              : 'Việc lặp lại tự động — không cần đăng lại mỗi lần'}
-          </Text>
-        </View>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() =>
-            router.push({ pathname: '/(customer)/booking', params: { package_mode: 'recurring' } })
-          }
-          style={{
-            backgroundColor: COLORS.primary,
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Plus size={22} color="#fff" strokeWidth={2.5} />
-        </TouchableOpacity>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader
+        title={lang === 'en' ? 'My Recurring Plans' : 'Gói định kỳ của tôi'}
+        subtitle={
+          lang === 'en'
+            ? 'Automated repeating service — no need to repost each time'
+            : 'Việc lặp lại tự động — không cần đăng lại mỗi lần'
+        }
+        onBack={handleBack}
+        right={
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() =>
+              router.push({ pathname: '/(customer)/booking', params: { package_mode: 'recurring' } })
+            }
+            style={{
+              backgroundColor: PALETTE.brand,
+              width: 40,
+              height: 40,
+              borderRadius: RADII.pill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Plus size={20} color="#fff" strokeWidth={2.5} />
+          </TouchableOpacity>
+        }
+      />
 
       {isLoading ? (
         <LoadingSpinner />

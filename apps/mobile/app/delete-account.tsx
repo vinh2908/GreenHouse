@@ -6,19 +6,30 @@ import { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, AlertTriangle, Eye, EyeOff, Trash2 } from 'lucide-react-native';
+import { AlertTriangle, Eye, EyeOff, Trash2 } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '@/hooks/use-i18n';
 import { useDeleteAccount } from '@/hooks/use-api';
 import { useAuthStore } from '@/stores/auth.store';
-import { Button, COLORS, useThemeColors } from '@/components/ui';
+import {
+  Button,
+  Card,
+  NoticeBanner,
+  ScreenHeader,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  useThemeColors,
+} from '@/components/ui';
 
 export default function DeleteAccountScreen() {
   const router = useRouter();
   const { t, fs, lang } = useTranslation();
   const tc = useThemeColors();
   const insets = useSafeAreaInsets();
+  void tc;
+  void insets;
   const queryClient = useQueryClient();
   const logout = useAuthStore(s => s.logout);
   const deleteAccount = useDeleteAccount();
@@ -62,104 +73,72 @@ export default function DeleteAccountScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingHorizontal: 16,
-          paddingTop: Math.max(insets.top + 6, 18),
-          paddingBottom: 14,
-          backgroundColor: tc.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: tc.border,
-        }}
-      >
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={handleBack}
-          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 14,
-            backgroundColor: tc.subtle,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ArrowLeft size={20} color={COLORS.gray[800]} />
-        </TouchableOpacity>
-        <Text style={{ fontSize: fs(18), fontWeight: '800', color: tc.text }}>
-          {t('delete_account_title')}
-        </Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      <ScreenHeader title={t('delete_account_title')} onBack={handleBack} />
 
-      <View style={{ padding: 20, gap: 16 }}>
-        <View
-          style={{
-            backgroundColor: COLORS.errorLight,
-            borderWidth: 1,
-            borderColor: '#FECACA',
-            borderRadius: 14,
-            padding: 16,
-            gap: 10,
-            flexDirection: 'row',
-          }}
-        >
-          <AlertTriangle size={22} color={COLORS.error} />
-          <Text style={{ flex: 1, fontSize: fs(14), color: '#991B1B', lineHeight: 20 }}>
-            {t('delete_account_warn')}
-          </Text>
-        </View>
-
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
-            {t('delete_account_password_label')}
-          </Text>
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              borderWidth: 1.5,
-              borderColor: error ? COLORS.error : COLORS.gray[200],
-              borderRadius: 14,
-              backgroundColor: tc.surface,
-              paddingHorizontal: 14,
-            }}
-          >
-            <TextInput
-              value={password}
-              onChangeText={v => {
-                setPassword(v);
-                setError('');
-              }}
-              placeholder={t('delete_account_password_placeholder')}
-              placeholderTextColor={COLORS.gray[400]}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              style={{ flex: 1, paddingVertical: 14, fontSize: fs(15), color: tc.text }}
-            />
-            <TouchableOpacity onPress={() => setShowPassword(v => !v)} hitSlop={10}>
-              {showPassword ? (
-                <EyeOff size={20} color={COLORS.gray[500]} />
-              ) : (
-                <Eye size={20} color={COLORS.gray[500]} />
-              )}
-            </TouchableOpacity>
-          </View>
-          {error ? <Text style={{ fontSize: fs(13), color: COLORS.error }}>{error}</Text> : null}
-        </View>
-
-        <Button
-          title={t('delete_account')}
-          variant="danger"
-          icon={<Trash2 size={18} color="#fff" />}
-          loading={deleteAccount.isPending}
-          disabled={!password.trim()}
-          onPress={handleDelete}
+      <View style={{ padding: 16, gap: 16 }}>
+        <NoticeBanner
+          tone="error"
+          icon={<AlertTriangle size={20} color={PALETTE.error} strokeWidth={ICON_STROKE} />}
+          title={t('delete_account_warn')}
         />
+
+        <Card padding="lg" style={{ gap: 14 }}>
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: fs(13.5), fontWeight: '700', color: PALETTE.inkSecondary }}>
+              {t('delete_account_password_label')}
+            </Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                minHeight: 48,
+                borderWidth: 1.5,
+                borderColor: error ? PALETTE.error : PALETTE.borderStrong,
+                borderRadius: RADII.sm,
+                backgroundColor: PALETTE.surface,
+                paddingHorizontal: 14,
+              }}
+            >
+              <TextInput
+                value={password}
+                onChangeText={v => {
+                  setPassword(v);
+                  setError('');
+                }}
+                placeholder={t('delete_account_password_placeholder')}
+                placeholderTextColor={PALETTE.inkSubtle}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                style={{ flex: 1, paddingVertical: 12, fontSize: fs(15), color: PALETTE.ink }}
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword(v => !v)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                {showPassword ? (
+                  <EyeOff size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                ) : (
+                  <Eye size={18} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+                )}
+              </TouchableOpacity>
+            </View>
+            {error ? (
+              <Text style={{ fontSize: fs(12.5), fontWeight: '600', color: PALETTE.error }}>
+                {error}
+              </Text>
+            ) : null}
+          </View>
+
+          <Button
+            title={t('delete_account')}
+            variant="danger"
+            icon={<Trash2 size={17} color="#fff" strokeWidth={2} />}
+            loading={deleteAccount.isPending}
+            disabled={!password.trim()}
+            onPress={handleDelete}
+          />
+        </Card>
       </View>
     </View>
   );

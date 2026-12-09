@@ -31,7 +31,19 @@ import {
 import { Alert } from '@/components/common/app-alert';
 import { useAuthStore } from '@/stores/auth.store';
 import { useMyProfile, useSwitchRole, useLoyaltyAccount, useWallet } from '@/hooks/use-api';
-import { Avatar, Card, COLORS, Separator, LoadingSpinner, useThemeColors } from '@/components/ui';
+import {
+  Avatar,
+  Button,
+  Card,
+  MenuRow,
+  COLORS,
+  PALETTE,
+  RADII,
+  ICON_STROKE,
+  TABULAR_NUMS,
+  LoadingSpinner,
+  useThemeColors,
+} from '@/components/ui';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
@@ -191,7 +203,7 @@ export default function CustomerProfileScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: tc.background }}>
+    <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
@@ -202,13 +214,13 @@ export default function CustomerProfileScreen() {
         {/* ── Profile header (Safe Insets) ────────────────────────────── */}
         <View
           style={{
-            backgroundColor: tc.surface,
-            paddingHorizontal: 24,
-            paddingTop: Math.max(insets.top + 8, 20),
-            paddingBottom: 24,
+            backgroundColor: PALETTE.surface,
+            paddingHorizontal: 20,
+            paddingTop: Math.max(insets.top + 10, 22),
+            paddingBottom: 22,
             alignItems: 'center',
             borderBottomWidth: 1,
-            borderBottomColor: tc.border,
+            borderBottomColor: PALETTE.border,
           }}
         >
           {displayUser ? (
@@ -217,49 +229,53 @@ export default function CustomerProfileScreen() {
               onPress={() => router.push('/edit-profile')}
               style={{ alignItems: 'center' }}
             >
-              <Avatar name={displayUser?.full_name} uri={displayUser?.avatar} size={80} />
+              <Avatar name={displayUser?.full_name} uri={displayUser?.avatar} size={78} />
               <Text
                 style={{
                   fontSize: fs(20),
                   fontWeight: '800',
-                  color: tc.text,
+                  color: PALETTE.ink,
                   marginTop: 12,
+                  letterSpacing: -0.3,
                 }}
               >
                 {displayUser?.full_name}
               </Text>
               <Text
                 style={{
-                  fontSize: fs(14),
-                  color: tc.textMuted,
-                  marginTop: 4,
+                  fontSize: fs(13.5),
+                  color: PALETTE.inkMuted,
+                  marginTop: 3,
                   fontWeight: '600',
+                  ...TABULAR_NUMS,
                 }}
               >
                 {displayUser?.phone}
               </Text>
               <View
                 style={{
-                  backgroundColor: tc.subtle,
-                  paddingHorizontal: 10,
-                  paddingVertical: 4,
-                  borderRadius: 8,
-                  marginTop: 6,
+                  backgroundColor: PALETTE.brandTint,
+                  borderWidth: 1,
+                  borderColor: PALETTE.brandBorder,
+                  paddingHorizontal: 12,
+                  paddingVertical: 5,
+                  borderRadius: RADII.pill,
+                  marginTop: 8,
                 }}
               >
-                <Text style={{ fontSize: fs(12), fontWeight: '700', color: COLORS.primary }}>
+                <Text style={{ fontSize: fs(12), fontWeight: '700', color: PALETTE.brandDeep }}>
                   {t('profile_edit')}
                 </Text>
               </View>
             </TouchableOpacity>
           ) : (
             <View style={{ alignItems: 'center' }}>
-              <Avatar name={lang === 'en' ? 'Guest' : 'Khách'} size={80} />
+              <Avatar name={lang === 'en' ? 'Guest' : 'Khách'} size={78} />
               <Text
                 style={{
                   fontSize: fs(20),
                   fontWeight: '800',
-                  color: tc.text,
+                  color: PALETTE.ink,
                   marginTop: 12,
                 }}
               >
@@ -268,27 +284,20 @@ export default function CustomerProfileScreen() {
               <Text
                 style={{
                   fontSize: fs(13),
-                  color: tc.textMuted,
+                  color: PALETTE.inkMuted,
                   marginTop: 4,
                   fontWeight: '500',
                 }}
               >
                 {t('profile_not_logged_in')}
               </Text>
-              <TouchableOpacity
+              <Button
+                size="sm"
+                fullWidth={false}
                 onPress={() => router.push('/(auth)/login')}
-                style={{
-                  backgroundColor: COLORS.primary,
-                  paddingHorizontal: 20,
-                  paddingVertical: 8,
-                  borderRadius: 14,
-                  marginTop: 10,
-                }}
-              >
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(13) }}>
-                  {t('profile_login')}
-                </Text>
-              </TouchableOpacity>
+                title={t('profile_login')}
+                style={{ marginTop: 12 }}
+              />
             </View>
           )}
 
@@ -300,19 +309,21 @@ export default function CustomerProfileScreen() {
               disabled={isSwitching}
               style={{
                 marginTop: 16,
-                backgroundColor: COLORS.primaryLight,
-                borderRadius: 14,
-                paddingHorizontal: 20,
-                paddingVertical: 10,
+                backgroundColor: PALETTE.brandTint,
+                borderRadius: RADII.md,
+                paddingHorizontal: 18,
+                paddingVertical: 11,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
-                borderWidth: 1.5,
-                borderColor: '#FFD9C5',
+                borderWidth: 1,
+                borderColor: PALETTE.brandBorder,
+                alignSelf: 'stretch',
+                justifyContent: 'center',
               }}
             >
-              <Wrench size={18} color={COLORS.primary} />
-              <Text style={{ color: COLORS.primary, fontWeight: '800', fontSize: fs(14) }}>
+              <Wrench size={17} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+              <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(13.5) }}>
                 {isSwitching ? t('profile_switching') : t('profile_switch_helper')}
               </Text>
             </TouchableOpacity>
@@ -321,13 +332,11 @@ export default function CustomerProfileScreen() {
 
         {/* ── Customer Wallet Card (F6) ────────────────────────────── */}
         <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
-          <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/bank-account')}>
+          <TouchableOpacity activeOpacity={0.88} onPress={() => router.push('/bank-account')}>
             <Card
+              variant="dark"
               style={{
                 gap: 8,
-                backgroundColor: '#0F172A',
-                borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.1)',
                 padding: 18,
               }}
             >
@@ -339,8 +348,8 @@ export default function CustomerProfileScreen() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <WalletIcon size={18} color="#38BDF8" />
-                  <Text style={{ fontWeight: '800', fontSize: fs(14.5), color: '#FFFFFF' }}>
+                  <WalletIcon size={18} color="#4ADE80" strokeWidth={ICON_STROKE} />
+                  <Text style={{ fontWeight: '800', fontSize: fs(14), color: '#FFFFFF' }}>
                     {lang === 'en' ? 'GreenHouse Wallet' : 'Ví GreenHouse'}
                   </Text>
                 </View>
@@ -348,17 +357,17 @@ export default function CustomerProfileScreen() {
                   activeOpacity={0.8}
                   onPress={() => router.push('/bank-account')}
                   style={{
-                    backgroundColor: COLORS.primary,
+                    backgroundColor: PALETTE.brand,
                     paddingHorizontal: 12,
                     paddingVertical: 6,
-                    borderRadius: 8,
+                    borderRadius: RADII.pill,
                     flexDirection: 'row',
                     alignItems: 'center',
-                    gap: 4,
+                    gap: 5,
                   }}
                 >
-                  <PlusCircle size={14} color="#fff" />
-                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(12) }}>
+                  <PlusCircle size={14} color="#fff" strokeWidth={2.2} />
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(12) }}>
                     {lang === 'en' ? 'Top up' : 'Nạp tiền'}
                   </Text>
                 </TouchableOpacity>
@@ -370,9 +379,9 @@ export default function CustomerProfileScreen() {
                 isLoading={isWalletLoading}
                 isError={isWalletError}
                 onRetry={refetchWallet}
-                textStyle={{ fontSize: fs(22), fontWeight: '900', color: '#FFFFFF' }}
+                textStyle={{ fontSize: fs(24), fontWeight: '800', color: '#FFFFFF' }}
               />
-              <Text style={{ fontSize: fs(12), color: '#94A3B8' }}>
+              <Text style={{ fontSize: fs(12), color: 'rgba(255,255,255,0.72)' }}>
                 {lang === 'en'
                   ? 'Tap to manage payment methods and top up'
                   : 'Bấm để quản lý phương thức thanh toán và nạp tiền'}
@@ -382,17 +391,23 @@ export default function CustomerProfileScreen() {
         </View>
 
         {/* ── Loyalty points summary (Feature 12) ─────────────────────── */}
-        <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
           <TouchableOpacity activeOpacity={0.85} onPress={() => router.push('/loyalty' as never)}>
-            <Card style={{ gap: 6, backgroundColor: '#FFFBEB' }}>
+            <Card
+              style={{
+                gap: 6,
+                backgroundColor: PALETTE.warningBg,
+                borderColor: PALETTE.warningBorder,
+              }}
+            >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Star size={20} color="#D97706" />
-                <Text style={{ flex: 1, fontWeight: '800', fontSize: fs(15), color: '#92400E' }}>
+                <Star size={18} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
+                <Text style={{ flex: 1, fontWeight: '800', fontSize: fs(14.5), color: PALETTE.warningText }}>
                   {t('profile_loyalty_title', { tier: tLoyaltyTier(loyalty?.tier_label) })}
                 </Text>
-                <ChevronRight size={16} color="#92400E" />
+                <ChevronRight size={16} color={PALETTE.warningText} />
               </View>
-              <Text style={{ fontSize: fs(22), fontWeight: '800', color: tc.text }}>
+              <Text style={{ fontSize: fs(21), fontWeight: '800', color: PALETTE.ink, ...TABULAR_NUMS }}>
                 {isLoyaltyLoading && !loyalty ? (
                   <ActivityIndicator size="small" color="#D97706" />
                 ) : (
@@ -403,7 +418,7 @@ export default function CustomerProfileScreen() {
                   })
                 )}
               </Text>
-              <Text style={{ fontSize: fs(12.5), color: tc.textSecondary }}>
+              <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
                 {t('profile_loyalty_redeem_desc', { cap: loyalty?.redemption_cap_percent ?? 20 })}
               </Text>
             </Card>
@@ -416,48 +431,30 @@ export default function CustomerProfileScreen() {
             <View key={section.titleKey}>
               <Text
                 style={{
-                  fontSize: fs(12),
+                  fontSize: fs(11.5),
                   fontWeight: '700',
-                  color: tc.textMuted,
+                  color: PALETTE.inkMuted,
                   marginBottom: 8,
+                  paddingHorizontal: 4,
                   textTransform: 'uppercase',
-                  letterSpacing: 0.5,
+                  letterSpacing: 0.6,
                 }}
               >
                 {t(section.titleKey)}
               </Text>
-              <Card style={{ gap: 0 }}>
+              <Card padding="none">
                 {section.items.map((item, i) => (
-                  <View key={item.labelKey}>
-                    {i > 0 && <Separator my={0} />}
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => {
-                        if (item.route) {
-                          router.push(item.route as never);
-                        }
-                      }}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 14,
-                        paddingVertical: 14,
-                      }}
-                    >
-                      <item.icon size={20} color={COLORS.gray[600]} />
-                      <Text
-                        style={{
-                          flex: 1,
-                          fontSize: fs(15),
-                          color: tc.text,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {t(item.labelKey)}
-                      </Text>
-                      <ChevronRight size={16} color={COLORS.gray[400]} />
-                    </TouchableOpacity>
-                  </View>
+                  <MenuRow
+                    key={item.labelKey}
+                    icon={<item.icon size={18} color={PALETTE.inkSecondary} strokeWidth={ICON_STROKE} />}
+                    label={t(item.labelKey)}
+                    divider={i < section.items.length - 1}
+                    onPress={() => {
+                      if (item.route) {
+                        router.push(item.route as never);
+                      }
+                    }}
+                  />
                 ))}
               </Card>
             </View>
@@ -467,26 +464,12 @@ export default function CustomerProfileScreen() {
           <DisplaySettingsSection />
 
           {displayUser && (
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <Button
+              variant="softDanger"
               onPress={handleLogout}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                padding: 14,
-                borderWidth: 1.5,
-                borderColor: '#FFE4E1',
-                borderRadius: 14,
-                backgroundColor: '#FFF5F5',
-              }}
-            >
-              <LogOut size={18} color={COLORS.error} />
-              <Text style={{ fontSize: fs(15), fontWeight: '700', color: COLORS.error }}>
-                {t('profile_logout')}
-              </Text>
-            </TouchableOpacity>
+              icon={<LogOut size={17} color={PALETTE.errorText} strokeWidth={ICON_STROKE} />}
+              title={t('profile_logout')}
+            />
           )}
 
           {displayUser && (
@@ -498,10 +481,10 @@ export default function CustomerProfileScreen() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
-                padding: 14,
+                padding: 12,
               }}
             >
-              <Text style={{ fontSize: fs(14), fontWeight: '700', color: COLORS.error }}>
+              <Text style={{ fontSize: fs(13.5), fontWeight: '700', color: PALETTE.error }}>
                 {t('delete_account')}
               </Text>
             </TouchableOpacity>
@@ -511,7 +494,7 @@ export default function CustomerProfileScreen() {
             style={{
               textAlign: 'center',
               fontSize: fs(12),
-              color: tc.textMuted,
+              color: PALETTE.inkMuted,
               fontWeight: '500',
             }}
           >

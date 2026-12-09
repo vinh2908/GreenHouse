@@ -8,61 +8,115 @@ import {
   TextInput,
   Image,
   Linking,
+  Platform,
   type TextInputProps,
   type TouchableOpacityProps,
   type ViewProps,
   type StyleProp,
   type TextStyle,
+  type ViewStyle,
 } from 'react-native';
-import { AlertTriangle, RotateCw, ClipboardList, Phone } from 'lucide-react-native';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ChevronRight,
+  ClipboardList,
+  Phone,
+  RotateCw,
+  Star,
+} from 'lucide-react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OFFICIAL_CONTACT_PHONE, OFFICIAL_CONTACT_PHONE_DISPLAY } from '@homemate/constants';
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
 import { JOB_STATUS_CONFIG, jobStatusBadgeLabel } from '@/utils/job-status-badge';
 import { type AppTheme } from '@/stores/settings.store';
 import { lightImpact } from '@/services/haptics';
+import {
+  PALETTE,
+  SPACING,
+  RADII,
+  TYPOGRAPHY,
+  SHADOWS,
+  TOUCH_MIN,
+  ICON_STROKE,
+  TABULAR_NUMS,
+  TOKENS,
+} from '@/theme/tokens';
 
-// ─── Green House Color Palette (Banana Green / Lime Fresh) ───────────────────
-// B19 — 1 xanh chính + 1 xanh đậm, dùng nhất quán:
-//   primary (#22C55E): nút chính, header, tab đang chọn, điểm nhấn chính.
-//   primaryDark (#16A34A): chỉ dùng cho chữ/icon trên nền sáng (độ tương phản)
-//   và trạng thái nhấn — KHÔNG dùng làm màu nền chính thay cho primary.
-// Bo góc chuẩn 3 mức (RADIUS): 8 nhỏ, 14 nút/card, 999 tròn.
-export const RADIUS = { sm: 8, md: 14, full: 999 } as const;
-export const COLORS = {
-  primary: '#22C55E', // Banana / Fresh vibrant Green
-  primaryDark: '#16A34A',
-  primaryLight: '#DCFCE7',
-  primaryGlow: 'rgba(34, 197, 94, 0.15)',
-  secondary: '#1A73E8',
-  secondaryLight: '#EEF4FE',
-  success: '#10B981',
-  successLight: '#ECFDF5',
-  warning: '#F59E0B',
-  warningLight: '#FFFBEB',
-  error: '#EF4444',
-  errorLight: '#FEF2F2',
-  dark: '#111827',
+export {
+  PALETTE,
+  SPACING,
+  RADII,
+  TYPOGRAPHY,
+  SHADOWS,
+  TOUCH_MIN,
+  ICON_STROKE,
+  TABULAR_NUMS,
+  TOKENS,
+};
+
+// ─── Green House Color Palette (Editorial Emerald + Warm Neutrals) ────────────
+// primary (#15803D): CTA chính, trạng thái chọn, nhấn giá tiền (tương phản WCAG AA với chữ trắng).
+// primaryVivid (#16A34A): icon, viền kích hoạt, điểm nhấn tương tác.
+// primaryDark (#14532D): chữ/icon trên nền mint nhạt.
+export const RADIUS = { sm: 8, md: 14, lg: 16, xl: 20, full: 999 } as const;
+
+export const COLORS: {
+  primary: string;
+  primaryVivid: string;
+  primaryDark: string;
+  primaryLight: string;
+  primaryTint: string;
+  primaryBorder: string;
+  primaryGlow: string;
+  secondary: string;
+  secondaryLight: string;
+  success: string;
+  successLight: string;
+  warning: string;
+  warningLight: string;
+  error: string;
+  errorLight: string;
+  dark: string;
+  gray: Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
+} = {
+  primary: PALETTE.brand,
+  primaryVivid: PALETTE.brandVivid,
+  primaryDark: PALETTE.brandDeep,
+  primaryLight: PALETTE.brandSoft,
+  primaryTint: PALETTE.brandTint,
+  primaryBorder: PALETTE.brandBorder,
+  primaryGlow: 'rgba(21, 128, 61, 0.14)',
+  secondary: PALETTE.info,
+  secondaryLight: PALETTE.infoBg,
+  success: PALETTE.success,
+  successLight: PALETTE.successBg,
+  warning: PALETTE.warning,
+  warningLight: PALETTE.warningBg,
+  error: PALETTE.error,
+  errorLight: PALETTE.errorBg,
+  dark: PALETTE.surfaceDark,
   gray: {
-    50: '#F9FAFB',
-    100: '#F3F4F6',
-    200: '#E5E7EB',
-    300: '#D1D5DB',
-    400: '#9CA3AF',
-    500: '#6B7280',
-    600: '#4B5563',
-    700: '#374151',
-    800: '#1F2937',
+    50: '#FAF9F5',
+    100: '#F1F2EE',
+    200: '#E5E7E1',
+    300: '#CFD4CA',
+    400: '#6B7280',
+    500: '#525C69',
+    600: '#374151',
+    700: '#27302A',
+    800: '#1D2520',
     900: '#111827',
   },
 };
 
-// ─── Dark Mode (B32) ─────────────────────────────────────────────────────────
-// Bảng màu theo theme cho nền + chữ + card. Màu brand (primary) giữ nguyên.
-// text/textSecondary/textMuted thay cho gray[900]/[800], gray[700]/[600], gray[500].
 export interface ThemeColors {
   background: string;
+  canvas: string;
   surface: string;
+  surfaceWarm: string;
   subtle: string;
   border: string;
   text: string;
@@ -70,15 +124,17 @@ export interface ThemeColors {
   textMuted: string;
 }
 
-const THEME_COLORS: Record<AppTheme, ThemeColors> = {
+export const THEME_COLORS: Record<AppTheme, ThemeColors> = {
   light: {
     background: '#F8F9FA',
+    canvas: PALETTE.canvas,
     surface: '#FFFFFF',
-    subtle: '#F3F4F6',
-    border: '#E5E7EB',
-    text: '#111827',
-    textSecondary: '#4B5563',
-    textMuted: '#6B7280',
+    surfaceWarm: PALETTE.surfaceWarm,
+    subtle: PALETTE.surfaceMuted,
+    border: PALETTE.border,
+    text: PALETTE.ink,
+    textSecondary: PALETTE.inkSecondary,
+    textMuted: PALETTE.inkMuted,
   },
 };
 
@@ -86,11 +142,128 @@ export function useThemeColors(): ThemeColors {
   return THEME_COLORS.light;
 }
 
+// ─── Screen Header ─────────────────────────────────────────────────────────────
+
+interface ScreenHeaderProps {
+  title: string;
+  subtitle?: string;
+  onBack?: () => void;
+  right?: React.ReactNode;
+  centerTitle?: boolean;
+  borderless?: boolean;
+  surface?: 'white' | 'canvas' | 'transparent';
+  style?: StyleProp<ViewStyle>;
+}
+
+export function ScreenHeader({
+  title,
+  subtitle,
+  onBack,
+  right,
+  centerTitle = false,
+  borderless = false,
+  surface = 'white',
+  style,
+}: ScreenHeaderProps) {
+  const { fs } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
+
+  const bg =
+    surface === 'transparent'
+      ? 'transparent'
+      : surface === 'canvas'
+        ? PALETTE.canvas
+        : PALETTE.surface;
+
+  const topPad = Platform.OS === 'web' ? 12 : Math.max(insets.top + 8, 16);
+
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: bg,
+          paddingTop: topPad,
+          paddingBottom: 12,
+          paddingHorizontal: SPACING.base,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: SPACING.md,
+          borderBottomWidth: borderless ? 0 : 1,
+          borderBottomColor: PALETTE.border,
+        },
+        style,
+      ]}
+    >
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={handleBack}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        style={{
+          width: TOUCH_MIN,
+          height: TOUCH_MIN,
+          borderRadius: RADII.pill,
+          backgroundColor: surface === 'white' ? PALETTE.surfaceMuted : PALETTE.surface,
+          borderWidth: 1,
+          borderColor: PALETTE.border,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ArrowLeft size={20} color={PALETTE.ink} strokeWidth={2} />
+      </TouchableOpacity>
+
+      <View style={{ flex: 1, alignItems: centerTitle ? 'center' : 'flex-start' }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: fs(17),
+            fontWeight: '800',
+            color: PALETTE.ink,
+            letterSpacing: -0.3,
+          }}
+        >
+          {title}
+        </Text>
+        {!!subtitle && (
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: fs(12),
+              fontWeight: '500',
+              color: PALETTE.inkMuted,
+              marginTop: 1,
+            }}
+          >
+            {subtitle}
+          </Text>
+        )}
+      </View>
+
+      {right ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{right}</View>
+      ) : centerTitle ? (
+        <View style={{ width: TOUCH_MIN }} />
+      ) : null}
+    </View>
+  );
+}
+
 // ─── Button ────────────────────────────────────────────────────────────────────
 
 interface ButtonProps extends TouchableOpacityProps {
   title: string;
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'gradient';
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'softDanger' | 'gradient';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   icon?: React.ReactNode;
@@ -111,35 +284,40 @@ export function Button({
   onPress,
   ...props
 }: ButtonProps) {
-  const tc = useThemeColors();
   const isPrimary = variant === 'primary' || variant === 'gradient';
   const isSecondary = variant === 'secondary';
   const isOutline = variant === 'outline';
   const isDanger = variant === 'danger';
+  const isSoftDanger = variant === 'softDanger';
 
   const bgColor = isPrimary
-    ? COLORS.primary
+    ? PALETTE.brand
     : isSecondary
-      ? tc.subtle
+      ? PALETTE.surfaceMuted
       : isDanger
-        ? COLORS.error
-        : 'transparent';
+        ? PALETTE.error
+        : isSoftDanger
+          ? PALETTE.errorBg
+          : isOutline
+            ? PALETTE.surface
+            : 'transparent';
 
   const textColor =
     isPrimary || isDanger
       ? '#FFFFFF'
-      : isOutline
-        ? COLORS.primary
-        : isSecondary
-          ? tc.text
-          : COLORS.primary;
+      : isSoftDanger
+        ? PALETTE.errorText
+        : isOutline
+          ? PALETTE.brand
+          : isSecondary
+            ? PALETTE.ink
+            : PALETTE.brand;
 
   const { fs } = useTranslation();
-  // B18: nút cỡ nhỏ vẫn đạt chuẩn chạm 44px (13px chữ + 2×12px padding + border)
-  const paddingY = { sm: 12, md: 13, lg: 16 }[size];
-  const fontSize = fs({ sm: 13, md: 15, lg: 16 }[size]);
+  const minHeight = { sm: TOUCH_MIN, md: 48, lg: 52 }[size];
+  const paddingY = { sm: 10, md: 12, lg: 14 }[size];
+  const fontSize = fs({ sm: 13.5, md: 15, lg: 15.5 }[size]);
 
-  // B20: rung nhẹ khi bấm nút chính (primary/gradient); nút phụ không rung
   const handlePress = (e: any) => {
     if (isPrimary) void lightImpact();
     onPress?.(e);
@@ -152,27 +330,26 @@ export function Button({
       disabled={disabled || loading}
       style={[
         {
+          minHeight,
           backgroundColor: bgColor,
-          borderRadius: 14,
+          borderRadius: RADII.md,
           paddingVertical: paddingY,
-          paddingHorizontal: 20,
+          paddingHorizontal: SPACING.lg,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 8,
-          opacity: disabled || loading ? 0.6 : 1,
-          borderWidth: isOutline ? 1.5 : 0,
-          borderColor: COLORS.primary,
+          gap: SPACING.sm,
+          opacity: disabled || loading ? 0.55 : 1,
+          borderWidth: isOutline ? 1.5 : isSecondary || isSoftDanger ? 1 : 0,
+          borderColor: isOutline
+            ? PALETTE.brand
+            : isSoftDanger
+              ? PALETTE.errorBorder
+              : isSecondary
+                ? PALETTE.border
+                : 'transparent',
           alignSelf: fullWidth ? 'stretch' : 'flex-start',
-          ...(isPrimary
-            ? {
-                shadowColor: COLORS.primary,
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.28,
-                shadowRadius: 8,
-                elevation: 4,
-              }
-            : {}),
+          ...(isPrimary && !disabled ? SHADOWS.cta : {}),
         },
         style as object,
       ]}
@@ -185,7 +362,7 @@ export function Button({
           {icon}
           <Text
             style={[
-              { color: textColor, fontSize, fontWeight: '700', letterSpacing: 0.2 },
+              { color: textColor, fontSize, fontWeight: '700', letterSpacing: 0.1 },
               textStyle,
             ]}
           >
@@ -202,17 +379,29 @@ export function Button({
 interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
+  helperText?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
 }
 
-export function Input({ label, error, leftIcon, rightIcon, style, ...props }: InputProps) {
+export function Input({
+  label,
+  error,
+  helperText,
+  leftIcon,
+  rightIcon,
+  style,
+  onFocus,
+  onBlur,
+  ...props
+}: InputProps) {
   const { fs } = useTranslation();
-  const tc = useThemeColors();
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={{ gap: 6 }}>
       {label && (
-        <Text style={{ fontSize: fs(13), fontWeight: '600', color: COLORS.gray[700] }}>
+        <Text style={{ fontSize: fs(13), fontWeight: '700', color: PALETTE.inkSecondary }}>
           {label}
         </Text>
       )}
@@ -220,33 +409,48 @@ export function Input({ label, error, leftIcon, rightIcon, style, ...props }: In
         style={{
           flexDirection: 'row',
           alignItems: 'center',
+          minHeight: 48,
           borderWidth: 1.5,
-          borderColor: error ? COLORS.error : tc.border,
-          borderRadius: 14,
-          backgroundColor: tc.surface,
+          borderColor: error
+            ? PALETTE.error
+            : focused
+              ? PALETTE.brandVivid
+              : PALETTE.borderStrong,
+          borderRadius: RADII.sm,
+          backgroundColor: props.editable === false ? PALETTE.surfaceMuted : PALETTE.surface,
           paddingHorizontal: 14,
           gap: 10,
         }}
       >
         {leftIcon}
         <TextInput
+          onFocus={e => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={e => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           style={[
             {
               flex: 1,
               fontSize: fs(15),
-              color: tc.text,
-              paddingVertical: 13,
+              color: PALETTE.ink,
+              paddingVertical: 11,
             },
             style as object,
           ]}
-          placeholderTextColor={COLORS.gray[400]}
+          placeholderTextColor={PALETTE.inkSubtle}
           {...props}
         />
         {rightIcon}
       </View>
-      {error && (
-        <Text style={{ fontSize: fs(12), color: COLORS.error, marginTop: -2 }}>{error}</Text>
-      )}
+      {error ? (
+        <Text style={{ fontSize: fs(12), fontWeight: '600', color: PALETTE.error }}>{error}</Text>
+      ) : helperText ? (
+        <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted }}>{helperText}</Text>
+      ) : null}
     </View>
   );
 }
@@ -255,28 +459,48 @@ export function Input({ label, error, leftIcon, rightIcon, style, ...props }: In
 
 interface CardProps extends ViewProps {
   shadow?: boolean;
+  variant?: 'default' | 'muted' | 'warm' | 'accent' | 'dark';
+  padding?: 'none' | 'sm' | 'md' | 'lg';
 }
 
-export function Card({ children, shadow = true, style, ...props }: CardProps) {
-  const tc = useThemeColors();
+export function Card({
+  children,
+  shadow = true,
+  variant = 'default',
+  padding = 'md',
+  style,
+  ...props
+}: CardProps) {
+  const bg =
+    variant === 'muted'
+      ? PALETTE.surfaceMuted
+      : variant === 'warm'
+        ? PALETTE.surfaceWarm
+        : variant === 'accent'
+          ? PALETTE.brandTint
+          : variant === 'dark'
+            ? PALETTE.surfaceDark
+            : PALETTE.surface;
+
+  const borderColor =
+    variant === 'accent'
+      ? PALETTE.brandBorder
+      : variant === 'dark'
+        ? '#1F3A2B'
+        : PALETTE.border;
+
+  const pad = { none: 0, sm: 12, md: 16, lg: 20 }[padding];
+
   return (
     <View
       style={[
         {
-          backgroundColor: tc.surface,
-          borderRadius: 14,
-          padding: 16,
+          backgroundColor: bg,
+          borderRadius: RADII.lg,
+          padding: pad,
           borderWidth: 1,
-          borderColor: tc.border,
-          ...(shadow
-            ? {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.05,
-                shadowRadius: 10,
-                elevation: 3,
-              }
-            : {}),
+          borderColor,
+          ...(shadow && variant !== 'muted' ? SHADOWS.card : {}),
         },
         style as object,
       ]}
@@ -287,49 +511,151 @@ export function Card({ children, shadow = true, style, ...props }: CardProps) {
   );
 }
 
-// ─── Badge ─────────────────────────────────────────────────────────────────────
+// ─── Badge & FilterChip ────────────────────────────────────────────────────────
+
+export type BadgeTone = 'brand' | 'neutral' | 'success' | 'warning' | 'error' | 'info';
+
+const BADGE_TONES: Record<BadgeTone, { bg: string; text: string; border: string }> = {
+  brand: { bg: PALETTE.brandSoft, text: PALETTE.brandDeep, border: PALETTE.brandBorder },
+  neutral: { bg: PALETTE.surfaceMuted, text: PALETTE.inkSecondary, border: PALETTE.border },
+  success: { bg: PALETTE.successBg, text: PALETTE.successText, border: PALETTE.successBorder },
+  warning: { bg: PALETTE.warningBg, text: PALETTE.warningText, border: PALETTE.warningBorder },
+  error: { bg: PALETTE.errorBg, text: PALETTE.errorText, border: PALETTE.errorBorder },
+  info: { bg: PALETTE.infoBg, text: PALETTE.infoText, border: PALETTE.infoBorder },
+};
 
 interface BadgeProps {
   label: string;
   color?: string;
   textColor?: string;
+  borderColor?: string;
+  tone?: BadgeTone;
+  icon?: React.ReactNode;
   size?: 'sm' | 'md';
+  pill?: boolean;
 }
 
 export function Badge({
   label,
-  color = COLORS.primaryLight,
-  textColor = COLORS.primary,
+  color,
+  textColor,
+  borderColor,
+  tone = 'brand',
+  icon,
   size = 'md',
+  pill = false,
 }: BadgeProps) {
   const { fs } = useTranslation();
+  const resolved = BADGE_TONES[tone];
+  const bg = color ?? resolved.bg;
+  const ink = textColor ?? resolved.text;
+  const bdr = borderColor ?? (color ? 'transparent' : resolved.border);
+
   return (
     <View
       style={{
-        backgroundColor: color,
-        borderRadius: 8,
+        backgroundColor: bg,
+        borderColor: bdr,
+        borderWidth: bdr === 'transparent' ? 0 : 1,
+        borderRadius: pill ? RADII.pill : RADII.xs + 2,
         paddingHorizontal: size === 'sm' ? 8 : 10,
         paddingVertical: size === 'sm' ? 3 : 5,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
         alignSelf: 'flex-start',
       }}
     >
-      <Text style={{ fontSize: fs(size === 'sm' ? 11 : 12), fontWeight: '700', color: textColor }}>
+      {icon}
+      <Text
+        style={{
+          fontSize: fs(size === 'sm' ? 11 : 12),
+          fontWeight: '700',
+          color: ink,
+        }}
+      >
         {label}
       </Text>
     </View>
   );
 }
 
+interface FilterChipProps {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  count?: number;
+  icon?: React.ReactNode;
+}
+
+export function FilterChip({ label, active, onPress, count, icon }: FilterChipProps) {
+  const { fs } = useTranslation();
+  return (
+    <TouchableOpacity
+      activeOpacity={0.8}
+      onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+      style={{
+        minHeight: 38,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: RADII.pill,
+        backgroundColor: active ? PALETTE.brand : PALETTE.surface,
+        borderWidth: 1,
+        borderColor: active ? PALETTE.brand : PALETTE.border,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+      }}
+    >
+      {icon}
+      <Text
+        numberOfLines={1}
+        style={{
+          fontSize: fs(13),
+          fontWeight: active ? '700' : '600',
+          color: active ? '#FFFFFF' : PALETTE.inkSecondary,
+        }}
+      >
+        {label}
+      </Text>
+      {typeof count === 'number' && count > 0 && (
+        <View
+          style={{
+            minWidth: 20,
+            height: 20,
+            paddingHorizontal: 5,
+            borderRadius: RADII.pill,
+            backgroundColor: active ? 'rgba(255,255,255,0.22)' : PALETTE.surfaceMuted,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text
+            style={{
+              fontSize: fs(11),
+              fontWeight: '700',
+              color: active ? '#FFFFFF' : PALETTE.ink,
+              ...TABULAR_NUMS,
+            }}
+          >
+            {count}
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
 // ─── Avatar ────────────────────────────────────────────────────────────────────
 
 interface AvatarProps {
-  uri?: string;
+  uri?: string | null;
   name?: string;
   size?: number;
 }
 
 export function Avatar({ uri, name, size = 44 }: AvatarProps) {
-  const tc = useThemeColors();
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -353,7 +679,9 @@ export function Avatar({ uri, name, size = 44 }: AvatarProps) {
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: tc.subtle,
+          backgroundColor: PALETTE.surfaceMuted,
+          borderWidth: 1,
+          borderColor: PALETTE.border,
         }}
       />
     );
@@ -365,13 +693,15 @@ export function Avatar({ uri, name, size = 44 }: AvatarProps) {
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: COLORS.primary,
+        backgroundColor: PALETTE.brandSoft,
+        borderWidth: 1.5,
+        borderColor: PALETTE.brandBorder,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: '#fff', fontSize: size * 0.38, fontWeight: '800' }}>
-        {initials || 'H'}
+      <Text style={{ color: PALETTE.brand, fontSize: size * 0.36, fontWeight: '800' }}>
+        {initials || 'GH'}
       </Text>
     </View>
   );
@@ -380,47 +710,324 @@ export function Avatar({ uri, name, size = 44 }: AvatarProps) {
 // ─── Separator ─────────────────────────────────────────────────────────────────
 
 export function Separator({ my = 14 }: { my?: number }) {
-  const tc = useThemeColors();
-  return <View style={{ height: 1, backgroundColor: tc.border, marginVertical: my }} />;
+  return <View style={{ height: 1, backgroundColor: PALETTE.border, marginVertical: my }} />;
 }
 
 // ─── Section Header ────────────────────────────────────────────────────────────
 
 interface SectionHeaderProps {
   title: string;
+  eyebrow?: string;
   action?: string;
   onAction?: () => void;
   subtitle?: string;
 }
 
-export function SectionHeader({ title, action, onAction, subtitle }: SectionHeaderProps) {
-  // Feature 20: tiêu đề mục tự phóng theo cài đặt cỡ chữ của user.
+export function SectionHeader({
+  title,
+  eyebrow,
+  action,
+  onAction,
+  subtitle,
+}: SectionHeaderProps) {
   const { fs } = useTranslation();
-  const tc = useThemeColors();
   return (
     <View style={{ marginBottom: 12 }}>
+      {eyebrow && (
+        <Text
+          style={{
+            fontSize: fs(11),
+            fontWeight: '700',
+            color: PALETTE.inkMuted,
+            letterSpacing: 0.7,
+            textTransform: 'uppercase',
+            marginBottom: 4,
+          }}
+        >
+          {eyebrow}
+        </Text>
+      )}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text
           style={{
-            fontSize: fs(18),
+            fontSize: fs(17),
             fontWeight: '800',
-            color: tc.text,
+            color: PALETTE.ink,
             letterSpacing: -0.3,
           }}
         >
           {title}
         </Text>
         {action && (
-          <TouchableOpacity activeOpacity={0.7} onPress={onAction}>
-            <Text style={{ fontSize: fs(13), color: COLORS.primary, fontWeight: '700' }}>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={onAction}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+          >
+            <Text style={{ fontSize: fs(13), color: PALETTE.brand, fontWeight: '700' }}>
               {action}
             </Text>
+            <ChevronRight size={15} color={PALETTE.brand} strokeWidth={2.2} />
           </TouchableOpacity>
         )}
       </View>
       {subtitle && (
-        <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>{subtitle}</Text>
+        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted, marginTop: 2 }}>
+          {subtitle}
+        </Text>
       )}
+    </View>
+  );
+}
+
+// ─── InfoRow & MenuRow ─────────────────────────────────────────────────────────
+
+interface InfoRowProps {
+  label: string;
+  value: React.ReactNode;
+  icon?: React.ReactNode;
+  valueColor?: string;
+  bold?: boolean;
+  divider?: boolean;
+}
+
+export function InfoRow({
+  label,
+  value,
+  icon,
+  valueColor = PALETTE.ink,
+  bold = false,
+  divider = true,
+}: InfoRowProps) {
+  const { fs } = useTranslation();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        paddingVertical: 11,
+        borderBottomWidth: divider ? 1 : 0,
+        borderBottomColor: PALETTE.border,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
+        {icon}
+        <Text style={{ fontSize: fs(13.5), color: PALETTE.inkMuted, fontWeight: '500' }}>
+          {label}
+        </Text>
+      </View>
+      {typeof value === 'string' || typeof value === 'number' ? (
+        <Text
+          style={{
+            fontSize: fs(bold ? 15 : 14),
+            fontWeight: bold ? '800' : '600',
+            color: valueColor,
+            textAlign: 'right',
+            ...TABULAR_NUMS,
+          }}
+        >
+          {value}
+        </Text>
+      ) : (
+        value
+      )}
+    </View>
+  );
+}
+
+interface MenuRowProps {
+  icon?: React.ReactNode;
+  iconBg?: string;
+  label: string;
+  subtitle?: string;
+  trailing?: React.ReactNode;
+  danger?: boolean;
+  divider?: boolean;
+  onPress?: () => void;
+}
+
+export function MenuRow({
+  icon,
+  iconBg = PALETTE.surfaceMuted,
+  label,
+  subtitle,
+  trailing,
+  danger = false,
+  divider = true,
+  onPress,
+}: MenuRowProps) {
+  const { fs } = useTranslation();
+  return (
+    <TouchableOpacity
+      activeOpacity={onPress ? 0.72 : 1}
+      disabled={!onPress}
+      onPress={onPress}
+      style={{
+        minHeight: 52,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 11,
+        paddingHorizontal: 14,
+        gap: 12,
+        borderBottomWidth: divider ? 1 : 0,
+        borderBottomColor: PALETTE.border,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+        {icon && (
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: RADII.sm,
+              backgroundColor: danger ? PALETTE.errorBg : iconBg,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {icon}
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              fontSize: fs(14.5),
+              fontWeight: '600',
+              color: danger ? PALETTE.errorText : PALETTE.ink,
+            }}
+          >
+            {label}
+          </Text>
+          {!!subtitle && (
+            <Text style={{ fontSize: fs(12), color: PALETTE.inkMuted, marginTop: 2 }}>
+              {subtitle}
+            </Text>
+          )}
+        </View>
+      </View>
+      {trailing ?? (onPress ? <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} /> : null)}
+    </TouchableOpacity>
+  );
+}
+
+// ─── NoticeBanner ──────────────────────────────────────────────────────────────
+
+const BANNER_STYLES: Record<BadgeTone, { bg: string; border: string; title: string; body: string }> = {
+  brand: {
+    bg: PALETTE.brandTint,
+    border: PALETTE.brandBorder,
+    title: PALETTE.brandDeep,
+    body: PALETTE.inkSecondary,
+  },
+  success: {
+    bg: PALETTE.successBg,
+    border: PALETTE.successBorder,
+    title: PALETTE.successText,
+    body: PALETTE.inkSecondary,
+  },
+  warning: {
+    bg: PALETTE.warningBg,
+    border: PALETTE.warningBorder,
+    title: PALETTE.warningText,
+    body: PALETTE.inkSecondary,
+  },
+  error: {
+    bg: PALETTE.errorBg,
+    border: PALETTE.errorBorder,
+    title: PALETTE.errorText,
+    body: PALETTE.inkSecondary,
+  },
+  info: {
+    bg: PALETTE.infoBg,
+    border: PALETTE.infoBorder,
+    title: PALETTE.infoText,
+    body: PALETTE.inkSecondary,
+  },
+  neutral: {
+    bg: PALETTE.surfaceWarm,
+    border: PALETTE.border,
+    title: PALETTE.ink,
+    body: PALETTE.inkMuted,
+  },
+};
+
+interface NoticeBannerProps {
+  tone?: BadgeTone;
+  icon?: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}
+
+export function NoticeBanner({
+  tone = 'info',
+  icon,
+  title,
+  description,
+  action,
+  style,
+}: NoticeBannerProps) {
+  const { fs } = useTranslation();
+  const s = BANNER_STYLES[tone];
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: s.bg,
+          borderWidth: 1,
+          borderColor: s.border,
+          borderRadius: RADII.lg,
+          padding: 14,
+          gap: 10,
+        },
+        style,
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        {icon && <View style={{ marginTop: 1 }}>{icon}</View>}
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontSize: fs(14), fontWeight: '700', color: s.title }}>{title}</Text>
+          {!!description && (
+            <Text style={{ fontSize: fs(13), color: s.body, lineHeight: 19 }}>{description}</Text>
+          )}
+        </View>
+      </View>
+      {action}
+    </View>
+  );
+}
+
+// ─── StickyFooter ──────────────────────────────────────────────────────────────
+
+export function StickyFooter({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: PALETTE.surface,
+          borderTopWidth: 1,
+          borderTopColor: PALETTE.border,
+          paddingHorizontal: SPACING.base,
+          paddingTop: 12,
+          paddingBottom: Platform.OS === 'web' ? 14 : Math.max(insets.bottom + 8, 16),
+          ...SHADOWS.sticky,
+        },
+        style,
+      ]}
+    >
+      {children}
     </View>
   );
 }
@@ -437,27 +1044,28 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, subtitle, action, onAction }: EmptyStateProps) {
   const { fs } = useTranslation();
-  const tc = useThemeColors();
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 }}>
+    <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24 }}>
       <View
         style={{
-          width: 72,
-          height: 72,
-          borderRadius: 999,
-          backgroundColor: tc.subtle,
+          width: 68,
+          height: 68,
+          borderRadius: RADII.xl,
+          backgroundColor: PALETTE.surfaceMuted,
+          borderWidth: 1,
+          borderColor: PALETTE.border,
           alignItems: 'center',
           justifyContent: 'center',
           marginBottom: 14,
         }}
       >
-        {icon ? icon : <ClipboardList size={36} color={COLORS.gray[400]} />}
+        {icon ? icon : <ClipboardList size={30} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />}
       </View>
       <Text
         style={{
           fontSize: fs(16),
           fontWeight: '700',
-          color: tc.text,
+          color: PALETTE.ink,
           textAlign: 'center',
         }}
       >
@@ -466,30 +1074,25 @@ export function EmptyState({ icon, title, subtitle, action, onAction }: EmptySta
       {subtitle && (
         <Text
           style={{
-            fontSize: fs(13),
-            color: tc.textMuted,
+            fontSize: fs(13.5),
+            color: PALETTE.inkMuted,
             textAlign: 'center',
             marginTop: 6,
-            lineHeight: Math.round(fs(19)),
+            lineHeight: Math.round(fs(20)),
+            maxWidth: 300,
           }}
         >
           {subtitle}
         </Text>
       )}
       {action && onAction && (
-        <TouchableOpacity
-          activeOpacity={0.8}
+        <Button
+          title={action}
           onPress={onAction}
-          style={{
-            marginTop: 18,
-            backgroundColor: COLORS.primary,
-            paddingHorizontal: 22,
-            paddingVertical: 11,
-            borderRadius: 14,
-          }}
-        >
-          <Text style={{ color: '#fff', fontWeight: '700', fontSize: fs(14) }}>{action}</Text>
-        </TouchableOpacity>
+          fullWidth={false}
+          size="sm"
+          style={{ marginTop: 18 }}
+        />
       )}
     </View>
   );
@@ -506,7 +1109,6 @@ export interface ErrorStateProps {
 
 export function ErrorState({ title, subtitle, onRetry, retryText }: ErrorStateProps) {
   const { fs, lang } = useTranslation();
-  const tc = useThemeColors();
   return (
     <View
       style={{
@@ -520,20 +1122,22 @@ export function ErrorState({ title, subtitle, onRetry, retryText }: ErrorStatePr
         style={{
           width: 64,
           height: 64,
-          borderRadius: 999,
-          backgroundColor: '#FEE2E2',
+          borderRadius: RADII.xl,
+          backgroundColor: PALETTE.errorBg,
+          borderWidth: 1,
+          borderColor: PALETTE.errorBorder,
           alignItems: 'center',
           justifyContent: 'center',
           marginBottom: 16,
         }}
       >
-        <AlertTriangle size={32} color="#DC2626" />
+        <AlertTriangle size={28} color={PALETTE.error} strokeWidth={ICON_STROKE} />
       </View>
       <Text
         style={{
           fontSize: fs(16),
           fontWeight: '700',
-          color: tc.text,
+          color: PALETTE.ink,
           textAlign: 'center',
           marginBottom: 8,
         }}
@@ -542,11 +1146,12 @@ export function ErrorState({ title, subtitle, onRetry, retryText }: ErrorStatePr
       </Text>
       <Text
         style={{
-          fontSize: fs(13),
-          color: tc.textMuted,
+          fontSize: fs(13.5),
+          color: PALETTE.inkMuted,
           textAlign: 'center',
           marginBottom: 20,
-          lineHeight: 18,
+          lineHeight: 20,
+          maxWidth: 300,
         }}
       >
         {subtitle ||
@@ -555,35 +1160,25 @@ export function ErrorState({ title, subtitle, onRetry, retryText }: ErrorStatePr
             : 'Đã xảy ra lỗi kết nối hoặc hệ thống. Vui lòng thử lại.')}
       </Text>
       {onRetry && (
-        <TouchableOpacity
+        <Button
+          title={retryText || (lang === 'en' ? 'Retry' : 'Thử lại')}
           onPress={onRetry}
-          activeOpacity={0.8}
-          style={{
-            backgroundColor: COLORS.primary,
-            paddingVertical: 10,
-            paddingHorizontal: 20,
-            borderRadius: 14,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <RotateCw size={16} color="#FFFFFF" />
-          <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: fs(14) }}>
-            {retryText || (lang === 'en' ? 'Retry' : 'Thử lại')}
-          </Text>
-        </TouchableOpacity>
+          fullWidth={false}
+          size="sm"
+          icon={<RotateCw size={15} color="#FFFFFF" strokeWidth={2} />}
+        />
       )}
 
       <TouchableOpacity
         onPress={() => Linking.openURL(`tel:${OFFICIAL_CONTACT_PHONE}`).catch(() => {})}
         activeOpacity={0.7}
-        style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={{ marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 6 }}
       >
-        <Phone size={14} color={tc.textMuted} />
-        <Text style={{ fontSize: fs(12.5), color: tc.textMuted }}>
+        <Phone size={14} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
+        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkMuted }}>
           {lang === 'en' ? 'Support Hotline: ' : 'Tổng đài hỗ trợ: '}
-          <Text style={{ color: COLORS.primaryDark, fontWeight: '700' }}>
+          <Text style={{ color: PALETTE.brand, fontWeight: '700' }}>
             {OFFICIAL_CONTACT_PHONE_DISPLAY}
           </Text>
         </Text>
@@ -593,12 +1188,11 @@ export function ErrorState({ title, subtitle, onRetry, retryText }: ErrorStatePr
 }
 
 // ─── Skeleton (B28) ──────────────────────────────────────────────────────────
-// Khối xám giữ khung bố cục khi dữ liệu đang tải — thay cho spinner trắng
-// toàn màn hình (mẫu đã có ở (customer)/jobs.tsx và (helper)/dashboard.tsx).
+
 export function Skeleton({
   width,
   height,
-  radius = 8,
+  radius = RADII.sm,
   style,
 }: {
   width?: number | string;
@@ -606,7 +1200,6 @@ export function Skeleton({
   radius?: number;
   style?: object;
 }) {
-  const tc = useThemeColors();
   return (
     <View
       style={[
@@ -614,7 +1207,7 @@ export function Skeleton({
           width: width as never,
           height: height as never,
           borderRadius: radius,
-          backgroundColor: tc.subtle,
+          backgroundColor: PALETTE.surfaceMuted,
         },
         style as object,
       ]}
@@ -627,7 +1220,7 @@ export function Skeleton({
 export function LoadingSpinner({ size = 'large' }: { size?: 'small' | 'large' }) {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
-      <ActivityIndicator size={size} color={COLORS.primary} />
+      <ActivityIndicator size={size} color={PALETTE.brand} />
     </View>
   );
 }
@@ -645,34 +1238,43 @@ export function JobStatusBadge({
   role?: 'customer' | 'helper';
   lang?: 'vi' | 'en';
 }) {
-  // Feature 20 / R18: nhãn trạng thái dịch qua từ điển theo key `status_<status>`
-  // và tôn trọng ngôn ngữ activeLang.
-  // Đối với thợ (role="helper"): đơn mới (open/receiving_quotes/new) hiển thị "Đơn mới" (vi) / "New" (en),
-  // đơn hoàn thành hiển thị "Đã hoàn thành" (vi) / "Completed" (en).
   const { lang: storeLang } = useTranslation();
-  const tc = useThemeColors();
   const activeLang = lang ?? storeLang ?? 'vi';
   const normalized = (status ?? '').toLowerCase().trim();
 
   const config = JOB_STATUS_CONFIG[normalized] ?? {
     label: status,
-    color: tc.subtle,
-    textColor: tc.textSecondary,
+    color: PALETTE.surfaceMuted,
+    textColor: PALETTE.inkSecondary,
+    borderColor: PALETTE.border,
   };
 
   const label = jobStatusBadgeLabel(status, role, activeLang);
-  return <Badge label={label} color={config.color} textColor={config.textColor} />;
+  return (
+    <Badge
+      label={label}
+      color={config.color}
+      textColor={config.textColor}
+      borderColor={config.borderColor}
+    />
+  );
 }
 
 // ─── Star Rating ───────────────────────────────────────────────────────────────
 
 export function StarRating({ rating, size = 13 }: { rating: number; size?: number }) {
   const { fs } = useTranslation();
-  const tc = useThemeColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-      <Text style={{ fontSize: fs(size), color: '#F59E0B' }}>★</Text>
-      <Text style={{ fontSize: fs(size + 1), fontWeight: '700', color: tc.text }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Star size={size} color="#D97706" fill="#F59E0B" strokeWidth={1.8} />
+      <Text
+        style={{
+          fontSize: fs(size + 1),
+          fontWeight: '700',
+          color: PALETTE.ink,
+          ...TABULAR_NUMS,
+        }}
+      >
         {rating > 0 ? rating.toFixed(1) : '5.0'}
       </Text>
     </View>
@@ -684,7 +1286,7 @@ export function StarRating({ rating, size = 13 }: { rating: number; size?: numbe
 export function PriceText({
   amount,
   size = 16,
-  color = COLORS.primary,
+  color = PALETTE.brand,
   bold = true,
 }: {
   amount: number;
@@ -694,7 +1296,14 @@ export function PriceText({
 }) {
   const { fs, lang } = useTranslation();
   return (
-    <Text style={{ fontSize: fs(size), color, fontWeight: bold ? '800' : '500' }}>
+    <Text
+      style={{
+        fontSize: fs(size),
+        color,
+        fontWeight: bold ? '800' : '500',
+        ...TABULAR_NUMS,
+      }}
+    >
       {formatCurrency(amount, lang)}₫
     </Text>
   );
