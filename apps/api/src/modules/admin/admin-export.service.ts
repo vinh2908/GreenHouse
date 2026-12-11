@@ -345,6 +345,7 @@ export interface OverviewRowFormatMeta {
   currencyCols?: number[]; // 0-based col indices
   percentCols?: number[]; // 0-based col indices
   phoneCols?: number[]; // 0-based col indices
+  cachedResults?: (string | number | undefined)[];
 }
 
 export interface SummarySheetMeta {
@@ -1041,7 +1042,12 @@ export function buildSheetValuesMatrix(
   const pushOverviewRow = (
     cells: (string | number)[],
     kind: OverviewRowKind,
-    opts?: { currencyCols?: number[]; percentCols?: number[]; phoneCols?: number[] },
+    opts?: {
+      currencyCols?: number[];
+      percentCols?: number[];
+      phoneCols?: number[];
+      cachedResults?: (string | number | undefined)[];
+    },
   ) => {
     const padded = [0, 1, 2, 3, 4, 5].map(i => (cells[i] !== undefined ? cells[i] : ''));
     const sheetRowIdx = overviewRows.length + 3; // 0-based (0..2 = title/sync/header)
@@ -1054,6 +1060,7 @@ export function buildSheetValuesMatrix(
       currencyCols: opts?.currencyCols,
       percentCols: opts?.percentCols,
       phoneCols: opts?.phoneCols,
+      cachedResults: opts?.cachedResults,
     });
     return sheetRowIdx + 1; // 1-based Excel row number
   };
@@ -1075,10 +1082,12 @@ export function buildSheetValuesMatrix(
       'Khớp trang Quản lý Người dùng',
     ],
     'data',
+    { cachedResults: [undefined, summary.totalUsers] },
   );
   pushOverviewRow(
     ['Tổng thợ (đang hoạt động)', `=COUNT('Thợ'!A4:A${endHelpers})`, 'Khớp Dashboard & trang Thợ'],
     'data',
+    { cachedResults: [undefined, summary.totalHelpers] },
   );
   pushOverviewRow(
     [
@@ -1087,6 +1096,7 @@ export function buildSheetValuesMatrix(
       'Hồ sơ e-KYC đạt điều kiện nhận việc',
     ],
     'data',
+    { cachedResults: [undefined, summary.approvedHelpers] },
   );
   pushOverviewRow(
     [
@@ -1095,8 +1105,11 @@ export function buildSheetValuesMatrix(
       'Chỉ đếm thợ đang bật trạng thái trực tuyến',
     ],
     'data',
+    { cachedResults: [undefined, summary.onlineHelpers] },
   );
-  pushOverviewRow(['Tổng số đơn hàng', `=COUNT('Đơn hàng'!A4:A${endJobs})`, ''], 'data');
+  pushOverviewRow(['Tổng số đơn hàng', `=COUNT('Đơn hàng'!A4:A${endJobs})`, ''], 'data', {
+    cachedResults: [undefined, summary.totalJobs],
+  });
   pushOverviewRow(
     [
       'Đơn hoàn thành',
@@ -1104,10 +1117,12 @@ export function buildSheetValuesMatrix(
       '',
     ],
     'data',
+    { cachedResults: [undefined, summary.completedJobs] },
   );
   pushOverviewRow(
     ['Đơn đã hủy', `=COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đã hủy")`, ''],
     'data',
+    { cachedResults: [undefined, summary.cancelledJobs] },
   );
   const thisMonthRevRow = pushOverviewRow(
     [
@@ -1116,7 +1131,7 @@ export function buildSheetValuesMatrix(
       'Thanh toán − Hoàn tiền − Hoa hồng',
     ],
     'data',
-    { currencyCols: [1] },
+    { currencyCols: [1], cachedResults: [undefined, summary.revenueThisMonth] },
   );
   const lastMonthRevRow = pushOverviewRow(
     [
@@ -1125,7 +1140,7 @@ export function buildSheetValuesMatrix(
       'Thanh toán − Hoàn tiền − Hoa hồng',
     ],
     'data',
-    { currencyCols: [1] },
+    { currencyCols: [1], cachedResults: [undefined, summary.revenueLastMonth] },
   );
   pushOverviewRow(
     [
@@ -1134,7 +1149,7 @@ export function buildSheetValuesMatrix(
       'Công thức tự động theo tháng',
     ],
     'data',
-    { percentCols: [1] },
+    { percentCols: [1], cachedResults: [undefined, summary.revenueGrowthRatio] },
   );
   pushOverviewRow(
     [
@@ -1143,6 +1158,7 @@ export function buildSheetValuesMatrix(
       'Thang điểm 5,0 sao',
     ],
     'data',
+    { cachedResults: [undefined, summary.avgRating] },
   );
 
   // Section 2: 7-month revenue table (chart source!)
@@ -1176,7 +1192,11 @@ export function buildSheetValuesMatrix(
         growthFormula,
       ],
       'data',
-      { currencyCols: [1, 2, 3, 4], percentCols: [5] },
+      {
+        currencyCols: [1, 2, 3, 4],
+        percentCols: [5],
+        cachedResults: [undefined, m.net, m.gross, m.refunds, m.fees, m.growth_ratio],
+      },
     );
     revExcelRows.push(rNum);
   }
@@ -1186,6 +1206,10 @@ export function buildSheetValuesMatrix(
   if (revExcelRows.length > 0) {
     const firstR = revExcelRows[0];
     const lastR = revExcelRows[revExcelRows.length - 1];
+    const sum7Net = summary.revenueLast7Months.reduce((a, b) => a + b.net, 0);
+    const sum7Gross = summary.revenueLast7Months.reduce((a, b) => a + b.gross, 0);
+    const sum7Ref = summary.revenueLast7Months.reduce((a, b) => a + b.refunds, 0);
+    const sum7Fee = summary.revenueLast7Months.reduce((a, b) => a + b.fees, 0);
     pushOverviewRow(
       [
         'TỔNG CỘNG 7 THÁNG',
@@ -1196,7 +1220,10 @@ export function buildSheetValuesMatrix(
         '',
       ],
       'total',
-      { currencyCols: [1, 2, 3, 4] },
+      {
+        currencyCols: [1, 2, 3, 4],
+        cachedResults: [undefined, sum7Net, sum7Gross, sum7Ref, sum7Fee],
+      },
     );
   }
 
@@ -1223,7 +1250,7 @@ export function buildSheetValuesMatrix(
         `=IF(B$${totalStatusExcelRow}>0,B${curExcelRow}/B$${totalStatusExcelRow},0)`,
       ],
       'data',
-      { percentCols: [2] },
+      { percentCols: [2], cachedResults: [undefined, st.count, st.ratio] },
     );
   }
   const stEndRowIdx = overviewRows.length + 3;
@@ -1231,6 +1258,7 @@ export function buildSheetValuesMatrix(
     stEndRowIdx > stStartRowIdx ? { startRow: stStartRowIdx, endRow: stEndRowIdx } : null;
   const stFirstExcelRow = stStartRowIdx + 1;
   const stLastExcelRow = stEndRowIdx;
+  const statusTotalCount = statusList.reduce((a, b) => a + b.count, 0);
   pushOverviewRow(
     [
       'TỔNG CỘNG',
@@ -1238,7 +1266,10 @@ export function buildSheetValuesMatrix(
       '=IF(B' + totalStatusExcelRow + '>0,1,0)',
     ],
     'total',
-    { percentCols: [2] },
+    {
+      percentCols: [2],
+      cachedResults: [undefined, statusTotalCount, statusTotalCount > 0 ? 1 : 0],
+    },
   );
 
   // Section 4: Jobs by service
@@ -1262,10 +1293,23 @@ export function buildSheetValuesMatrix(
           `=SUMIFS('Đơn hàng'!${jobPriceCol}4:${jobPriceCol}${endJobs},'Đơn hàng'!${jobSvcCol}4:${jobSvcCol}${endJobs},A${rNum},'Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
         ],
         'data',
-        { currencyCols: [4] },
+        {
+          currencyCols: [4],
+          cachedResults: [
+            undefined,
+            s.total_jobs,
+            s.completed_jobs,
+            s.cancelled_jobs,
+            s.completed_value,
+          ],
+        },
       );
     }
     const svcLastRow = overviewRows.length + 3;
+    const svcTotalJobs = summary.jobsByService.reduce((a, b) => a + b.total_jobs, 0);
+    const svcCompleted = summary.jobsByService.reduce((a, b) => a + b.completed_jobs, 0);
+    const svcCancelled = summary.jobsByService.reduce((a, b) => a + b.cancelled_jobs, 0);
+    const svcValue = summary.jobsByService.reduce((a, b) => a + b.completed_value, 0);
     pushOverviewRow(
       [
         'TỔNG CỘNG',
@@ -1275,7 +1319,10 @@ export function buildSheetValuesMatrix(
         `=SUM(E${svcFirstRow}:E${svcLastRow})`,
       ],
       'total',
-      { currencyCols: [4] },
+      {
+        currencyCols: [4],
+        cachedResults: [undefined, svcTotalJobs, svcCompleted, svcCancelled, svcValue],
+      },
     );
   }
 
@@ -1295,9 +1342,11 @@ export function buildSheetValuesMatrix(
       });
     }
     const lastHelperR = overviewRows.length + 3;
+    const top10HelperJobs = summary.top10Helpers.reduce((a, b) => a + b.completed_jobs, 0);
     pushOverviewRow(
       ['TỔNG CỘNG TOP 10', '', '', '', '', `=SUM(F${firstHelperR}:F${lastHelperR})`],
       'total',
+      { cachedResults: [undefined, undefined, undefined, undefined, undefined, top10HelperJobs] },
     );
   }
 
@@ -1329,6 +1378,9 @@ export function buildSheetValuesMatrix(
       );
     }
     const lastCustR = overviewRows.length + 3;
+    const top10CustTotal = summary.top10Customers.reduce((a, b) => a + b.total_jobs, 0);
+    const top10CustDone = summary.top10Customers.reduce((a, b) => a + b.completed_jobs, 0);
+    const top10CustSpent = summary.top10Customers.reduce((a, b) => a + b.total_spent, 0);
     pushOverviewRow(
       [
         'TỔNG CỘNG TOP 10',
@@ -1339,7 +1391,17 @@ export function buildSheetValuesMatrix(
         `=SUM(F${firstCustR}:F${lastCustR})`,
       ],
       'total',
-      { currencyCols: [5] },
+      {
+        currencyCols: [5],
+        cachedResults: [
+          undefined,
+          undefined,
+          undefined,
+          top10CustTotal,
+          top10CustDone,
+          top10CustSpent,
+        ],
+      },
     );
   }
 
@@ -1932,9 +1994,15 @@ export class AdminExportService {
       overviewMatrix.rows.forEach((rawRow, idx) => {
         const sheetRowIdx = idx + 3;
         const fmtMeta = rowFormatsMap.get(sheetRowIdx);
-        const cellValues = rawRow.map(val =>
-          typeof val === 'string' && val.startsWith('=') ? { formula: val.slice(1) } : val,
-        );
+        const cellValues = rawRow.map((val, colIdx0) => {
+          if (typeof val === 'string' && val.startsWith('=')) {
+            const cached = fmtMeta?.cachedResults?.[colIdx0];
+            return cached !== undefined
+              ? { formula: val.slice(1), result: cached }
+              : { formula: val.slice(1) };
+          }
+          return val;
+        });
         const row = sheet.addRow(cellValues);
         row.height = 22;
 
