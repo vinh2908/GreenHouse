@@ -9,6 +9,9 @@ import {
   useAdminResolveDispute,
   useAdminUpdateJobStatus,
   useAdminDirectRefund,
+  useOptimalHelpers,
+  useAssignHelper,
+  useRepairStuckJob,
 } from '@/hooks/use-admin';
 import {
   Badge,
@@ -21,8 +24,10 @@ import {
   Select,
   Loading,
   EmptyState,
+  ErrorRetry,
 } from '@/components/ui';
-import { formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 import { STATUS_BADGE, STATUS_VI } from '../status';
 import { PhotoGrid } from '@/components/common/photo-grid';
 import { PromptDialog } from '@/components/common/prompt-dialog';
@@ -107,10 +112,20 @@ function PersonCard({ title, person }: { title: string; person?: Person | null }
 }
 
 export default function JobDetailPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const { id } = useParams<{ id: string }>();
-  const { data: job, isLoading, error } = useAdminJob(id);
+  const { data: job, isLoading, error, refetch } = useAdminJob(id);
   const cancelJob = useAdminCancelJob();
   const resolveDispute = useAdminResolveDispute();
+  const assignHelper = useAssignHelper();
+  const repairStuck = useRepairStuckJob();
+  const canSuggestHelper =
+    !!job && !job.helper_id && ['open', 'receiving_quotes', 'quote_selected'].includes(job.status);
+  const { data: suggestedHelpers, isLoading: loadingSuggestions } = useOptimalHelpers(
+    canSuggestHelper ? id : undefined,
+  );
+  const [manualHelperId, setManualHelperId] = useState('');
+  const [repairNote, setRepairNote] = useState('');
 
   const [reason, setReason] = useState('');
   const [disputeAction, setDisputeAction] = useState<
@@ -136,7 +151,10 @@ export default function JobDetailPage() {
   } | null>(null);
 
   if (isLoading) return <Loading />;
-  if (error || !job) return <EmptyState message="Không tìm thấy job" />;
+  if (error) {
+    return <ErrorRetry message="Không thể tải chi tiết đơn hàng" onRetry={() => refetch()} />;
+  }
+  if (!job) return <EmptyState message="Không tìm thấy đơn hàng" />;
 
   const canCancel = CANCELLABLE.includes(job.status);
   const isDisputed = job.status === 'disputed';
@@ -178,9 +196,7 @@ export default function JobDetailPage() {
                   Ngày & Giờ hẹn
                 </p>
                 <p className="mt-1 font-medium">
-                  {job.preferred_date
-                    ? `${typeof job.preferred_date === 'string' ? job.preferred_date.slice(0, 10) : new Date(job.preferred_date).toISOString().slice(0, 10)}`
-                    : 'Chưa đặt ngày'}
+                  {job.preferred_date ? formatDate(job.preferred_date) : 'Chưa đặt ngày'}
                   {job.preferred_time_start
                     ? ` · ${job.preferred_time_start}${job.preferred_time_end ? ` – ${job.preferred_time_end}` : ''}`
                     : ''}
@@ -512,6 +528,7 @@ export default function JobDetailPage() {
                   variant="destructive"
                   className="w-full"
                   disabled={
+                    readOnlyAdmin ||
                     !adminNote.trim() ||
                     (disputeAction === 'refund_partial' && !Number(refundAmount)) ||
                     resolveDispute.isPending
@@ -544,7 +561,7 @@ export default function JobDetailPage() {
                 <Button
                   variant="destructive"
                   className="w-full"
-                  disabled={!reason.trim() || cancelJob.isPending}
+                  disabled={readOnlyAdmin || !reason.trim() || cancelJob.isPending}
                   onClick={() => setConfirmCancel(true)}
                 >
                   {cancelJob.isPending ? 'Đang hủy…' : 'Hủy job'}
@@ -556,7 +573,9 @@ export default function JobDetailPage() {
           {/* Can thiệp Admin (đơn không tranh chấp / can thiệp trực tiếp) */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Can thiệp Admin</CardTitle>
+              <CardTitle className="text-base">
+                Can thiệp Admin {readOnlyAdmin ? '(Chỉ xem)' : ''}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {statusFeedback && (
@@ -568,6 +587,142 @@ export default function JobDetailPage() {
                   }`}
                 >
                   {statusFeedback.message}
+                </div>
+              )}
+
+              {/* Gán thợ thủ công (chỉ admin) */}
+              {!readOnlyAdmin &&
+                !job.helper_id &&
+                ['open', 'receiving_quotes', 'quote_selected'].includes(job.status) && (
+                  <div className="space-y-2 border-b pb-3">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase">
+                      Gán thợ thủ công
+                    </p>
+                    {loadingSuggestions ? (
+                      <p className="text-xs text-muted-foreground">Đang tìm thợ phù hợp...</p>
+                    ) : suggestedHelpers?.length ? (
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                        {suggestedHelpers.slice(0, 5).map(item => (
+                          <div
+                            key={item.helper._id}
+                            className="flex items-center justify-between gap-2 rounded border p-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-medium truncate">{item.helper.full_name}</p>
+                              <p className="text-muted-foreground">
+                                {item.helper.phone} · {item.helper.distance_km.toFixed(1)} km · Điểm{' '}
+                                {item.match_score}
+                              </p>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={assignHelper.isPending}
+                              onClick={() =>
+                                assignHelper.mutate(
+                                  { jobId: id, helperId: item.helper._id },
+                                  {
+                                    onSuccess: () =>
+                                      setStatusFeedback({
+                                        type: 'success',
+                                        message: `Đã gán thợ ${item.helper.full_name} cho đơn`,
+                                      }),
+                                    onError: (err: any) =>
+                                      setStatusFeedback({
+                                        type: 'error',
+                                        message:
+                                          err?.response?.data?.message || 'Không thể gán thợ này',
+                                      }),
+                                  },
+                                )
+                              }
+                            >
+                              Gán thợ
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Không có thợ phù hợp sẵn trong bán kính 20km.
+                      </p>
+                    )}
+                    <div className="flex gap-1.5 pt-1">
+                      <Input
+                        placeholder="Hoặc nhập Helper User ID..."
+                        value={manualHelperId}
+                        onChange={e => setManualHelperId(e.target.value)}
+                        className="h-8 text-xs font-mono"
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!manualHelperId.trim() || assignHelper.isPending}
+                        onClick={() =>
+                          assignHelper.mutate(
+                            { jobId: id, helperId: manualHelperId.trim() },
+                            {
+                              onSuccess: () => {
+                                setManualHelperId('');
+                                setStatusFeedback({
+                                  type: 'success',
+                                  message: 'Đã gán thợ theo ID thành công',
+                                });
+                              },
+                              onError: (err: any) =>
+                                setStatusFeedback({
+                                  type: 'error',
+                                  message:
+                                    err?.response?.data?.message || 'Không thể gán thợ theo ID này',
+                                }),
+                            },
+                          )
+                        }
+                      >
+                        Gán
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+              {/* Sửa đơn kẹt */}
+              {!readOnlyAdmin && !['completed', 'cancelled', 'refunded'].includes(job.status) && (
+                <div className="space-y-2 border-b pb-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase">
+                    Sửa đơn kẹt / đồng bộ hợp đồng
+                  </p>
+                  <Input
+                    placeholder="Ghi chú sửa kẹt (tùy chọn)"
+                    value={repairNote}
+                    onChange={e => setRepairNote(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                  <Button
+                    variant="outline"
+                    className="w-full text-xs"
+                    disabled={repairStuck.isPending}
+                    onClick={() =>
+                      repairStuck.mutate(
+                        { jobId: id, note: repairNote.trim() || undefined },
+                        {
+                          onSuccess: () => {
+                            setRepairNote('');
+                            setStatusFeedback({
+                              type: 'success',
+                              message: 'Đã chạy kiểm tra và sửa trạng thái đơn kẹt',
+                            });
+                          },
+                          onError: (err: any) =>
+                            setStatusFeedback({
+                              type: 'error',
+                              message: err?.response?.data?.message || 'Không thể sửa đơn kẹt',
+                            }),
+                        },
+                      )
+                    }
+                  >
+                    {repairStuck.isPending ? 'Đang xử lý...' : 'Chạy sửa đơn kẹt'}
+                  </Button>
                 </div>
               )}
               {/* Đổi trạng thái thủ công */}
@@ -618,6 +773,7 @@ export default function JobDetailPage() {
                   variant="outline"
                   className="w-full text-xs"
                   disabled={
+                    readOnlyAdmin ||
                     !manualStatus ||
                     manualStatus === job.status ||
                     !(ADMIN_JOB_STATUS_TRANSITIONS[job.status] || []).includes(manualStatus) ||
@@ -655,6 +811,7 @@ export default function JobDetailPage() {
                   variant="secondary"
                   className="w-full text-xs"
                   disabled={
+                    readOnlyAdmin ||
                     !Number(directRefundAmount) ||
                     !directRefundReason.trim() ||
                     directRefund.isPending

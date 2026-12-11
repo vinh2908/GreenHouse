@@ -51,6 +51,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
 // import { WalletModule } from './modules/wallet/wallet.module';
 
 // ─── Phase 9: Admin ───────────────────────────────────────────────────────────
+import { AdminAuditModule } from './modules/admin/admin-audit.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 
@@ -114,6 +115,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     ChatModule,
     PaymentsModule,
     ReviewsModule,
+    AdminAuditModule,
     AdminModule,
     AnalyticsModule,
     AiModule,

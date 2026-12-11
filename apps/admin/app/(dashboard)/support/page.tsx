@@ -22,6 +22,7 @@ import {
 } from '@/components/ui';
 import { PromptDialog } from '@/components/common/prompt-dialog';
 import { formatDateTime } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 const userName = (c: AdminSupportConversation) =>
   c.user_id && typeof c.user_id === 'object' ? (c.user_id.full_name ?? 'Người dùng') : 'Người dùng';
@@ -29,6 +30,7 @@ const userPhone = (c: AdminSupportConversation) =>
   c.user_id && typeof c.user_id === 'object' ? (c.user_id.phone ?? '') : '';
 
 export default function SupportPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [status, setStatus] = useState('open');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -166,7 +168,7 @@ export default function SupportPage() {
               <CardTitle>
                 {selected ? `Hội thoại với ${userName(selected)}` : 'Chọn một hội thoại'}
               </CardTitle>
-              {selected && selected.status === 'open' && (
+              {selected && selected.status === 'open' && !readOnlyAdmin && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -244,6 +246,10 @@ export default function SupportPage() {
                 {selected?.status === 'closed' ? (
                   <p className="text-sm text-muted-foreground bg-muted rounded-lg px-4 py-3">
                     Hội thoại đã đóng. Người dùng gửi tin nhắn mới sẽ tạo hội thoại mới.
+                  </p>
+                ) : readOnlyAdmin ? (
+                  <p className="text-xs text-muted-foreground bg-muted rounded-lg px-4 py-2.5">
+                    Tài khoản chỉ xem không có quyền gửi phản hồi hỗ trợ.
                   </p>
                 ) : (
                   <div className="space-y-2">

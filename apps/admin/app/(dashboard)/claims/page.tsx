@@ -16,8 +16,10 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  ErrorRetry,
   Input,
   Loading,
+  Pagination,
   Select,
   Table,
   TableBody,
@@ -26,7 +28,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui';
+import { DateRangeFilter, DateRangeValue } from '@/components/common/date-range-filter';
 import { formatDateTime, formatVND } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 const STATUS_META: Record<AdminClaimStatus, { label: string; variant: string }> = {
   submitted: { label: 'Mới gửi', variant: 'warning' },
@@ -67,11 +71,19 @@ const jobIdOf = (j: AdminClaim['job_id']) =>
 
 export default function ClaimsPage() {
   const [status, setStatus] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<DateRangeValue>({ preset: 'all' });
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { data, isLoading, isError, refetch } = useAdminClaims({
     status: status || undefined,
+    search: search || undefined,
+    from: dateRange.from,
+    to: dateRange.to,
     page,
+    limit,
   });
 
   const claims = data?.claims ?? [];
@@ -88,35 +100,59 @@ export default function ClaimsPage() {
                 ngày). Duyệt bồi thường = cộng tiền thẳng vào ví của khách.
               </p>
             </div>
-            <div className="w-56">
-              <Select
-                value={status}
-                onChange={e => {
-                  setStatus(e.target.value);
+            <div className="flex flex-wrap items-center gap-2">
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  setSearch(searchInput.trim());
                   setPage(1);
                 }}
-                options={[
-                  { value: '', label: 'Tất cả trạng thái' },
-                  { value: 'submitted', label: 'Mới gửi' },
-                  { value: 'under_review', label: 'Đang xem xét' },
-                  { value: 'approved', label: 'Đã duyệt' },
-                  { value: 'paid', label: 'Đã chi trả' },
-                  { value: 'rejected', label: 'Đã từ chối' },
-                ]}
-              />
+                className="flex gap-2"
+              >
+                <Input
+                  placeholder="Tìm mô tả, khách hàng..."
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                  className="w-52"
+                />
+                <Button type="submit" variant="outline" size="sm">
+                  Tìm
+                </Button>
+              </form>
+              <div className="w-48">
+                <Select
+                  value={status}
+                  onChange={e => {
+                    setStatus(e.target.value);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '', label: 'Tất cả trạng thái' },
+                    { value: 'submitted', label: 'Mới gửi' },
+                    { value: 'under_review', label: 'Đang xem xét' },
+                    { value: 'approved', label: 'Đã duyệt' },
+                    { value: 'paid', label: 'Đã chi trả' },
+                    { value: 'rejected', label: 'Đã từ chối' },
+                  ]}
+                />
+              </div>
             </div>
+          </div>
+          <div className="pt-3">
+            <DateRangeFilter
+              value={dateRange}
+              onChange={next => {
+                setDateRange(next);
+                setPage(1);
+              }}
+            />
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <Loading />
           ) : isError ? (
-            <div className="p-8 text-center space-y-3">
-              <p className="text-destructive font-medium">Không thể tải danh sách bồi thường</p>
-              <Button variant="outline" size="sm" onClick={() => refetch()}>
-                Tải lại
-              </Button>
-            </div>
+            <ErrorRetry message="Không thể tải danh sách bồi thường" onRetry={() => refetch()} />
           ) : claims.length === 0 ? (
             <EmptyState message="Chưa có yêu cầu bồi thường nào." />
           ) : (
@@ -177,29 +213,17 @@ export default function ClaimsPage() {
             </div>
           )}
 
-          {(data?.total_pages ?? 1) > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage(p => p - 1)}
-              >
-                Trước
-              </Button>
-              <span className="text-sm">
-                Trang {page} / {data?.total_pages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= (data?.total_pages ?? 1)}
-                onClick={() => setPage(p => p + 1)}
-              >
-                Sau
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={data?.total_pages ?? 1}
+            total={data?.total}
+            limit={limit}
+            onLimitChange={nextLimit => {
+              setLimit(nextLimit);
+              setPage(1);
+            }}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
 
@@ -209,7 +233,8 @@ export default function ClaimsPage() {
 }
 
 function ClaimDetail({ claimId, onClose }: { claimId: string; onClose: () => void }) {
-  const { data: claim, isLoading } = useAdminClaim(claimId);
+  const readOnlyAdmin = useIsReadOnlyAdmin();
+  const { data: claim, isLoading, isError, refetch } = useAdminClaim(claimId);
   const review = useReviewClaim();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -241,8 +266,13 @@ function ClaimDetail({ claimId, onClose }: { claimId: string; onClose: () => voi
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {isLoading || !claim ? (
+        {isLoading ? (
           <Loading />
+        ) : isError || !claim ? (
+          <ErrorRetry
+            message="Không thể tải chi tiết yêu cầu bồi thường."
+            onRetry={() => refetch()}
+          />
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
@@ -330,7 +360,7 @@ function ClaimDetail({ claimId, onClose }: { claimId: string; onClose: () => voi
 
             {error && <p className="text-sm text-red-600">{error}</p>}
 
-            {!isFinal && (
+            {!isFinal && !readOnlyAdmin && (
               <div className="border-t pt-4 space-y-4">
                 {claim.status === 'submitted' && (
                   <Button

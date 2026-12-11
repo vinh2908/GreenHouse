@@ -18,7 +18,10 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  ErrorRetry,
+  Input,
   Loading,
+  Pagination,
   Select,
   Table,
   TableBody,
@@ -27,8 +30,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui';
+import { DateRangeFilter, DateRangeValue } from '@/components/common/date-range-filter';
 import { formatDate, formatDateTime, formatVND } from '@/lib/utils';
 import { PromptDialog } from '@/components/common/prompt-dialog';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 const STATUS_MAP: Record<
   string,
@@ -43,13 +48,21 @@ const STATUS_MAP: Record<
 };
 
 export default function AdminMonthlyContractsPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [statusFilter, setStatusFilter] = useState('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<DateRangeValue>({ preset: 'all' });
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
 
   const { data, isLoading, isError, refetch } = useAdminMonthlyContracts({
     status: statusFilter === 'all' ? undefined : statusFilter,
+    search: search || undefined,
+    from: dateRange.from,
+    to: dateRange.to,
     page,
-    limit: 20,
+    limit,
   });
 
   const contracts = data?.contracts ?? [];
@@ -106,28 +119,58 @@ export default function AdminMonthlyContractsPage() {
             Danh sách hợp đồng giúp việc định kỳ theo tháng & xem lịch chấm công thợ
           </p>
         </div>
-        <div className="w-48">
-          <Select
-            value={statusFilter}
-            onChange={e => {
-              setStatusFilter(e.target.value);
+        <div className="flex flex-wrap gap-2 items-center">
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              setSearch(searchInput.trim());
               setPage(1);
             }}
-            options={[
-              { value: 'all', label: 'Tất cả trạng thái' },
-              { value: 'pending', label: 'Chờ thợ duyệt' },
-              { value: 'active', label: 'Đang hiệu lực' },
-              { value: 'rejected', label: 'Đã từ chối' },
-              { value: 'ended', label: 'Đã kết thúc' },
-              { value: 'cancelled', label: 'Đã hủy' },
-            ]}
-          />
+            className="flex gap-2"
+          >
+            <Input
+              placeholder="Tìm tiêu đề, khách, thợ..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              className="w-56"
+            />
+            <Button type="submit" variant="outline" size="sm">
+              Tìm
+            </Button>
+          </form>
+          <div className="w-44">
+            <Select
+              value={statusFilter}
+              onChange={e => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: 'Tất cả trạng thái' },
+                { value: 'pending', label: 'Chờ thợ duyệt' },
+                { value: 'active', label: 'Đang hiệu lực' },
+                { value: 'rejected', label: 'Đã từ chối' },
+                { value: 'ended', label: 'Đã kết thúc' },
+                { value: 'cancelled', label: 'Đã hủy' },
+              ]}
+            />
+          </div>
         </div>
       </div>
 
+      <DateRangeFilter
+        value={dateRange}
+        onChange={next => {
+          setDateRange(next);
+          setPage(1);
+        }}
+      />
+
       <Card>
         <CardHeader>
-          <CardTitle>Danh sách Hợp đồng tháng ({data?.total ?? 0})</CardTitle>
+          <CardTitle>
+            Danh sách Hợp đồng tháng ({isLoading ? 'Đang tải...' : (data?.total ?? 0)})
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -135,14 +178,10 @@ export default function AdminMonthlyContractsPage() {
               <Loading />
             </div>
           ) : isError ? (
-            <div className="py-12 text-center space-y-3">
-              <p className="text-destructive font-medium">
-                Không thể tải danh sách hợp đồng tháng. Vui lòng thử lại.
-              </p>
-              <Button variant="outline" size="sm" onClick={() => refetch()}>
-                Tải lại
-              </Button>
-            </div>
+            <ErrorRetry
+              message="Không thể tải danh sách hợp đồng tháng. Vui lòng thử lại."
+              onRetry={() => refetch()}
+            />
           ) : !contracts.length ? (
             <EmptyState message="Không có hợp đồng tháng nào được tạo theo tiêu chí lọc này." />
           ) : (
@@ -223,7 +262,7 @@ export default function AdminMonthlyContractsPage() {
                             >
                               Xem chấm công
                             </Button>
-                            {c.status === 'pending' && (
+                            {c.status === 'pending' && !readOnlyAdmin && (
                               <Button
                                 size="sm"
                                 disabled={approveMutation.isPending}
@@ -238,23 +277,24 @@ export default function AdminMonthlyContractsPage() {
                                 Duyệt
                               </Button>
                             )}
-                            {(c.status === 'pending' || c.status === 'active') && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={cancelMutation.isPending}
-                                onClick={() =>
-                                  setConfirmContract({
-                                    id: c._id,
-                                    title: c.title,
-                                    action: 'cancel',
-                                  })
-                                }
-                              >
-                                Hủy
-                              </Button>
-                            )}
-                            {c.status === 'active' && (
+                            {(c.status === 'pending' || c.status === 'active') &&
+                              !readOnlyAdmin && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={cancelMutation.isPending}
+                                  onClick={() =>
+                                    setConfirmContract({
+                                      id: c._id,
+                                      title: c.title,
+                                      action: 'cancel',
+                                    })
+                                  }
+                                >
+                                  Hủy
+                                </Button>
+                              )}
+                            {c.status === 'active' && !readOnlyAdmin && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -279,29 +319,17 @@ export default function AdminMonthlyContractsPage() {
             </div>
           )}
 
-          {data && data.total_pages > 1 && (
-            <div className="flex items-center justify-between pt-4">
-              <span className="text-xs text-muted-foreground">
-                Trang {page} / {data.total_pages}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  className="rounded px-3 py-1 border text-xs disabled:opacity-40"
-                  disabled={page <= 1}
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                >
-                  Trước
-                </button>
-                <button
-                  className="rounded px-3 py-1 border text-xs disabled:opacity-40"
-                  disabled={page >= data.total_pages}
-                  onClick={() => setPage(p => p + 1)}
-                >
-                  Sau
-                </button>
-              </div>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={data?.total_pages ?? 1}
+            total={data?.total}
+            limit={limit}
+            onLimitChange={nextLimit => {
+              setLimit(nextLimit);
+              setPage(1);
+            }}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
 
@@ -383,9 +411,7 @@ export default function AdminMonthlyContractsPage() {
               <div>
                 <span className="text-xs text-muted-foreground block">Lương tháng:</span>
                 <span className="font-bold text-emerald-600">
-                  {formatVND(
-                    viewingContract.monthly_amount ?? viewingContract.monthly_salary ?? 0,
-                  )}
+                  {formatVND(viewingContract.monthly_amount ?? viewingContract.monthly_salary ?? 0)}
                 </span>
               </div>
               <div>

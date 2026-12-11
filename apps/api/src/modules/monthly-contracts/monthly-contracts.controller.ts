@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Optional,
   Post,
   Patch,
   Body,
@@ -12,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { MonthlyContractsService } from './monthly-contracts.service';
+import { AdminAuditService } from '../admin/admin-audit.service';
 import {
   CreateMonthlyContractDto,
   RespondMonthlyContractDto,
@@ -25,7 +27,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '@homemate/types';
 
 @ApiTags('Monthly Contracts')
@@ -33,48 +35,101 @@ import { UserRole } from '@homemate/types';
 @UseGuards(JwtAuthGuard)
 @Controller('monthly-contracts')
 export class MonthlyContractsController {
-  constructor(private readonly service: MonthlyContractsService) {}
+  constructor(
+    private readonly service: MonthlyContractsService,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
+  ) {}
 
   @Get('admin/all')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: '[Admin] Lấy danh sách toàn bộ hợp đồng tháng' })
   @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'from', required: false })
+  @ApiQuery({ name: 'to', required: false })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async adminList(
     @Query('status') status?: string,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    return this.service.adminListContracts(status, Number(page) || 1, Number(limit) || 20);
+    return this.service.adminListContracts(
+      status,
+      Number(page) || 1,
+      Number(limit) || 20,
+      search,
+      from,
+      to,
+    );
   }
 
   @Patch('admin/:id/approve')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Duyệt hợp đồng tháng đang chờ' })
-  async adminApprove(@Param('id') id: string) {
-    return this.service.adminApprove(id);
+  async adminApprove(@Param('id') id: string, @CurrentUser() adminUser: any) {
+    const res = await this.service.adminApprove(id);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'monthly_contract.approve',
+      targetType: 'monthly_contract',
+      targetId: id,
+      afterSummary: { status: (res as any)?.status },
+    });
+    return res;
   }
 
   @Patch('admin/:id/cancel')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Hủy hợp đồng tháng' })
-  async adminCancel(@Param('id') id: string, @Body() dto?: CancelMonthlyContractDto) {
-    return this.service.adminCancel(id, dto?.reason);
+  async adminCancel(
+    @Param('id') id: string,
+    @Body() dto?: CancelMonthlyContractDto,
+    @CurrentUser() adminUser?: any,
+  ) {
+    const res = await this.service.adminCancel(id, dto?.reason);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'monthly_contract.cancel',
+      targetType: 'monthly_contract',
+      targetId: id,
+      afterSummary: { status: (res as any)?.status },
+      note: dto?.reason,
+    });
+    return res;
   }
 
   @Patch('admin/:id/end')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Kết thúc hợp đồng tháng đang hiệu lực' })
-  async adminEnd(@Param('id') id: string, @Body() dto?: EndMonthlyContractDto) {
-    return this.service.adminEnd(id, dto?.reason);
+  async adminEnd(
+    @Param('id') id: string,
+    @Body() dto?: EndMonthlyContractDto,
+    @CurrentUser() adminUser?: any,
+  ) {
+    const res = await this.service.adminEnd(id, dto?.reason);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'monthly_contract.end',
+      targetType: 'monthly_contract',
+      targetId: id,
+      afterSummary: { status: (res as any)?.status },
+      note: dto?.reason,
+    });
+    return res;
   }
 
   @Post()

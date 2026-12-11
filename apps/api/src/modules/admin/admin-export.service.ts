@@ -17,7 +17,6 @@ import {
   SosBackupRequestDocument,
 } from '../sos-backup/schemas/sos-backup.schema';
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
-import { UserRole } from '@homemate/types';
 import {
   computeHelperScore,
   countCancellationsInWindow,
@@ -26,6 +25,10 @@ import {
 } from '../helpers/utils/helper-score';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+export const MAX_EXPORT_ROWS_PER_TAB = 50_000;
+export const CURRENCY_FORMAT = '#,##0" ₫"';
+export const PERCENT_FORMAT = '0.0%';
+export const DATE_FORMAT = 'dd/mm/yyyy hh:mm';
 
 export function toVnDate(dateValue: unknown): Date | null {
   if (!dateValue) return null;
@@ -60,15 +63,16 @@ export function formatVnIsoForSheets(dateValue: unknown): string {
 export type StatusKind =
   | 'job'
   | 'payment'
-  | 'dispute'
-  | 'sos'
   | 'kyc'
   | 'helper_status'
   | 'user_status'
-  | 'monthly_contract'
-  | 'claim'
   | 'appeal'
-  | 'tx_type';
+  | 'tx_type'
+  | 'tier'
+  | 'dispute'
+  | 'sos'
+  | 'monthly_contract'
+  | 'claim';
 
 const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
   job: {
@@ -92,10 +96,53 @@ const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
     unpaid: 'Chưa thanh toán',
     partial: 'Thanh toán một phần',
     refunded: 'Đã hoàn tiền',
-    pending: 'Chờ thanh toán',
-    completed: 'Hoàn thành',
+    pending: 'Chờ xử lý',
+    completed: 'Thành công',
     failed: 'Thất bại',
+    cancelled: 'Đã hủy',
     success: 'Thành công',
+  },
+  kyc: {
+    approved: 'Đã duyệt',
+    pending: 'Chờ duyệt',
+    rejected: 'Từ chối',
+    unsubmitted: 'Chưa nộp',
+    not_submitted: 'Chưa nộp',
+    unverified: 'Chưa xác minh',
+  },
+  helper_status: {
+    online: 'Đang trực tuyến',
+    offline: 'Ngoại tuyến',
+    busy: 'Đang bận',
+  },
+  user_status: {
+    active: 'Hoạt động',
+    inactive: 'Chưa kích hoạt',
+    suspended: 'Tạm khóa',
+    pending_verification: 'Chờ xác minh',
+    deleted: 'Đã xóa',
+  },
+  appeal: {
+    none: 'Không có',
+    pending: 'Chờ xử lý',
+    upheld: 'Đã chấp nhận',
+    approved: 'Chấp nhận',
+    rejected: 'Đã bác',
+  },
+  tx_type: {
+    payment: 'Thanh toán',
+    commission: 'Phí nền tảng',
+    earning: 'Thu nhập thợ',
+    refund: 'Hoàn tiền',
+    withdrawal: 'Rút tiền',
+    topup: 'Nạp ví',
+    deposit: 'Đặt cọc',
+    adjustment: 'Điều chỉnh',
+  },
+  tier: {
+    standard: 'Thường',
+    plus: 'Plus',
+    premium: 'Premium',
   },
   dispute: {
     open: 'Đang mở',
@@ -113,22 +160,6 @@ const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
     expired: 'Hết hạn',
     cancelled: 'Đã hủy',
   },
-  kyc: {
-    approved: 'Đã duyệt',
-    pending: 'Chờ duyệt',
-    rejected: 'Từ chối',
-    unverified: 'Chưa xác minh',
-  },
-  helper_status: {
-    online: 'Đang trực tuyến',
-    offline: 'Ngoại tuyến',
-    busy: 'Đang bận',
-  },
-  user_status: {
-    active: 'Hoạt động',
-    inactive: 'Ngừng hoạt động',
-    suspended: 'Tạm khóa',
-  },
   monthly_contract: {
     active: 'Đang hoạt động',
     paused: 'Tạm dừng',
@@ -142,22 +173,30 @@ const STATUS_MAPS: Record<StatusKind, Record<string, string>> = {
     rejected: 'Từ chối',
     paid: 'Đã chi trả',
   },
-  appeal: {
-    none: 'Không có',
-    pending: 'Chờ xử lý',
-    approved: 'Chấp nhận',
-    rejected: 'Từ chối',
-  },
-  tx_type: {
-    payment: 'Thanh toán',
-    commission: 'Phí nền tảng',
-    earning: 'Thu nhập thợ',
-    refund: 'Hoàn tiền',
-    withdrawal: 'Rút tiền',
-    topup: 'Nạp ví',
-    deposit: 'Đặt cọc',
-    adjustment: 'Điều chỉnh',
-  },
+};
+
+const ROLE_VI_MAP: Record<string, string> = {
+  customer: 'Khách hàng',
+  helper: 'Thợ',
+  admin: 'Quản trị viên',
+};
+
+const REVIEW_TAG_VI_MAP: Record<string, string> = {
+  professional: 'Chuyên nghiệp',
+  careful: 'Cẩn thận',
+  fast: 'Nhanh chóng',
+  friendly: 'Thân thiện',
+  punctual: 'Đúng giờ',
+  clean: 'Sạch sẽ',
+  polite: 'Lịch sự',
+  thorough: 'Kỹ lưỡng',
+  experienced: 'Kinh nghiệm',
+  enthusiastic: 'Nhiệt tình',
+  dedicated: 'Tận tâm',
+  honest: 'Trung thực',
+  on_time: 'Đúng giờ',
+  well_equipped: 'Đủ dụng cụ',
+  good_attitude: 'Thái độ tốt',
 };
 
 export function mapStatusToVi(kind: StatusKind, raw: unknown): string {
@@ -167,73 +206,154 @@ export function mapStatusToVi(kind: StatusKind, raw: unknown): string {
   return STATUS_MAPS[kind]?.[str] ?? str;
 }
 
+export function translateRolesToVi(roles: unknown): string {
+  if (!Array.isArray(roles) || roles.length === 0) return '';
+  return roles.map(r => ROLE_VI_MAP[String(r).trim()] ?? String(r)).join(', ');
+}
+
+export function translateReviewTagsToVi(tags: unknown): string {
+  if (!Array.isArray(tags) || tags.length === 0) return '';
+  return tags.map(t => REVIEW_TAG_VI_MAP[String(t).trim().toLowerCase()] ?? String(t)).join(', ');
+}
+
 export interface SheetColumnSpec {
   header: string;
   key: string;
   width?: number;
   isCurrency?: boolean;
+  isPercent?: boolean;
   isDate?: boolean;
+  isPhone?: boolean;
   wrapText?: boolean;
   statusKind?: StatusKind;
+}
+
+export interface MonthlyRevenueSummaryRow {
+  month: string; // MM/YYYY
+  sortKey: string; // YYYY-MM
+  gross: number;
+  refunds: number;
+  fees: number;
+  net: number;
+  count: number;
+  growth_ratio: number;
+}
+
+export interface ServiceJobSummaryRow {
+  service_name: string;
+  total_jobs: number;
+  completed_jobs: number;
+  cancelled_jobs: number;
+  completed_value: number;
+}
+
+export interface TopCustomerSummaryRow {
+  rank: number;
+  name: string;
+  phone: string;
+  total_jobs: number;
+  completed_jobs: number;
+  total_spent: number;
+}
+
+export interface TopHelperSummaryRow {
+  rank: number;
+  name: string;
+  phone: string;
+  rating: number;
+  score: number;
+  completed_jobs: number;
+}
+
+export interface StatusBreakdownRow {
+  statusKey: string;
+  label: string;
+  count: number;
+  ratio: number;
+}
+
+export interface TruncatedTabInfo {
+  tab: string;
+  total: number;
+  exported: number;
 }
 
 export interface AdminExportSummary {
   totalJobs: number;
   completedJobs: number;
+  cancelledJobs: number;
   openJobs: number;
   disputedJobs: number;
-  cancelledJobs: number;
-  totalRevenue: number;
-  totalPlatformFee: number;
-  totalHelperReceives: number;
+  totalRevenue: number; // All-time net = payment - refund - commission (success)
+  revenueThisMonth: number;
+  revenueLastMonth: number;
+  revenueGrowthRatio: number;
+  thisMonthLabel: string;
+  lastMonthLabel: string;
+  totalUsers: number;
   totalCustomers: number;
   totalHelpers: number;
   approvedHelpers: number;
+  onlineHelpers: number;
   pendingKycHelpers: number;
   avgRating: number;
-  sosOpenCount: number;
-  sosResolvedCount: number;
-  openDisputesCount: number;
-  activeVouchersCount: number;
-  activeMonthlyContractsCount: number;
-  top5Helpers: Array<{ rank: number; name: string; completed_jobs: number; score: number }>;
-  revenueLast6Months: Array<{ month: string; total: number }>;
+  statusBreakdown: StatusBreakdownRow[];
+  jobsByService: ServiceJobSummaryRow[];
+  top10Helpers: TopHelperSummaryRow[];
+  top10Customers: TopCustomerSummaryRow[];
+  revenueLast7Months: MonthlyRevenueSummaryRow[];
+  truncatedTabs: TruncatedTabInfo[];
   exportedAt: Date;
 }
 
 export interface AdminExportDatasets {
+  monthlyRevenue?: MonthlyRevenueSummaryRow[];
   jobs: any[];
   revenueTransactions: any[];
+  users?: any[];
+  customers?: any[];
   helpers: any[];
-  customers: any[];
-  disputes: any[];
-  monthlyContracts: any[];
-  vouchers: any[];
-  claims: any[];
-  sosRequests: any[];
   reviews: any[];
+  services?: any[];
+  // Kept optional so legacy unit tests passing older fields still compile cleanly
+  disputes?: any[];
+  monthlyContracts?: any[];
+  vouchers?: any[];
+  claims?: any[];
+  sosRequests?: any[];
+  truncatedTabs?: TruncatedTabInfo[];
   summary?: AdminExportSummary;
 }
 
 export interface SheetSpec {
   name: string;
-  rowsKey: keyof Omit<AdminExportDatasets, 'summary'>;
+  rowsKey: keyof Omit<AdminExportDatasets, 'summary' | 'truncatedTabs'>;
   totalColKeys?: string[];
   columns: SheetColumnSpec[];
 }
 
 export interface SummaryChartRange {
-  startRow: number;
-  endRow: number;
+  startRow: number; // 0-based inclusive
+  endRow: number; // 0-based exclusive
+}
+
+export type OverviewRowKind = 'section' | 'subheader' | 'data' | 'total';
+
+export interface OverviewRowFormatMeta {
+  rowIndex: number; // 0-based sheet row index
+  kind: OverviewRowKind;
+  currencyCols?: number[]; // 0-based col indices
+  percentCols?: number[]; // 0-based col indices
+  phoneCols?: number[]; // 0-based col indices
 }
 
 export interface SummarySheetMeta {
-  statusRange: SummaryChartRange;
-  top5HelpersRange: SummaryChartRange | null;
-  revenue6MonthsRange: SummaryChartRange | null;
+  statusRange: SummaryChartRange | null;
+  revenue7MonthsRange: SummaryChartRange | null;
   sectionRows: number[];
   currencyRows: number[];
-  revenueLast6Months?: Array<{ month: string; total: number }>;
+  rowFormats: OverviewRowFormatMeta[];
+  revenueLast7Months: MonthlyRevenueSummaryRow[];
 }
 
 export interface SheetValuesMatrix {
@@ -242,24 +362,36 @@ export interface SheetValuesMatrix {
   rows: (string | number)[][];
   columns?: SheetColumnSpec[];
   hasTotalRow?: boolean;
+  freezeCols?: number;
   summaryMeta?: SummarySheetMeta;
 }
 
 export const EXCEL_SHEET_NAMES = [
-  'Tổng kết',
+  'Tổng quan',
+  'Doanh thu theo tháng',
   'Đơn hàng',
-  'Doanh thu',
+  'Giao dịch',
+  'Người dùng',
   'Thợ',
-  'Khách hàng',
-  'Khiếu nại',
-  'Hợp đồng tháng',
-  'Voucher',
-  'Yêu cầu bồi thường',
-  'SOS Backup',
   'Đánh giá',
+  'Dịch vụ',
 ] as const;
 
 export const DATA_SHEET_SPECS: SheetSpec[] = [
+  {
+    name: 'Doanh thu theo tháng',
+    rowsKey: 'monthlyRevenue',
+    totalColKeys: ['gross', 'refunds', 'fees', 'net', 'count'],
+    columns: [
+      { header: 'Tháng', key: 'month', width: 14 },
+      { header: 'Tổng thu thanh toán (₫)', key: 'gross', width: 22, isCurrency: true },
+      { header: 'Hoàn tiền khách (₫)', key: 'refunds', width: 20, isCurrency: true },
+      { header: 'Phí nền tảng / Hoa hồng (₫)', key: 'fees', width: 24, isCurrency: true },
+      { header: 'Doanh thu ròng (₫)', key: 'net', width: 22, isCurrency: true },
+      { header: 'Số giao dịch', key: 'count', width: 16 },
+      { header: 'Tăng trưởng so tháng trước', key: 'growth_ratio', width: 22, isPercent: true },
+    ],
+  },
   {
     name: 'Đơn hàng',
     rowsKey: 'jobs',
@@ -271,142 +403,65 @@ export const DATA_SHEET_SPECS: SheetSpec[] = [
       { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
       { header: 'Dịch vụ', key: 'service_name', width: 24 },
       { header: 'Địa chỉ', key: 'address', width: 38, wrapText: true },
-      { header: 'Giá trị đơn (VNĐ)', key: 'total_price', width: 20, isCurrency: true },
-      { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
+      { header: 'Giá trị đơn (₫)', key: 'total_price', width: 20, isCurrency: true },
+      { header: 'Phí sàn (₫)', key: 'platform_fee', width: 18, isCurrency: true },
       { header: 'Trạng thái', key: 'status', width: 20, statusKind: 'job' },
       { header: 'Thanh toán', key: 'payment_status', width: 20, statusKind: 'payment' },
+      { header: 'SĐT khách', key: 'customer_phone', width: 16, isPhone: true },
+      { header: 'Hạng yêu cầu', key: 'requested_tier', width: 15, statusKind: 'tier' },
       { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
     ],
   },
   {
-    name: 'Doanh thu',
+    name: 'Giao dịch',
     rowsKey: 'revenueTransactions',
     totalColKeys: ['amount', 'platform_fee'],
     columns: [
       { header: 'Mã giao dịch', key: 'id', width: 26 },
+      { header: 'Mã đơn', key: 'job_id', width: 26 },
       { header: 'Người dùng', key: 'user_name', width: 24 },
+      { header: 'SĐT', key: 'user_phone', width: 16, isPhone: true },
       { header: 'Loại giao dịch', key: 'type', width: 20, statusKind: 'tx_type' },
       { header: 'Mô tả', key: 'description', width: 34, wrapText: true },
-      { header: 'Số tiền (VNĐ)', key: 'amount', width: 20, isCurrency: true },
-      { header: 'Phí sàn (VNĐ)', key: 'platform_fee', width: 18, isCurrency: true },
+      { header: 'Số tiền (₫)', key: 'amount', width: 20, isCurrency: true },
+      { header: 'Phí sàn (₫)', key: 'platform_fee', width: 18, isCurrency: true },
       { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'payment' },
       { header: 'Thời gian', key: 'created_at', width: 20, isDate: true },
     ],
   },
   {
+    name: 'Người dùng',
+    rowsKey: 'users',
+    totalColKeys: ['total_jobs', 'total_spent'],
+    columns: [
+      { header: 'Mã người dùng', key: 'id', width: 26 },
+      { header: 'Họ tên', key: 'full_name', width: 24 },
+      { header: 'Số điện thoại', key: 'phone', width: 16, isPhone: true },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'Vai trò', key: 'roles_label', width: 22 },
+      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'user_status' },
+      { header: 'Xác minh SĐT', key: 'is_verified', width: 16 },
+      { header: 'Tổng đơn đã đặt', key: 'total_jobs', width: 16 },
+      { header: 'Tổng chi tiêu (₫)', key: 'total_spent', width: 20, isCurrency: true },
+      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
     name: 'Thợ',
     rowsKey: 'helpers',
-    totalColKeys: ['balance'],
+    totalColKeys: ['completed_jobs', 'balance'],
     columns: [
       { header: 'Mã thợ', key: 'id', width: 26 },
       { header: 'Họ tên', key: 'full_name', width: 24 },
-      { header: 'Số điện thoại', key: 'phone', width: 16 },
-      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'helper_status' },
+      { header: 'Số điện thoại', key: 'phone', width: 16, isPhone: true },
+      { header: 'Trạng thái trực tuyến', key: 'status', width: 20, statusKind: 'helper_status' },
       { header: 'Xác minh e-KYC', key: 'verification_status', width: 18, statusKind: 'kyc' },
       { header: 'Điểm đánh giá', key: 'rating', width: 15 },
       { header: 'Điểm thợ', key: 'score', width: 14 },
       { header: 'Số đơn hoàn thành', key: 'completed_jobs', width: 18 },
-      { header: 'Số dư ví (VNĐ)', key: 'balance', width: 20, isCurrency: true },
+      { header: 'Tỷ lệ hoàn thành', key: 'completion_ratio', width: 18, isPercent: true },
+      { header: 'Số dư ví (₫)', key: 'balance', width: 20, isCurrency: true },
       { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'Khách hàng',
-    rowsKey: 'customers',
-    totalColKeys: ['total_spent'],
-    columns: [
-      { header: 'Mã khách', key: 'id', width: 26 },
-      { header: 'Họ tên', key: 'full_name', width: 24 },
-      { header: 'Số điện thoại', key: 'phone', width: 16 },
-      { header: 'Email', key: 'email', width: 28 },
-      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'user_status' },
-      { header: 'Xác minh', key: 'is_verified', width: 16 },
-      { header: 'Tổng đơn đã đặt', key: 'total_jobs', width: 16 },
-      { header: 'Tổng chi tiêu (VNĐ)', key: 'total_spent', width: 20, isCurrency: true },
-      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'Khiếu nại',
-    rowsKey: 'disputes',
-    totalColKeys: ['amount'],
-    columns: [
-      { header: 'Mã khiếu nại', key: 'id', width: 26 },
-      { header: 'Mã đơn', key: 'job_id', width: 26 },
-      { header: 'Tiêu đề đơn', key: 'job_title', width: 32, wrapText: true },
-      { header: 'Khách hàng', key: 'customer_name', width: 24 },
-      { header: 'Thợ', key: 'helper_name', width: 24 },
-      { header: 'Lý do', key: 'reason', width: 32, wrapText: true },
-      { header: 'Số tiền (VNĐ)', key: 'amount', width: 18, isCurrency: true },
-      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'dispute' },
-      { header: 'Phán quyết', key: 'resolution_action', width: 20 },
-      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'Hợp đồng tháng',
-    rowsKey: 'monthlyContracts',
-    totalColKeys: ['monthly_salary'],
-    columns: [
-      { header: 'Mã hợp đồng', key: 'id', width: 26 },
-      { header: 'Tiêu đề', key: 'title', width: 30, wrapText: true },
-      { header: 'Khách hàng', key: 'customer_name', width: 24 },
-      { header: 'Thợ phụ trách', key: 'helper_name', width: 24 },
-      { header: 'Lương tháng (VNĐ)', key: 'monthly_salary', width: 20, isCurrency: true },
-      { header: 'Phí sàn (%)', key: 'platform_fee_percent', width: 14 },
-      { header: 'Khung giờ', key: 'schedule', width: 18 },
-      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'monthly_contract' },
-      { header: 'Ngày bắt đầu', key: 'start_date', width: 20, isDate: true },
-      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'Voucher',
-    rowsKey: 'vouchers',
-    columns: [
-      { header: 'Mã voucher', key: 'code', width: 18 },
-      { header: 'Mô tả', key: 'description', width: 30, wrapText: true },
-      { header: 'Loại ưu đãi', key: 'discount_type', width: 22 },
-      { header: 'Giá trị giảm', key: 'discount_value', width: 16, isCurrency: true },
-      { header: 'Đơn tối thiểu (VNĐ)', key: 'min_order_amount', width: 20, isCurrency: true },
-      { header: 'Đã dùng', key: 'used_count', width: 12 },
-      { header: 'Giới hạn lượt', key: 'total_usage_limit', width: 16 },
-      { header: 'Hiệu lực từ', key: 'valid_from', width: 20, isDate: true },
-      { header: 'Hết hạn', key: 'valid_to', width: 20, isDate: true },
-      { header: 'Trạng thái', key: 'is_active', width: 18 },
-      { header: 'Ngày tạo', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'Yêu cầu bồi thường',
-    rowsKey: 'claims',
-    totalColKeys: ['requested_amount', 'approved_amount'],
-    columns: [
-      { header: 'Mã yêu cầu', key: 'id', width: 26 },
-      { header: 'Mã đơn gốc', key: 'job_id', width: 26 },
-      { header: 'Tiêu đề đơn', key: 'job_title', width: 30, wrapText: true },
-      { header: 'Khách hàng', key: 'customer_name', width: 24 },
-      { header: 'Mô tả', key: 'description', width: 34, wrapText: true },
-      { header: 'Số tiền yêu cầu (VNĐ)', key: 'requested_amount', width: 22, isCurrency: true },
-      { header: 'Số tiền duyệt (VNĐ)', key: 'approved_amount', width: 22, isCurrency: true },
-      { header: 'Trạng thái', key: 'status', width: 18, statusKind: 'claim' },
-      { header: 'Ngày gửi', key: 'created_at', width: 20, isDate: true },
-    ],
-  },
-  {
-    name: 'SOS Backup',
-    rowsKey: 'sosRequests',
-    columns: [
-      { header: 'Mã SOS', key: 'id', width: 26 },
-      { header: 'Mã đơn', key: 'job_id', width: 26 },
-      { header: 'Tiêu đề đơn', key: 'job_title', width: 30, wrapText: true },
-      { header: 'Khách hàng', key: 'customer_name', width: 24 },
-      { header: 'Thợ gốc', key: 'original_helper', width: 24 },
-      { header: 'Thợ thay thế', key: 'replacement_helper', width: 24 },
-      { header: 'Lý do SOS', key: 'reason', width: 24, wrapText: true },
-      { header: 'Trạng thái', key: 'status', width: 22, statusKind: 'sos' },
-      { header: 'Cần chú ý', key: 'admin_attention', width: 14 },
-      { header: 'Thời gian tạo', key: 'created_at', width: 20, isDate: true },
     ],
   },
   {
@@ -419,10 +474,28 @@ export const DATA_SHEET_SPECS: SheetSpec[] = [
       { header: 'Thợ', key: 'helper_name', width: 24 },
       { header: 'Số sao', key: 'rating', width: 12 },
       { header: 'Nhận xét', key: 'comment', width: 36, wrapText: true },
-      { header: 'Phản hồi thợ', key: 'helper_reply', width: 32, wrapText: true },
-      { header: 'Kháng nghị', key: 'appeal_status', width: 16, statusKind: 'appeal' },
+      { header: 'Thẻ đánh giá', key: 'tags_label', width: 26, wrapText: true },
+      { header: 'Phản hồi thợ', key: 'helper_reply', width: 30, wrapText: true },
+      { header: 'Kháng nghị', key: 'appeal_status', width: 18, statusKind: 'appeal' },
       { header: 'Hiển thị', key: 'is_hidden', width: 14 },
       { header: 'Ngày đánh giá', key: 'created_at', width: 20, isDate: true },
+    ],
+  },
+  {
+    name: 'Dịch vụ',
+    rowsKey: 'services',
+    totalColKeys: ['total_jobs', 'completed_jobs', 'completed_value'],
+    columns: [
+      { header: 'Mã dịch vụ', key: 'id', width: 26 },
+      { header: 'Tên dịch vụ', key: 'name', width: 28 },
+      { header: 'Danh mục', key: 'category_name', width: 22 },
+      { header: 'Mô hình giá', key: 'pricing_model_label', width: 18 },
+      { header: 'Đơn giá (₫)', key: 'base_price', width: 18, isCurrency: true },
+      { header: 'Phí sàn', key: 'platform_fee_ratio', width: 14, isPercent: true },
+      { header: 'Trạng thái', key: 'status_label', width: 18 },
+      { header: 'Tổng số đơn', key: 'total_jobs', width: 16 },
+      { header: 'Đơn hoàn thành', key: 'completed_jobs', width: 16 },
+      { header: 'Doanh thu hoàn thành (₫)', key: 'completed_value', width: 24, isCurrency: true },
     ],
   },
 ];
@@ -443,32 +516,51 @@ function getSheetColLetter(sheetName: string, key: string): string {
   if (!spec) throw new Error(`Unknown sheet spec: ${sheetName}`);
   const idx = spec.columns.findIndex(c => c.key === key);
   if (idx === -1) throw new Error(`Unknown column key ${key} in sheet ${sheetName}`);
-  // Cột A (1) là STT nên các cột dữ liệu bắt đầu từ B (2)
+  // Col A (1) is STT, so data columns start at B (2).
   return columnIndexToLetter(idx + 2);
 }
 
-function getLast6MonthsKeys(now = new Date()): string[] {
+function getLastNMonthsKeys(
+  n: number,
+  now = new Date(),
+): Array<{ month: string; sortKey: string }> {
   const vnNow = new Date(now.getTime() + VN_OFFSET_MS);
-  const res: string[] = [];
-  for (let i = 5; i >= 0; i--) {
+  const res: Array<{ month: string; sortKey: string }> = [];
+  for (let i = n - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth() - i, 1));
     const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
     const yyyy = d.getUTCFullYear();
-    res.push(`${mm}/${yyyy}`);
+    res.push({ month: `${mm}/${yyyy}`, sortKey: `${yyyy}-${mm}` });
   }
   return res;
 }
 
-function countAdminHelperCancellations(
-  hp: any,
-  windowDays: number,
-): number {
+function computeAdaptiveColumnWidths(
+  headers: string[],
+  rows: (string | number)[][],
+  columns?: SheetColumnSpec[],
+): number[] {
+  return headers.map((h, idx) => {
+    const specWidth = columns?.[idx]?.width ?? Math.max(14, h.length + 6);
+    let maxLen = h.length;
+    const sampleLimit = Math.min(rows.length, 250);
+    for (let r = 0; r < sampleLimit; r++) {
+      const val = rows[r]?.[idx];
+      if (val === null || val === undefined) continue;
+      const str = String(val);
+      if (str.startsWith('=')) continue;
+      maxLen = Math.max(maxLen, str.length);
+    }
+    const desired = columns?.[idx]?.wrapText
+      ? Math.min(specWidth + 6, Math.max(specWidth, maxLen + 2))
+      : Math.min(46, Math.max(specWidth, maxLen + 4));
+    return Math.max(10, desired);
+  });
+}
+
+function countAdminHelperCancellations(hp: any, windowDays: number): number {
   if (Array.isArray(hp?.cancellation_timestamps)) {
-    return countCancellationsInWindow(
-      hp.cancellation_timestamps,
-      new Date(),
-      windowDays,
-    );
+    return countCancellationsInWindow(hp.cancellation_timestamps, new Date(), windowDays);
   }
   return Number(hp?.cancellations_last_7_days ?? 0);
 }
@@ -489,7 +581,7 @@ function computeAdminHelperScore(hp: any): number {
   return computeHelperScore(input, cfg).total;
 }
 
-function getStatusFillArgb(viStatus: string): string | null {
+export function getStatusFillArgb(viStatus: string): string | null {
   if (!viStatus) return null;
   if (
     viStatus === 'Hoàn thành' ||
@@ -498,7 +590,8 @@ function getStatusFillArgb(viStatus: string): string | null {
     viStatus === 'Đã duyệt' ||
     viStatus === 'Đang kích hoạt' ||
     viStatus === 'Đang hoạt động' ||
-    viStatus === 'Hoạt động'
+    viStatus === 'Hoạt động' ||
+    viStatus === 'Đang trực tuyến'
   ) {
     return 'FFDCFCE7';
   }
@@ -510,7 +603,8 @@ function getStatusFillArgb(viStatus: string): string | null {
     viStatus === 'Thất bại' ||
     viStatus === 'Tạm tắt' ||
     viStatus === 'Ngừng hoạt động' ||
-    viStatus === 'Tạm khóa'
+    viStatus === 'Tạm khóa' ||
+    viStatus === 'Đã xóa'
   ) {
     return 'FFFEE2E2';
   }
@@ -525,74 +619,186 @@ function getStatusFillArgb(viStatus: string): string | null {
   return null;
 }
 
+function getDisplayPersonName(name: unknown, phone: unknown, fallback: string): string {
+  const rawName = String(name ?? '').trim();
+  const rawPhone = String(phone ?? '').trim();
+  const isRawObjectId = /^[a-f0-9]{24}$/i.test(rawName);
+  return (!isRawObjectId && rawName) || rawPhone || fallback;
+}
+
+export function computeMonthlyRevenueRows(
+  transactions: any[],
+  now = new Date(),
+): {
+  allMonthsDesc: MonthlyRevenueSummaryRow[];
+  last7MonthsAsc: MonthlyRevenueSummaryRow[];
+  thisMonthLabel: string;
+  lastMonthLabel: string;
+  revenueThisMonth: number;
+  revenueLastMonth: number;
+  revenueGrowthRatio: number;
+  allTimeNetRevenue: number;
+} {
+  const monthAgg = new Map<
+    string,
+    { month: string; sortKey: string; gross: number; refunds: number; fees: number; count: number }
+  >();
+
+  let allTimeGross = 0;
+  let allTimeRefunds = 0;
+  let allTimeFees = 0;
+
+  for (const tx of transactions) {
+    const st = String(tx.status || '');
+    const isSuccess = st === 'success' || st === 'completed' || st === 'Thành công';
+    if (!isSuccess) continue;
+
+    const txType = String(tx.type || '');
+    if (txType !== 'payment' && txType !== 'refund' && txType !== 'commission') {
+      continue;
+    }
+
+    const amt = Number(tx.amount ?? 0);
+    if (txType === 'payment') allTimeGross += amt;
+    else if (txType === 'refund') allTimeRefunds += amt;
+    else if (txType === 'commission') allTimeFees += amt;
+
+    const vnDate = toVnDate(tx.created_at);
+    if (!vnDate) continue;
+    const yyyy = vnDate.getUTCFullYear();
+    const mm = String(vnDate.getUTCMonth() + 1).padStart(2, '0');
+    const sortKey = `${yyyy}-${mm}`;
+    const month = `${mm}/${yyyy}`;
+
+    const cur = monthAgg.get(sortKey) ?? {
+      month,
+      sortKey,
+      gross: 0,
+      refunds: 0,
+      fees: 0,
+      count: 0,
+    };
+    if (txType === 'payment') {
+      cur.gross += amt;
+      cur.count += 1;
+    } else if (txType === 'refund') {
+      cur.refunds += amt;
+    } else if (txType === 'commission') {
+      cur.fees += amt;
+    }
+    monthAgg.set(sortKey, cur);
+  }
+
+  // Ensure last 7 months exist in map for continuous 7-month reporting
+  const last7Keys = getLastNMonthsKeys(7, now);
+  for (const k of last7Keys) {
+    if (!monthAgg.has(k.sortKey)) {
+      monthAgg.set(k.sortKey, {
+        month: k.month,
+        sortKey: k.sortKey,
+        gross: 0,
+        refunds: 0,
+        fees: 0,
+        count: 0,
+      });
+    }
+  }
+
+  const asc = [...monthAgg.values()]
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+    .map((m, idx, arr) => {
+      const net = m.gross - m.refunds - m.fees;
+      const prev = idx > 0 ? arr[idx - 1].gross - arr[idx - 1].refunds - arr[idx - 1].fees : 0;
+      const growth_ratio = prev > 0 ? (net - prev) / prev : 0;
+      return {
+        month: m.month,
+        sortKey: m.sortKey,
+        gross: m.gross,
+        refunds: m.refunds,
+        fees: m.fees,
+        net,
+        count: m.count,
+        growth_ratio,
+      };
+    });
+
+  const bySortKey = new Map(asc.map(r => [r.sortKey, r]));
+  const last7MonthsAsc = last7Keys.map(k => bySortKey.get(k.sortKey)!);
+  const currentMonthEntry = last7MonthsAsc[last7MonthsAsc.length - 1];
+  const prevMonthEntry = last7MonthsAsc[last7MonthsAsc.length - 2];
+
+  const allMonthsDesc = [...asc].reverse();
+  return {
+    allMonthsDesc,
+    last7MonthsAsc,
+    thisMonthLabel: currentMonthEntry.month,
+    lastMonthLabel: prevMonthEntry.month,
+    revenueThisMonth: currentMonthEntry.net,
+    revenueLastMonth: prevMonthEntry.net,
+    revenueGrowthRatio: currentMonthEntry.growth_ratio,
+    allTimeNetRevenue: allTimeGross - allTimeRefunds - allTimeFees,
+  };
+}
+
 export function computeExportSummary(datasets: AdminExportDatasets): AdminExportSummary {
   if (datasets.summary) return datasets.summary;
 
   const jobs = datasets.jobs ?? [];
   const txs = datasets.revenueTransactions ?? [];
   const helpers = datasets.helpers ?? [];
-  const customers = datasets.customers ?? [];
-  const disputes = datasets.disputes ?? [];
-  const monthlyContracts = datasets.monthlyContracts ?? [];
-  const vouchers = datasets.vouchers ?? [];
-  const sosRequests = datasets.sosRequests ?? [];
+  const users = datasets.users ?? datasets.customers ?? [];
   const reviews = datasets.reviews ?? [];
+  const services = datasets.services ?? [];
+  const now = new Date();
 
   let completedJobs = 0;
   let openJobs = 0;
   let disputedJobs = 0;
   let cancelledJobs = 0;
+  const statusCountMap = new Map<string, number>();
 
   for (const j of jobs) {
-    const st = String(j.status || '');
-    if (st === 'completed' || st === 'Hoàn thành') completedJobs += 1;
-    else if (st === 'open' || st === 'receiving_quotes' || st === 'Mở' || st === 'Đang nhận thợ') {
+    const rawSt = String(j.status || 'unknown');
+    const stVi = mapStatusToVi('job', rawSt) || 'Khác';
+    statusCountMap.set(stVi, (statusCountMap.get(stVi) ?? 0) + 1);
+
+    if (rawSt === 'completed' || stVi === 'Hoàn thành') completedJobs += 1;
+    else if (
+      rawSt === 'open' ||
+      rawSt === 'receiving_quotes' ||
+      stVi === 'Mở' ||
+      stVi === 'Đang nhận thợ'
+    ) {
       openJobs += 1;
-    } else if (st === 'disputed' || st === 'Tranh chấp') {
+    } else if (rawSt === 'disputed' || stVi === 'Tranh chấp') {
       disputedJobs += 1;
-    } else if (st === 'cancelled' || st === 'Đã hủy') {
+    } else if (rawSt === 'cancelled' || stVi === 'Đã hủy') {
       cancelledJobs += 1;
     }
   }
 
-  let totalRevenue = 0;
-  let totalPlatformFee = 0;
-  const monthRevMap = new Map<string, number>();
-  for (const tx of txs) {
-    const st = String(tx.status || '');
-    const paySt = String(tx.payment_status || '');
-    const isPaidOrDone =
-      st === 'completed' ||
-      st === 'paid' ||
-      st === 'success' ||
-      st === 'Hoàn thành' ||
-      st === 'Đã thanh toán' ||
-      st === 'Thành công' ||
-      paySt === 'paid' ||
-      paySt === 'success' ||
-      paySt === 'Đã thanh toán' ||
-      paySt === 'Thành công';
-    if (!isPaidOrDone) continue;
+  const totalJobs = jobs.length;
+  const statusBreakdown: StatusBreakdownRow[] = [...statusCountMap.entries()]
+    .map(([label, count]) => ({
+      statusKey: label,
+      label,
+      count,
+      ratio: totalJobs > 0 ? count / totalJobs : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
 
-    const amt = Number(tx.amount ?? 0);
-    const fee = Number(tx.platform_fee ?? 0);
-    totalRevenue += amt;
-    totalPlatformFee += fee;
-
-    const vnDate = toVnDate(tx.created_at);
-    if (vnDate) {
-      const key = `${String(vnDate.getUTCMonth() + 1).padStart(2, '0')}/${vnDate.getUTCFullYear()}`;
-      monthRevMap.set(key, (monthRevMap.get(key) ?? 0) + amt);
-    }
-  }
-  const totalHelperReceives = totalRevenue - totalPlatformFee;
+  const monthly = computeMonthlyRevenueRows(txs, now);
 
   let approvedHelpers = 0;
+  let onlineHelpers = 0;
   let pendingKycHelpers = 0;
   for (const h of helpers) {
     const kyc = String(h.verification_status || '');
     if (kyc === 'approved' || kyc === 'Đã duyệt') approvedHelpers += 1;
     else if (kyc === 'pending' || kyc === 'Chờ duyệt') pendingKycHelpers += 1;
+
+    const onlineSt = String(h.status || '');
+    if (onlineSt === 'online' || onlineSt === 'Đang trực tuyến') onlineHelpers += 1;
   }
 
   const ratings = reviews.map(r => Number(r.rating ?? 0)).filter(r => r > 0);
@@ -601,349 +807,517 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
       ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 100) / 100
       : 0;
 
-  let sosOpenCount = 0;
-  let sosResolvedCount = 0;
-  for (const s of sosRequests) {
-    const st = String(s.status || '');
-    if (
-      st === 'awaiting_customer' ||
-      st === 'pending' ||
-      st === 'Chờ khách quyết định' ||
-      st === 'Đang tìm thợ thay'
-    ) {
-      sosOpenCount += 1;
-    } else {
-      sosResolvedCount += 1;
+  // Jobs by service
+  const serviceStatsMap = new Map<string, ServiceJobSummaryRow>();
+  for (const svc of services) {
+    const name = String(svc.name || '').trim();
+    if (name && !serviceStatsMap.has(name)) {
+      serviceStatsMap.set(name, {
+        service_name: name,
+        total_jobs: 0,
+        completed_jobs: 0,
+        cancelled_jobs: 0,
+        completed_value: 0,
+      });
     }
   }
+  for (const j of jobs) {
+    const svcName = String(j.service_name || '').trim() || 'Dịch vụ khác';
+    const cur = serviceStatsMap.get(svcName) ?? {
+      service_name: svcName,
+      total_jobs: 0,
+      completed_jobs: 0,
+      cancelled_jobs: 0,
+      completed_value: 0,
+    };
+    cur.total_jobs += 1;
+    const st = String(j.status || '');
+    if (st === 'completed' || st === 'Hoàn thành') {
+      cur.completed_jobs += 1;
+      cur.completed_value += Number(j.total_price ?? 0);
+    } else if (st === 'cancelled' || st === 'Đã hủy') {
+      cur.cancelled_jobs += 1;
+    }
+    serviceStatsMap.set(svcName, cur);
+  }
+  const jobsByService = [...serviceStatsMap.values()].sort((a, b) => b.total_jobs - a.total_jobs);
 
-  const openDisputesCount = disputes.filter(d => {
-    const st = String(d.status || '');
-    return st === 'open' || st === 'under_review' || st === 'Đang mở' || st === 'Đang xem xét';
-  }).length;
-
-  const activeVouchersCount = vouchers.filter(
-    v => v.is_active === 'Đang kích hoạt' || v.is_active === true,
-  ).length;
-
-  const activeMonthlyContractsCount = monthlyContracts.filter(mc => {
-    const st = String(mc.status || '');
-    return st === 'active' || st === 'Đang hoạt động';
-  }).length;
-
-  const top5Helpers = [...helpers]
+  const top10Helpers: TopHelperSummaryRow[] = [...helpers]
     .sort((a, b) => Number(b.completed_jobs ?? 0) - Number(a.completed_jobs ?? 0))
-    .slice(0, 5)
-    .map((h, idx) => {
-      const rawName = String(h.full_name ?? '').trim();
-      const rawPhone = String(h.phone ?? '').trim();
-      const isRawObjectId = /^[a-f0-9]{24}$/i.test(rawName);
-      return {
-        rank: idx + 1,
-        name: (!isRawObjectId && rawName) || rawPhone || 'Thợ chưa đặt tên',
-        completed_jobs: Number(h.completed_jobs ?? 0),
-        score: computeAdminHelperScore(h),
-      };
-    });
+    .slice(0, 10)
+    .map((h, idx) => ({
+      rank: idx + 1,
+      name: getDisplayPersonName(h.full_name, h.phone, 'Thợ chưa đặt tên'),
+      phone: String(h.phone ?? '').trim(),
+      rating: Number(h.rating ?? 0),
+      score: computeAdminHelperScore(h),
+      completed_jobs: Number(h.completed_jobs ?? 0),
+    }));
 
-  const monthKeys = getLast6MonthsKeys();
-  const revenueLast6Months = monthKeys.map(month => ({
-    month,
-    total: monthRevMap.get(month) ?? 0,
-  }));
+  // Top 10 customers from customer role users or customers dataset fallback
+  const customerSource =
+    datasets.customers && datasets.customers.length > 0
+      ? datasets.customers
+      : users.filter(
+          u =>
+            !Array.isArray(u.roles) ||
+            u.roles.includes('customer') ||
+            String(u.roles_label || '').includes('Khách'),
+        );
+
+  const top10Customers: TopCustomerSummaryRow[] = [...customerSource]
+    .map(c => ({
+      name: getDisplayPersonName(c.full_name, c.phone, 'Khách hàng'),
+      phone: String(c.phone ?? '').trim(),
+      total_jobs: Number(c.total_jobs ?? 0),
+      completed_jobs: Number(c.completed_jobs ?? c.total_jobs ?? 0),
+      total_spent: Number(c.total_spent ?? 0),
+    }))
+    .filter(c => c.total_jobs > 0 || c.total_spent > 0)
+    .sort((a, b) => b.total_jobs - a.total_jobs || b.total_spent - a.total_spent)
+    .slice(0, 10)
+    .map((c, idx) => ({ rank: idx + 1, ...c }));
 
   return {
-    totalJobs: jobs.length,
+    totalJobs,
     completedJobs,
+    cancelledJobs,
     openJobs,
     disputedJobs,
-    cancelledJobs,
-    totalRevenue,
-    totalPlatformFee,
-    totalHelperReceives,
-    totalCustomers: customers.length,
+    totalRevenue: monthly.allTimeNetRevenue,
+    revenueThisMonth: monthly.revenueThisMonth,
+    revenueLastMonth: monthly.revenueLastMonth,
+    revenueGrowthRatio: monthly.revenueGrowthRatio,
+    thisMonthLabel: monthly.thisMonthLabel,
+    lastMonthLabel: monthly.lastMonthLabel,
+    totalUsers: users.length,
+    totalCustomers: customerSource.length,
     totalHelpers: helpers.length,
     approvedHelpers,
+    onlineHelpers,
     pendingKycHelpers,
     avgRating,
-    sosOpenCount,
-    sosResolvedCount,
-    openDisputesCount,
-    activeVouchersCount,
-    activeMonthlyContractsCount,
-    top5Helpers,
-    revenueLast6Months,
-    exportedAt: new Date(),
-  };
-}
-
-interface SummaryRowEntry {
-  label: string;
-  value: string | number;
-  formula?: string;
-  isSection?: boolean;
-  isCurrency?: boolean;
-}
-
-function buildSummaryEntries(
-  summary: AdminExportSummary,
-  datasets?: AdminExportDatasets,
-): {
-  entries: SummaryRowEntry[];
-  meta: SummarySheetMeta;
-} {
-  const endRow = (arr?: any[]) => Math.max(4, 3 + (arr?.length ?? 0));
-  const endJobs = endRow(datasets?.jobs);
-  const endRev = endRow(datasets?.revenueTransactions);
-  const endHelpers = endRow(datasets?.helpers);
-  const endCustomers = endRow(datasets?.customers);
-  const endDisputes = endRow(datasets?.disputes);
-  const endMonthly = endRow(datasets?.monthlyContracts);
-  const endVouchers = endRow(datasets?.vouchers);
-  const endSos = endRow(datasets?.sosRequests);
-  const endReviews = endRow(datasets?.reviews);
-
-  const jobStatusCol = getSheetColLetter('Đơn hàng', 'status');
-  const revAmtCol = getSheetColLetter('Doanh thu', 'amount');
-  const revFeeCol = getSheetColLetter('Doanh thu', 'platform_fee');
-  const revDateCol = getSheetColLetter('Doanh thu', 'created_at');
-  const helperKycCol = getSheetColLetter('Thợ', 'verification_status');
-  const helperJobsCol = getSheetColLetter('Thợ', 'completed_jobs');
-  const reviewRatingCol = getSheetColLetter('Đánh giá', 'rating');
-  const sosStatusCol = getSheetColLetter('SOS Backup', 'status');
-  const disputeStatusCol = getSheetColLetter('Khiếu nại', 'status');
-  const voucherActiveCol = getSheetColLetter('Voucher', 'is_active');
-  const mcStatusCol = getSheetColLetter('Hợp đồng tháng', 'status');
-
-  // Tính tổng thô trên sheet Doanh thu (cùng định nghĩa với =SUM ở Doanh thu TỔNG CỘNG)
-  const rawTxs = datasets?.revenueTransactions ?? [];
-  let rawRevTotal = 0;
-  let rawFeeTotal = 0;
-  const rawMonthRevMap = new Map<string, number>();
-  for (const tx of rawTxs) {
-    const amt = Number(tx.amount ?? 0);
-    const fee = Number(tx.platform_fee ?? 0);
-    rawRevTotal += amt;
-    rawFeeTotal += fee;
-    const vnDate = toVnDate(tx.created_at);
-    if (vnDate) {
-      const key = `${String(vnDate.getUTCMonth() + 1).padStart(2, '0')}/${vnDate.getUTCFullYear()}`;
-      rawMonthRevMap.set(key, (rawMonthRevMap.get(key) ?? 0) + amt);
-    }
-  }
-  const hasDatasets = Boolean(datasets);
-  const cachedRevTotal = hasDatasets && !datasets?.summary ? rawRevTotal : summary.totalRevenue;
-  const cachedFeeTotal = hasDatasets && !datasets?.summary ? rawFeeTotal : summary.totalPlatformFee;
-  const cachedHelperReceives =
-    hasDatasets && !datasets?.summary ? rawRevTotal - rawFeeTotal : summary.totalHelperReceives;
-
-  const entries: SummaryRowEntry[] = [
-    { label: 'THỐNG KÊ ĐƠN HÀNG', value: '', isSection: true },
-    {
-      label: 'Tổng số đơn',
-      value: summary.totalJobs,
-      formula: `COUNT('Đơn hàng'!A4:A${endJobs})`,
-    },
-    {
-      label: 'Đơn hoàn thành',
-      value: summary.completedJobs,
-      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
-    },
-    {
-      label: 'Đơn đang mở',
-      value: summary.openJobs,
-      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Mở")+COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đang nhận thợ")`,
-    },
-    {
-      label: 'Đơn tranh chấp',
-      value: summary.disputedJobs,
-      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Tranh chấp")`,
-    },
-    {
-      label: 'Đơn đã hủy',
-      value: summary.cancelledJobs,
-      formula: `COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đã hủy")`,
-    },
-    { label: 'DOANH THU & TÀI CHÍNH', value: '', isSection: true },
-    {
-      label: 'Tổng doanh thu (VNĐ)',
-      value: cachedRevTotal,
-      formula: `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})`,
-      isCurrency: true,
-    },
-    {
-      label: 'Tổng phí sàn (VNĐ)',
-      value: cachedFeeTotal,
-      formula: `SUM('Doanh thu'!${revFeeCol}4:${revFeeCol}${endRev})`,
-      isCurrency: true,
-    },
-    {
-      label: 'Tổng tiền thợ nhận (VNĐ)',
-      value: cachedHelperReceives,
-      formula: `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})-SUM('Doanh thu'!${revFeeCol}4:${revFeeCol}${endRev})`,
-      isCurrency: true,
-    },
-    { label: 'NGƯỜI DÙNG & VẬN HÀNH', value: '', isSection: true },
-    {
-      label: 'Tổng khách hàng',
-      value: summary.totalCustomers,
-      formula: `COUNT('Khách hàng'!A4:A${endCustomers})`,
-    },
-    {
-      label: 'Tổng thợ',
-      value: summary.totalHelpers,
-      formula: `COUNT('Thợ'!A4:A${endHelpers})`,
-    },
-    {
-      label: 'Thợ đã duyệt',
-      value: summary.approvedHelpers,
-      formula: `COUNTIF('Thợ'!${helperKycCol}4:${helperKycCol}${endHelpers},"Đã duyệt")`,
-    },
-    {
-      label: 'Thợ chờ e-KYC',
-      value: summary.pendingKycHelpers,
-      formula: `COUNTIF('Thợ'!${helperKycCol}4:${helperKycCol}${endHelpers},"Chờ duyệt")`,
-    },
-    {
-      label: 'Điểm đánh giá trung bình',
-      value: summary.avgRating,
-      formula: `IFERROR(ROUND(AVERAGEIF('Đánh giá'!${reviewRatingCol}4:${reviewRatingCol}${endReviews},">0"),2),0)`,
-    },
-    {
-      label: 'Số SOS (đang mở / đã xử lý)',
-      value: `${summary.sosOpenCount} / ${summary.sosResolvedCount}`,
-      formula: `(COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Chờ khách quyết định")+COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Đang tìm thợ thay"))&" / "&(COUNT('SOS Backup'!A4:A${endSos})-COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Chờ khách quyết định")-COUNTIF('SOS Backup'!${sosStatusCol}4:${sosStatusCol}${endSos},"Đang tìm thợ thay"))`,
-    },
-    {
-      label: 'Số khiếu nại đang mở',
-      value: summary.openDisputesCount,
-      formula: `COUNTIF('Khiếu nại'!${disputeStatusCol}4:${disputeStatusCol}${endDisputes},"Đang mở")+COUNTIF('Khiếu nại'!${disputeStatusCol}4:${disputeStatusCol}${endDisputes},"Đang xem xét")`,
-    },
-    {
-      label: 'Số voucher đang kích hoạt',
-      value: summary.activeVouchersCount,
-      formula: `COUNTIF('Voucher'!${voucherActiveCol}4:${voucherActiveCol}${endVouchers},"Đang kích hoạt")`,
-    },
-    {
-      label: 'Số hợp đồng tháng đang hoạt động',
-      value: summary.activeMonthlyContractsCount,
-      formula: `COUNTIF('Hợp đồng tháng'!${mcStatusCol}4:${mcStatusCol}${endMonthly},"Đang hoạt động")`,
-    },
-    { label: 'TOP 5 THỢ THEO SỐ ĐƠN HOÀN THÀNH', value: '', isSection: true },
-  ];
-
-  // Banner sits in rows 0-1, header sits at row index 2, so entries[idx] sits at row index (idx + 3).
-  const statusRange: SummaryChartRange = { startRow: 5, endRow: 9 };
-
-  let top5HelpersRange: SummaryChartRange | null = null;
-  if (summary.top5Helpers.length === 0) {
-    entries.push({
-      label: 'Chưa có dữ liệu thợ',
-      value: 0,
-      formula: "COUNT('Thợ'!A4:A4)",
-    });
-  } else {
-    const rankedHelperRows = (datasets?.helpers ?? [])
-      .map((h, idx) => ({ h, idx }))
-      .sort((a, b) => Number(b.h.completed_jobs ?? 0) - Number(a.h.completed_jobs ?? 0))
-      .slice(0, 5);
-    const startRow = entries.length + 3;
-    summary.top5Helpers.forEach((h, i) => {
-      const matched = rankedHelperRows[i];
-      const formula = matched
-        ? `'Thợ'!${helperJobsCol}${4 + matched.idx}`
-        : `LARGE('Thợ'!${helperJobsCol}4:${helperJobsCol}${endHelpers},${h.rank})`;
-      entries.push({
-        label: `Hạng ${h.rank} — ${h.name} (${h.score} điểm, ${h.completed_jobs} đơn)`,
-        value: h.completed_jobs,
-        formula,
-      });
-    });
-    top5HelpersRange = { startRow, endRow: entries.length + 3 };
-  }
-
-  entries.push({ label: 'DOANH THU 6 THÁNG GẦN NHẤT', value: '', isSection: true });
-  const revStart = entries.length + 3;
-  for (const m of summary.revenueLast6Months) {
-    const [mmStr, yyyyStr] = String(m.month).split('/');
-    const mm = Number(mmStr);
-    const yyyy = Number(yyyyStr);
-    const nextMm = mm === 12 ? 1 : mm + 1;
-    const nextYyyy = mm === 12 ? yyyy + 1 : yyyy;
-    const monthFormula =
-      Number.isFinite(mm) && Number.isFinite(yyyy) && mm >= 1 && mm <= 12
-        ? `SUMIFS('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev},'Doanh thu'!${revDateCol}4:${revDateCol}${endRev},">="&DATE(${yyyy},${mm},1),'Doanh thu'!${revDateCol}4:${revDateCol}${endRev},"<"&DATE(${nextYyyy},${nextMm},1))`
-        : `SUM('Doanh thu'!${revAmtCol}4:${revAmtCol}${endRev})`;
-    const monthVal =
-      hasDatasets && !datasets?.summary ? (rawMonthRevMap.get(m.month) ?? 0) : m.total;
-    entries.push({
-      label: m.month,
-      value: monthVal,
-      formula: monthFormula,
-      isCurrency: true,
-    });
-  }
-  const revenue6MonthsRange: SummaryChartRange | null =
-    summary.revenueLast6Months.length > 0 ? { startRow: revStart, endRow: entries.length + 3 } : null;
-
-  const sectionRows: number[] = [];
-  const currencyRows: number[] = [];
-  entries.forEach((e, idx) => {
-    const rowIdx = idx + 3;
-    if (e.isSection) sectionRows.push(rowIdx);
-    if (e.isCurrency) currencyRows.push(rowIdx);
-  });
-
-  return {
-    entries,
-    meta: {
-      statusRange,
-      top5HelpersRange,
-      revenue6MonthsRange,
-      sectionRows,
-      currencyRows,
-      revenueLast6Months: summary.revenueLast6Months,
-    },
+    statusBreakdown,
+    jobsByService,
+    top10Helpers,
+    top10Customers,
+    revenueLast7Months: monthly.last7MonthsAsc,
+    truncatedTabs: datasets.truncatedTabs ?? [],
+    exportedAt: now,
   };
 }
 
 export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValuesMatrix[] {
-  const summary = computeExportSummary(datasets);
-  const { entries: summaryEntries, meta: summaryMeta } = buildSummaryEntries(summary, datasets);
+  const normalizedUsers = datasets.users ?? datasets.customers ?? [];
+  const monthly = computeMonthlyRevenueRows(datasets.revenueTransactions ?? []);
+  const effectiveMonthlyRows =
+    datasets.monthlyRevenue && datasets.monthlyRevenue.length > 0
+      ? datasets.monthlyRevenue
+      : monthly.allMonthsDesc;
+  const effectiveDatasets: AdminExportDatasets = {
+    ...datasets,
+    users: normalizedUsers,
+    monthlyRevenue: effectiveMonthlyRows,
+    services: datasets.services ?? [],
+  };
+
+  const summary = computeExportSummary(effectiveDatasets);
+
+  // References to data tabs (rows start at 4 because rows 1-2 = title/sync, row 3 = header)
+  const endJobs = Math.max(4, 3 + (effectiveDatasets.jobs?.length ?? 0));
+  const endTx = Math.max(4, 3 + (effectiveDatasets.revenueTransactions?.length ?? 0));
+  const endUsers = Math.max(4, 3 + normalizedUsers.length);
+  const endHelpers = Math.max(4, 3 + (effectiveDatasets.helpers?.length ?? 0));
+  const endReviews = Math.max(4, 3 + (effectiveDatasets.reviews?.length ?? 0));
+
+  const jobStatusCol = getSheetColLetter('Đơn hàng', 'status');
+  const jobSvcCol = getSheetColLetter('Đơn hàng', 'service_name');
+  const jobPriceCol = getSheetColLetter('Đơn hàng', 'total_price');
+  const txTypeCol = getSheetColLetter('Giao dịch', 'type');
+  const txStatusCol = getSheetColLetter('Giao dịch', 'status');
+  const txAmtCol = getSheetColLetter('Giao dịch', 'amount');
+  const txDateCol = getSheetColLetter('Giao dịch', 'created_at');
+  const helperOnlineCol = getSheetColLetter('Thợ', 'status');
+  const helperKycCol = getSheetColLetter('Thợ', 'verification_status');
+  const reviewRatingCol = getSheetColLetter('Đánh giá', 'rating');
+
+  const monthFormulaSumifs = (monthLabel: string, txTypeVi: string) => {
+    const [mmStr, yyyyStr] = String(monthLabel).split('/');
+    const mm = Number(mmStr);
+    const yyyy = Number(yyyyStr);
+    if (!Number.isFinite(mm) || !Number.isFinite(yyyy) || mm < 1 || mm > 12) {
+      return '0';
+    }
+    const nextMm = mm === 12 ? 1 : mm + 1;
+    const nextYyyy = mm === 12 ? yyyy + 1 : yyyy;
+    return `SUMIFS('Giao dịch'!${txAmtCol}4:${txAmtCol}${endTx},'Giao dịch'!${txTypeCol}4:${txTypeCol}${endTx},"${txTypeVi}",'Giao dịch'!${txStatusCol}4:${txStatusCol}${endTx},"Thành công",'Giao dịch'!${txDateCol}4:${txDateCol}${endTx},">="&DATE(${yyyy},${mm},1),'Giao dịch'!${txDateCol}4:${txDateCol}${endTx},"<"&DATE(${nextYyyy},${nextMm},1))`;
+  };
+
+  const monthNetFormula = (monthLabel: string) =>
+    `${monthFormulaSumifs(monthLabel, 'Thanh toán')}-${monthFormulaSumifs(monthLabel, 'Hoàn tiền')}-${monthFormulaSumifs(monthLabel, 'Phí nền tảng')}`;
+
+  // Build Overview ('Tổng quan') 6-column matrix (rows 1..3 header, data rows start at index 3 = Excel row 4)
+  const overviewRows: (string | number)[][] = [];
+  const rowFormats: OverviewRowFormatMeta[] = [];
+  const sectionRows: number[] = [];
+  const currencyRows: number[] = [];
+
+  const pushOverviewRow = (
+    cells: (string | number)[],
+    kind: OverviewRowKind,
+    opts?: { currencyCols?: number[]; percentCols?: number[]; phoneCols?: number[] },
+  ) => {
+    const padded = [0, 1, 2, 3, 4, 5].map(i => (cells[i] !== undefined ? cells[i] : ''));
+    const sheetRowIdx = overviewRows.length + 3; // 0-based (0..2 = title/sync/header)
+    overviewRows.push(padded);
+    if (kind === 'section') sectionRows.push(sheetRowIdx);
+    if (opts?.currencyCols?.includes(1)) currencyRows.push(sheetRowIdx);
+    rowFormats.push({
+      rowIndex: sheetRowIdx,
+      kind,
+      currencyCols: opts?.currencyCols,
+      percentCols: opts?.percentCols,
+      phoneCols: opts?.phoneCols,
+    });
+    return sheetRowIdx + 1; // 1-based Excel row number
+  };
+
+  if (summary.truncatedTabs.length > 0) {
+    const msg = summary.truncatedTabs
+      .map(t => `${t.tab} (${t.exported}/${t.total} dòng)`)
+      .join(', ');
+    pushOverviewRow([`LƯU Ý GIỚI HẠN DỮ LIỆU: Đã cắt bớt ở ${msg}`], 'section');
+  }
+
+  // Section 1: KPI Cards matching Dashboard 1-to-1
+  pushOverviewRow(['CHỈ SỐ VẬN HÀNH CHÍNH'], 'section');
+  pushOverviewRow(['Chỉ số', 'Giá trị', 'Ghi chú đối soát', '', '', ''], 'subheader');
+  pushOverviewRow(
+    [
+      'Tổng người dùng (đang hoạt động)',
+      `=COUNT('Người dùng'!A4:A${endUsers})`,
+      'Khớp trang Quản lý Người dùng',
+    ],
+    'data',
+  );
+  pushOverviewRow(
+    ['Tổng thợ (đang hoạt động)', `=COUNT('Thợ'!A4:A${endHelpers})`, 'Khớp Dashboard & trang Thợ'],
+    'data',
+  );
+  pushOverviewRow(
+    [
+      'Thợ đã duyệt e-KYC',
+      `=COUNTIF('Thợ'!${helperKycCol}4:${helperKycCol}${endHelpers},"Đã duyệt")`,
+      'Hồ sơ e-KYC đạt điều kiện nhận việc',
+    ],
+    'data',
+  );
+  pushOverviewRow(
+    [
+      'Thợ đang trực tuyến',
+      `=COUNTIF('Thợ'!${helperOnlineCol}4:${helperOnlineCol}${endHelpers},"Đang trực tuyến")`,
+      'Chỉ đếm thợ đang bật trạng thái trực tuyến',
+    ],
+    'data',
+  );
+  pushOverviewRow(['Tổng số đơn hàng', `=COUNT('Đơn hàng'!A4:A${endJobs})`, ''], 'data');
+  pushOverviewRow(
+    [
+      'Đơn hoàn thành',
+      `=COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
+      '',
+    ],
+    'data',
+  );
+  pushOverviewRow(
+    ['Đơn đã hủy', `=COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đã hủy")`, ''],
+    'data',
+  );
+  const thisMonthRevRow = pushOverviewRow(
+    [
+      `Doanh thu ròng tháng hiện tại (${summary.thisMonthLabel})`,
+      `=${monthNetFormula(summary.thisMonthLabel)}`,
+      'Thanh toán − Hoàn tiền − Hoa hồng',
+    ],
+    'data',
+    { currencyCols: [1] },
+  );
+  const lastMonthRevRow = pushOverviewRow(
+    [
+      `Doanh thu ròng tháng trước (${summary.lastMonthLabel})`,
+      `=${monthNetFormula(summary.lastMonthLabel)}`,
+      'Thanh toán − Hoàn tiền − Hoa hồng',
+    ],
+    'data',
+    { currencyCols: [1] },
+  );
+  pushOverviewRow(
+    [
+      'Tăng trưởng doanh thu tháng so tháng trước',
+      `=IF(B${lastMonthRevRow}>0,(B${thisMonthRevRow}-B${lastMonthRevRow})/B${lastMonthRevRow},0)`,
+      'Công thức tự động theo tháng',
+    ],
+    'data',
+    { percentCols: [1] },
+  );
+  pushOverviewRow(
+    [
+      'Điểm đánh giá trung bình',
+      `=IFERROR(ROUND(AVERAGEIF('Đánh giá'!${reviewRatingCol}4:${reviewRatingCol}${endReviews},">0"),2),0)`,
+      'Thang điểm 5,0 sao',
+    ],
+    'data',
+  );
+
+  // Section 2: 7-month revenue table (chart source!)
+  pushOverviewRow(['DOANH THU 7 THÁNG GẦN NHẤT'], 'section');
+  pushOverviewRow(
+    [
+      'Tháng',
+      'Doanh thu ròng (₫)',
+      'Tổng thu (₫)',
+      'Hoàn tiền (₫)',
+      'Phí sàn (₫)',
+      'Tăng trưởng (%)',
+    ],
+    'subheader',
+  );
+  const revStartRowIdx = overviewRows.length + 3;
+  const revExcelRows: number[] = [];
+  for (let i = 0; i < summary.revenueLast7Months.length; i++) {
+    const m = summary.revenueLast7Months[i];
+    const rowNum = overviewRows.length + 4;
+    const prevRowNum = revExcelRows[i - 1];
+    const growthFormula =
+      i === 0 ? 0 : `=IF(B${prevRowNum}>0,(B${rowNum}-B${prevRowNum})/B${prevRowNum},0)`;
+    const rNum = pushOverviewRow(
+      [
+        m.month,
+        `=C${rowNum}-D${rowNum}-E${rowNum}`,
+        `=${monthFormulaSumifs(m.month, 'Thanh toán')}`,
+        `=${monthFormulaSumifs(m.month, 'Hoàn tiền')}`,
+        `=${monthFormulaSumifs(m.month, 'Phí nền tảng')}`,
+        growthFormula,
+      ],
+      'data',
+      { currencyCols: [1, 2, 3, 4], percentCols: [5] },
+    );
+    revExcelRows.push(rNum);
+  }
+  const revEndRowIdx = overviewRows.length + 3;
+  const revenue7MonthsRange: SummaryChartRange | null =
+    revEndRowIdx > revStartRowIdx ? { startRow: revStartRowIdx, endRow: revEndRowIdx } : null;
+  if (revExcelRows.length > 0) {
+    const firstR = revExcelRows[0];
+    const lastR = revExcelRows[revExcelRows.length - 1];
+    pushOverviewRow(
+      [
+        'TỔNG CỘNG 7 THÁNG',
+        `=SUM(B${firstR}:B${lastR})`,
+        `=SUM(C${firstR}:C${lastR})`,
+        `=SUM(D${firstR}:D${lastR})`,
+        `=SUM(E${firstR}:E${lastR})`,
+        '',
+      ],
+      'total',
+      { currencyCols: [1, 2, 3, 4] },
+    );
+  }
+
+  // Section 3: Jobs by status (Pie chart source!)
+  pushOverviewRow(['ĐƠN HÀNG THEO TRẠNG THÁI'], 'section');
+  pushOverviewRow(['Trạng thái', 'Số đơn', 'Tỷ lệ (%)'], 'subheader');
+  const statusList =
+    summary.statusBreakdown.length > 0
+      ? summary.statusBreakdown
+      : [
+          { statusKey: 'Hoàn thành', label: 'Hoàn thành', count: 0, ratio: 0 },
+          { statusKey: 'Đang làm việc', label: 'Đang làm việc', count: 0, ratio: 0 },
+          { statusKey: 'Đã hủy', label: 'Đã hủy', count: 0, ratio: 0 },
+        ];
+  const stStartRowIdx = overviewRows.length + 3;
+  const totalStatusExcelRow = stStartRowIdx + statusList.length + 1; // Row below last status
+  for (let i = 0; i < statusList.length; i++) {
+    const st = statusList[i];
+    const curExcelRow = overviewRows.length + 4;
+    pushOverviewRow(
+      [
+        st.label,
+        `=COUNTIF('Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"${st.label}")`,
+        `=IF(B$${totalStatusExcelRow}>0,B${curExcelRow}/B$${totalStatusExcelRow},0)`,
+      ],
+      'data',
+      { percentCols: [2] },
+    );
+  }
+  const stEndRowIdx = overviewRows.length + 3;
+  const statusRange: SummaryChartRange | null =
+    stEndRowIdx > stStartRowIdx ? { startRow: stStartRowIdx, endRow: stEndRowIdx } : null;
+  const stFirstExcelRow = stStartRowIdx + 1;
+  const stLastExcelRow = stEndRowIdx;
+  pushOverviewRow(
+    [
+      'TỔNG CỘNG',
+      `=SUM(B${stFirstExcelRow}:B${stLastExcelRow})`,
+      '=IF(B' + totalStatusExcelRow + '>0,1,0)',
+    ],
+    'total',
+    { percentCols: [2] },
+  );
+
+  // Section 4: Jobs by service
+  pushOverviewRow(['ĐƠN HÀNG THEO DỊCH VỤ'], 'section');
+  pushOverviewRow(
+    ['Dịch vụ', 'Tổng đơn', 'Hoàn thành', 'Đã hủy', 'Giá trị hoàn thành (₫)'],
+    'subheader',
+  );
+  if (summary.jobsByService.length === 0) {
+    pushOverviewRow(['Chưa có dữ liệu dịch vụ', 0, 0, 0, 0], 'data', { currencyCols: [4] });
+  } else {
+    const svcFirstRow = overviewRows.length + 4;
+    for (const s of summary.jobsByService) {
+      const rNum = overviewRows.length + 4;
+      pushOverviewRow(
+        [
+          s.service_name,
+          `=COUNTIF('Đơn hàng'!${jobSvcCol}4:${jobSvcCol}${endJobs},A${rNum})`,
+          `=COUNTIFS('Đơn hàng'!${jobSvcCol}4:${jobSvcCol}${endJobs},A${rNum},'Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
+          `=COUNTIFS('Đơn hàng'!${jobSvcCol}4:${jobSvcCol}${endJobs},A${rNum},'Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Đã hủy")`,
+          `=SUMIFS('Đơn hàng'!${jobPriceCol}4:${jobPriceCol}${endJobs},'Đơn hàng'!${jobSvcCol}4:${jobSvcCol}${endJobs},A${rNum},'Đơn hàng'!${jobStatusCol}4:${jobStatusCol}${endJobs},"Hoàn thành")`,
+        ],
+        'data',
+        { currencyCols: [4] },
+      );
+    }
+    const svcLastRow = overviewRows.length + 3;
+    pushOverviewRow(
+      [
+        'TỔNG CỘNG',
+        `=SUM(B${svcFirstRow}:B${svcLastRow})`,
+        `=SUM(C${svcFirstRow}:C${svcLastRow})`,
+        `=SUM(D${svcFirstRow}:D${svcLastRow})`,
+        `=SUM(E${svcFirstRow}:E${svcLastRow})`,
+      ],
+      'total',
+      { currencyCols: [4] },
+    );
+  }
+
+  // Section 5: Top 10 Helpers
+  pushOverviewRow(['TOP 10 THỢ NHIỀU ĐƠN HOÀN THÀNH NHẤT'], 'section');
+  pushOverviewRow(
+    ['Hạng', 'Họ tên thợ', 'Số điện thoại', 'Điểm đánh giá', 'Điểm thợ', 'Đơn hoàn thành'],
+    'subheader',
+  );
+  if (summary.top10Helpers.length === 0) {
+    pushOverviewRow([1, 'Chưa có dữ liệu thợ', '', 0, 0, 0], 'data', { phoneCols: [2] });
+  } else {
+    const firstHelperR = overviewRows.length + 4;
+    for (const h of summary.top10Helpers) {
+      pushOverviewRow([h.rank, h.name, h.phone, h.rating, h.score, h.completed_jobs], 'data', {
+        phoneCols: [2],
+      });
+    }
+    const lastHelperR = overviewRows.length + 3;
+    pushOverviewRow(
+      ['TỔNG CỘNG TOP 10', '', '', '', '', `=SUM(F${firstHelperR}:F${lastHelperR})`],
+      'total',
+    );
+  }
+
+  // Section 6: Top 10 Customers
+  pushOverviewRow(['TOP 10 KHÁCH HÀNG ĐẶT NHIỀU NHẤT'], 'section');
+  pushOverviewRow(
+    [
+      'Hạng',
+      'Họ tên khách hàng',
+      'Số điện thoại',
+      'Tổng đơn',
+      'Đơn hoàn thành',
+      'Tổng chi tiêu (₫)',
+    ],
+    'subheader',
+  );
+  if (summary.top10Customers.length === 0) {
+    pushOverviewRow([1, 'Chưa có dữ liệu khách hàng', '', 0, 0, 0], 'data', {
+      phoneCols: [2],
+      currencyCols: [5],
+    });
+  } else {
+    const firstCustR = overviewRows.length + 4;
+    for (const c of summary.top10Customers) {
+      pushOverviewRow(
+        [c.rank, c.name, c.phone, c.total_jobs, c.completed_jobs, c.total_spent],
+        'data',
+        { phoneCols: [2], currencyCols: [5] },
+      );
+    }
+    const lastCustR = overviewRows.length + 3;
+    pushOverviewRow(
+      [
+        'TỔNG CỘNG TOP 10',
+        '',
+        '',
+        `=SUM(D${firstCustR}:D${lastCustR})`,
+        `=SUM(E${firstCustR}:E${lastCustR})`,
+        `=SUM(F${firstCustR}:F${lastCustR})`,
+      ],
+      'total',
+      { currencyCols: [5] },
+    );
+  }
+
+  const overviewColumns: SheetColumnSpec[] = [
+    { header: 'Chỉ tiêu / Nhóm báo cáo', key: 'c1', width: 42, wrapText: true },
+    { header: 'Giá trị / Cột 1', key: 'c2', width: 24 },
+    { header: 'Cột 2', key: 'c3', width: 22 },
+    { header: 'Cột 3', key: 'c4', width: 18 },
+    { header: 'Cột 4', key: 'c5', width: 20 },
+    { header: 'Cột 5', key: 'c6', width: 22 },
+  ];
+
   const matrices: SheetValuesMatrix[] = [
     {
-      sheetName: 'Tổng kết',
-      headers: ['Chỉ số', 'Giá trị'],
-      rows: summaryEntries.map(e => [e.label, e.formula ? `=${e.formula}` : e.value]),
-      columns: [
-        { header: 'Chỉ số', key: 'label', width: 52, wrapText: true },
-        { header: 'Giá trị', key: 'value', width: 24 },
-      ],
-      summaryMeta,
+      sheetName: 'Tổng quan',
+      headers: overviewColumns.map(c => c.header),
+      rows: overviewRows,
+      columns: overviewColumns,
+      freezeCols: 0,
+      summaryMeta: {
+        statusRange,
+        revenue7MonthsRange,
+        sectionRows,
+        currencyRows,
+        rowFormats,
+        revenueLast7Months: summary.revenueLast7Months,
+      },
     },
   ];
 
+  // Build 7 Data Tabs
   for (const spec of DATA_SHEET_SPECS) {
-    const rawRows = datasets[spec.rowsKey] ?? [];
+    const rawRows: Record<string, any>[] = (effectiveDatasets[spec.rowsKey] as any[]) ?? [];
     const fullColumns: SheetColumnSpec[] = [
       { header: 'STT', key: '__stt', width: 8 },
       ...spec.columns,
     ];
-    const headers = fullColumns.map(c => c.header);
     const totalSet = new Set(spec.totalColKeys ?? []);
-
-    const rows: (string | number)[][] = rawRows.map(
-      (rowData: Record<string, any>, rowIdx: number) =>
-        fullColumns.map(col => {
-          if (col.key === '__stt') return rowIdx + 1;
-          const val = rowData[col.key];
-          if (col.isDate) return formatVnIsoForSheets(val);
-          if (col.statusKind) return mapStatusToVi(col.statusKind, val);
-          return val ?? '';
-        }),
-    );
-
     const hasTotalRow = totalSet.size > 0;
+
+    const matrixRows: (string | number)[][] = rawRows.map((rawRow, rowIdx) => {
+      const sheetRowNum = rowIdx + 4;
+      return fullColumns.map(col => {
+        if (col.key === '__stt') return rowIdx + 1;
+        if (spec.name === 'Doanh thu theo tháng' && col.key === 'net') {
+          return `=C${sheetRowNum}-D${sheetRowNum}-E${sheetRowNum}`;
+        }
+        if (col.isDate) return formatVnIsoForSheets(rawRow[col.key]);
+        if (col.statusKind) return mapStatusToVi(col.statusKind, rawRow[col.key]);
+        if (col.isPhone) return String(rawRow[col.key] ?? '').trim();
+        return rawRow[col.key] ?? '';
+      });
+    });
+
     if (hasTotalRow) {
       const endRowNum = 3 + rawRows.length;
       const totalRow = fullColumns.map((col, colIdx) => {
@@ -955,15 +1329,16 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
         }
         return '';
       });
-      rows.push(totalRow);
+      matrixRows.push(totalRow);
     }
 
     matrices.push({
       sheetName: spec.name,
-      headers,
-      rows,
+      headers: fullColumns.map(c => c.header),
+      rows: matrixRows,
       columns: fullColumns,
       hasTotalRow,
+      freezeCols: 2,
     });
   }
 
@@ -979,9 +1354,9 @@ const THIN_BORDER: Partial<ExcelJS.Borders> = {
 
 const TOTAL_TOP_BORDER: Partial<ExcelJS.Borders> = {
   top: { style: 'medium', color: { argb: 'FF334155' } },
-  left: { style: 'thin', color: { argb: 'FFD9DEE3' } },
-  bottom: { style: 'thin', color: { argb: 'FFD9DEE3' } },
-  right: { style: 'thin', color: { argb: 'FFD9DEE3' } },
+  left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  right: { style: 'thin', color: { argb: 'FF94A3B8' } },
 };
 
 @Injectable()
@@ -998,14 +1373,14 @@ export class AdminExportService {
     @InjectModel(Review.name) private readonly reviewModel: Model<ReviewDocument>,
   ) {}
 
-  private getCollection(name: string) {
-    return this.jobModel.db?.collection ? this.jobModel.db.collection(name) : null;
-  }
-
-  private async safeFindCollection(name: string): Promise<any[]> {
-    const col = this.getCollection(name);
-    if (!col) return [];
-    return col.find({}).sort({ created_at: -1 }).toArray();
+  private capRows<T>(tab: string, items: T[], truncatedTabs: TruncatedTabInfo[]): T[] {
+    if (items.length <= MAX_EXPORT_ROWS_PER_TAB) return items;
+    truncatedTabs.push({
+      tab,
+      total: items.length,
+      exported: MAX_EXPORT_ROWS_PER_TAB,
+    });
+    return items.slice(0, MAX_EXPORT_ROWS_PER_TAB);
   }
 
   async buildExportDatasets(): Promise<AdminExportDatasets> {
@@ -1015,14 +1390,9 @@ export class AdminExportService {
       transactions,
       wallets,
       helperProfiles,
-      users,
+      activeUsers,
       services,
-      sosRequests,
       reviews,
-      disputes,
-      monthlyContracts,
-      vouchers,
-      claims,
       customerProfiles,
     ] = await Promise.all([
       this.jobModel.find({}).sort({ created_at: -1 }).lean().exec(),
@@ -1030,19 +1400,20 @@ export class AdminExportService {
       this.transactionModel.find({}).sort({ created_at: -1 }).lean().exec(),
       this.walletModel.find({}).lean().exec(),
       this.helperModel.find({}).sort({ created_at: -1 }).lean().exec(),
-      this.userModel.find({}).sort({ created_at: -1 }).lean().exec(),
+      this.userModel
+        .find({ is_deleted: { $ne: true } })
+        .sort({ created_at: -1 })
+        .lean()
+        .exec(),
       this.serviceModel.find({}).lean().exec(),
-      this.sosModel.find({}).sort({ created_at: -1 }).lean().exec(),
       this.reviewModel.find({}).sort({ created_at: -1 }).lean().exec(),
-      this.safeFindCollection('disputecases'),
-      this.safeFindCollection('monthlycontracts'),
-      this.safeFindCollection('vouchers'),
-      this.safeFindCollection('insuranceclaims'),
-      this.safeFindCollection('customerprofiles'),
+      this.jobModel.db?.collection
+        ? this.jobModel.db.collection('customerprofiles').find({}).toArray()
+        : Promise.resolve([]),
     ]);
 
     const userMap = new Map<string, any>();
-    for (const u of users) userMap.set(String((u as any)._id), u);
+    for (const u of activeUsers) userMap.set(String((u as any)._id), u);
     const serviceMap = new Map<string, any>();
     for (const s of services) serviceMap.set(String((s as any)._id), s);
     const contractByJobMap = new Map<string, any>();
@@ -1052,58 +1423,51 @@ export class AdminExportService {
     const walletByUserMap = new Map<string, any>();
     for (const w of wallets) walletByUserMap.set(String((w as any).user_id), w);
     const customerProfileMap = new Map<string, any>();
-    for (const cp of customerProfiles) customerProfileMap.set(String(cp.user_id), cp);
+    for (const cp of customerProfiles as any[]) customerProfileMap.set(String(cp.user_id), cp);
 
-    const customerSpendMap = new Map<string, { count: number; total: number }>();
-    for (const j of jobs) {
-      const cId = String((j as any).customer_id || '');
-      if (!cId) continue;
-      const cur = customerSpendMap.get(cId) ?? { count: 0, total: 0 };
-      cur.count += 1;
-      const c = contractByJobMap.get(String((j as any)._id));
-      const amt = Number(c?.total_price ?? (j as any).total_price ?? 0);
-      if ((j as any).status === 'completed' || (j as any).payment_status === 'paid') {
-        cur.total += amt;
-      }
-      customerSpendMap.set(cId, cur);
-    }
+    const customerStatsMap = new Map<
+      string,
+      { total_jobs: number; completed_jobs: number; total_spent: number }
+    >();
+    const serviceAggMap = new Map<
+      string,
+      { total_jobs: number; completed_jobs: number; completed_value: number }
+    >();
 
-    const formattedJobs = jobs.map((j: any) => {
+    for (const j of jobs as any[]) {
+      const cId = String(j.customer_id || '');
       const c = contractByJobMap.get(String(j._id));
-      const cust = userMap.get(String(j.customer_id));
-      const helper = j.helper_id ? userMap.get(String(j.helper_id)) : null;
-      const svc = j.service_id ? serviceMap.get(String(j.service_id)) : null;
-      return {
-        id: String(j._id),
-        title: j.title || '',
-        customer_name: cust?.full_name || String(j.customer_id || ''),
-        helper_name: helper?.full_name || (j.helper_id ? String(j.helper_id) : 'Chưa gán'),
-        service_name: svc?.name || j.custom_service_name || '',
-        address: j.address?.full_address || '',
-        total_price: Number(c?.total_price ?? j.total_price ?? j.fixed_price ?? 0),
-        platform_fee: Number(c?.platform_fee ?? j.platform_fee ?? 0),
-        status: j.status || '',
-        payment_status: j.payment_status || 'unpaid',
-        created_at: j.created_at ?? null,
-      };
-    });
+      const amt = Number(c?.total_price ?? j.total_price ?? j.fixed_price ?? 0);
+      const isCompleted = j.status === 'completed';
+      const isPaid = j.payment_status === 'paid';
 
-    const formattedRevenue = transactions.map((tx: any) => {
-      const usr = tx.user_id ? userMap.get(String(tx.user_id)) : null;
-      const job = tx.job_id ? jobMap.get(String(tx.job_id)) : null;
-      const contract = tx.job_id ? contractByJobMap.get(String(tx.job_id)) : null;
-      return {
-        id: String(tx._id),
-        user_name: usr?.full_name || String(tx.user_id || ''),
-        type: tx.type || '',
-        description: tx.description || job?.title || '',
-        amount: Number(tx.amount ?? 0),
-        platform_fee: Number(contract?.platform_fee ?? 0),
-        status: tx.status || '',
-        payment_status: job?.payment_status ?? tx.status ?? '',
-        created_at: tx.created_at ?? null,
-      };
-    });
+      if (cId) {
+        const cur = customerStatsMap.get(cId) ?? {
+          total_jobs: 0,
+          completed_jobs: 0,
+          total_spent: 0,
+        };
+        cur.total_jobs += 1;
+        if (isCompleted) cur.completed_jobs += 1;
+        if (isCompleted || isPaid) cur.total_spent += amt;
+        customerStatsMap.set(cId, cur);
+      }
+
+      const sId = String(j.service_id || '');
+      if (sId) {
+        const sCur = serviceAggMap.get(sId) ?? {
+          total_jobs: 0,
+          completed_jobs: 0,
+          completed_value: 0,
+        };
+        sCur.total_jobs += 1;
+        if (isCompleted) {
+          sCur.completed_jobs += 1;
+          sCur.completed_value += amt;
+        }
+        serviceAggMap.set(sId, sCur);
+      }
+    }
 
     const helperCancelCountMap = new Map<string, number>();
     for (const j of jobs as any[]) {
@@ -1113,16 +1477,70 @@ export class AdminExportService {
       }
     }
 
+    const formattedJobsAll = (jobs as any[]).map(j => {
+      const c = contractByJobMap.get(String(j._id));
+      const cust = userMap.get(String(j.customer_id));
+      const helper = j.helper_id ? userMap.get(String(j.helper_id)) : null;
+      const svc = j.service_id ? serviceMap.get(String(j.service_id)) : null;
+      return {
+        id: String(j._id),
+        title: j.title || '',
+        customer_name: getDisplayPersonName(cust?.full_name, cust?.phone, 'Khách hàng'),
+        customer_phone: String(cust?.phone || ''),
+        helper_name: helper
+          ? getDisplayPersonName(helper.full_name, helper.phone, 'Thợ')
+          : 'Chưa gán',
+        service_name: svc?.name || j.custom_service_name || 'Dịch vụ khác',
+        address: j.address?.full_address || '',
+        total_price: Number(c?.total_price ?? j.total_price ?? j.fixed_price ?? 0),
+        platform_fee: Number(c?.platform_fee ?? j.platform_fee ?? 0),
+        status: j.status || '',
+        payment_status: j.payment_status || 'unpaid',
+        requested_tier: j.requested_tier || 'standard',
+        created_at: j.created_at ?? null,
+      };
+    });
+
+    const formattedTxAll = (transactions as any[]).map(tx => {
+      const usr = tx.user_id ? userMap.get(String(tx.user_id)) : null;
+      const job = tx.job_id ? jobMap.get(String(tx.job_id)) : null;
+      const contract = tx.job_id ? contractByJobMap.get(String(tx.job_id)) : null;
+      return {
+        id: String(tx._id),
+        job_id: tx.job_id ? String(tx.job_id) : '',
+        user_name: usr ? getDisplayPersonName(usr.full_name, usr.phone, 'Người dùng') : 'Hệ thống',
+        user_phone: String(usr?.phone || ''),
+        type: tx.type || '',
+        description: tx.description || job?.title || '',
+        amount: Number(tx.amount ?? 0),
+        platform_fee: Number(contract?.platform_fee ?? 0),
+        status: tx.status || '',
+        created_at: tx.created_at ?? null,
+      };
+    });
+
     const scoreCfg = helperScoreConfigFromEnv(key => process.env[key]);
-    const formattedHelpers = helperProfiles.map((hp: any) => {
+    // Unify active helpers with Dashboard & /helpers (exclude orphaned or deleted users)
+    const activeHelpers = (helperProfiles as any[]).filter(hp => userMap.has(String(hp.user_id)));
+    const formattedHelpersAll = activeHelpers.map(hp => {
       const usr = userMap.get(String(hp.user_id));
       const wal = walletByUserMap.get(String(hp.user_id));
       const cancels = countAdminHelperCancellations(hp, scoreCfg.windowDays);
       const helperCancels = helperCancelCountMap.get(String(hp.user_id)) ?? 0;
+      const completionPct =
+        typeof hp.completion_rate === 'number'
+          ? hp.completion_rate
+          : Number(hp.completed_jobs ?? 0) + helperCancels < 3
+            ? 50
+            : Math.round(
+                (Number(hp.completed_jobs ?? 0) /
+                  (Number(hp.completed_jobs ?? 0) + helperCancels)) *
+                  100,
+              );
       return {
         id: String(hp.user_id),
         full_name: usr?.full_name || '',
-        phone: usr?.phone || '',
+        phone: String(usr?.phone || ''),
         status: hp.status || '',
         verification_status: hp.verification_status || '',
         rating: Number(hp.rating ?? 0),
@@ -1134,157 +1552,46 @@ export class AdminExportService {
           cancellations_last_7_days: cancels,
         }),
         completed_jobs: Number(hp.completed_jobs ?? 0),
+        completion_ratio: completionPct / 100,
         balance: Number(wal?.balance ?? 0),
         created_at: hp.created_at || usr?.created_at || null,
       };
     });
 
-    const customerUsers = users.filter(
-      (u: any) => Array.isArray(u.roles) && u.roles.includes(UserRole.CUSTOMER),
-    );
-    const formattedCustomers = customerUsers.map((u: any) => {
-      const stats = customerSpendMap.get(String(u._id)) ?? { count: 0, total: 0 };
+    const formattedUsersAll = (activeUsers as any[]).map(u => {
+      const stats = customerStatsMap.get(String(u._id)) ?? {
+        total_jobs: 0,
+        completed_jobs: 0,
+        total_spent: 0,
+      };
       const cp = customerProfileMap.get(String(u._id));
       return {
         id: String(u._id),
         full_name: u.full_name || '',
-        phone: u.phone || '',
+        phone: String(u.phone || ''),
         email: u.email || '',
+        roles: u.roles || [],
+        roles_label: translateRolesToVi(u.roles),
         status: u.status || '',
         is_verified: u.is_verified ? 'Đã xác minh' : 'Chưa xác minh',
-        total_jobs: Number(cp?.total_jobs ?? stats.count),
-        total_spent: Number(stats.total),
+        total_jobs: Number(cp?.total_jobs ?? stats.total_jobs),
+        completed_jobs: stats.completed_jobs,
+        total_spent: Number(stats.total_spent),
         created_at: u.created_at ?? null,
       };
     });
 
-    const disputeJobIds = new Set(disputes.map((d: any) => String(d.job_id)));
-    const legacyDisputedJobs = jobs.filter(
-      (j: any) =>
-        (j.status === 'disputed' || j.dispute_opened_at || j.dispute_resolution) &&
-        !disputeJobIds.has(String(j._id)),
-    );
-    const formattedDisputes = [
-      ...disputes.map((d: any) => {
-        const job = jobMap.get(String(d.job_id));
-        const contract = contractByJobMap.get(String(d.job_id));
-        const cust = userMap.get(String(d.customer_id));
-        const helper = d.helper_id ? userMap.get(String(d.helper_id)) : null;
-        return {
-          id: String(d._id),
-          job_id: String(d.job_id || ''),
-          job_title: job?.title || '',
-          customer_name: cust?.full_name || String(d.customer_id || ''),
-          helper_name: helper?.full_name || (d.helper_id ? String(d.helper_id) : ''),
-          reason: d.reason || '',
-          amount: Number(contract?.total_price ?? job?.total_price ?? 0),
-          status: d.status || 'open',
-          resolution_action: d.resolution?.action || '',
-          created_at: d.created_at ?? null,
-        };
-      }),
-      ...legacyDisputedJobs.map((j: any) => {
-        const contract = contractByJobMap.get(String(j._id));
-        const cust = userMap.get(String(j.customer_id));
-        const helper = j.helper_id ? userMap.get(String(j.helper_id)) : null;
-        return {
-          id: String(j._id),
-          job_id: String(j._id),
-          job_title: j.title || '',
-          customer_name: cust?.full_name || '',
-          helper_name: helper?.full_name || '',
-          reason: j.dispute_reason || '',
-          amount: Number(contract?.total_price ?? j.total_price ?? 0),
-          status: j.dispute_resolution ? 'resolved' : 'open',
-          resolution_action: j.dispute_resolution?.action || '',
-          created_at: j.dispute_opened_at || j.created_at || null,
-        };
-      }),
-    ];
-
-    const formattedMonthly = monthlyContracts.map((mc: any) => {
-      const cust = userMap.get(String(mc.customer_id));
-      const helper = userMap.get(String(mc.helper_id));
-      const schedule = mc.schedule
-        ? `${mc.schedule.time_start || ''}–${mc.schedule.time_end || ''}`
-        : '';
-      return {
-        id: String(mc._id),
-        title: mc.title || '',
-        customer_name: cust?.full_name || String(mc.customer_id || ''),
-        helper_name: helper?.full_name || String(mc.helper_id || ''),
-        monthly_salary: Number(mc.monthly_salary ?? 0),
-        platform_fee_percent: Number(mc.platform_fee_percent ?? 15),
-        schedule,
-        status: mc.status || '',
-        start_date: mc.start_date ?? null,
-        created_at: mc.created_at ?? null,
-      };
-    });
-
-    const formattedVouchers = vouchers.map((v: any) => ({
-      code: v.code || '',
-      description: v.description || '',
-      discount_type: v.discount_type === 'percent' ? 'Phần trăm (%)' : 'Số tiền cố định (VNĐ)',
-      discount_value: Number(v.discount_value ?? 0),
-      min_order_amount: Number(v.min_order_amount ?? 0),
-      used_count: Number(v.used_count ?? 0),
-      total_usage_limit:
-        v.total_usage_limit != null ? Number(v.total_usage_limit) : 'Không giới hạn',
-      valid_from: v.valid_from ?? null,
-      valid_to: v.valid_to ?? null,
-      is_active: v.is_active ? 'Đang kích hoạt' : 'Tạm tắt',
-      created_at: v.created_at ?? null,
-    }));
-
-    const formattedClaims = claims.map((c: any) => {
-      const job = jobMap.get(String(c.job_id));
-      const cust = userMap.get(String(c.customer_id));
-      return {
-        id: String(c._id),
-        job_id: String(c.job_id || ''),
-        job_title: job?.title || '',
-        customer_name: cust?.full_name || String(c.customer_id || ''),
-        description: c.description || '',
-        requested_amount: Number(c.requested_amount ?? 0),
-        approved_amount: Number(c.approved_amount ?? 0),
-        status: c.status || '',
-        created_at: c.created_at ?? null,
-      };
-    });
-
-    const formattedSos = sosRequests.map((s: any) => {
-      const job = jobMap.get(String(s.job_id));
-      const cust = userMap.get(String(s.customer_id));
-      const origHelper = userMap.get(String(s.original_helper_id));
-      const replHelper = s.replacement_helper_id
-        ? userMap.get(String(s.replacement_helper_id))
-        : null;
-      return {
-        id: String(s._id),
-        job_id: String(s.job_id || ''),
-        job_title: job?.title || '',
-        customer_name: cust?.full_name || String(s.customer_id || ''),
-        original_helper: origHelper?.full_name || String(s.original_helper_id || ''),
-        replacement_helper:
-          replHelper?.full_name || (s.replacement_helper_id ? String(s.replacement_helper_id) : ''),
-        reason: s.reason || '',
-        status: s.status || '',
-        admin_attention: s.admin_attention ? 'Có' : 'Không',
-        created_at: s.created_at ?? null,
-      };
-    });
-
-    const formattedReviews = reviews.map((r: any) => {
+    const formattedReviewsAll = (reviews as any[]).map(r => {
       const cust = userMap.get(String(r.customer_id));
       const helper = userMap.get(String(r.helper_id));
       return {
         id: String(r._id),
         job_id: String(r.job_id || ''),
-        customer_name: cust?.full_name || String(r.customer_id || ''),
-        helper_name: helper?.full_name || String(r.helper_id || ''),
+        customer_name: cust ? getDisplayPersonName(cust.full_name, cust.phone, 'Khách hàng') : '—',
+        helper_name: helper ? getDisplayPersonName(helper.full_name, helper.phone, 'Thợ') : '—',
         rating: Number(r.rating ?? 0),
         comment: r.comment || '',
+        tags_label: translateReviewTagsToVi(r.tags),
         helper_reply: r.helper_reply || '',
         appeal_status: r.appeal_status || 'none',
         is_hidden: r.is_hidden ? 'Đã ẩn' : 'Hiển thị',
@@ -1292,20 +1599,74 @@ export class AdminExportService {
       };
     });
 
-    const datasets: AdminExportDatasets = {
-      jobs: formattedJobs,
-      revenueTransactions: formattedRevenue,
-      helpers: formattedHelpers,
-      customers: formattedCustomers,
-      disputes: formattedDisputes,
-      monthlyContracts: formattedMonthly,
-      vouchers: formattedVouchers,
-      claims: formattedClaims,
-      sosRequests: formattedSos,
-      reviews: formattedReviews,
+    const categoriesCol = this.jobModel.db?.collection
+      ? await this.jobModel.db.collection('servicecategories').find({}).toArray()
+      : [];
+    const categoryMap = new Map<string, string>();
+    for (const cat of categoriesCol as any[]) {
+      categoryMap.set(String(cat._id), String(cat.name || ''));
+    }
+
+    const formattedServicesAll = (services as any[])
+      .map(s => {
+        const agg = serviceAggMap.get(String(s._id)) ?? {
+          total_jobs: 0,
+          completed_jobs: 0,
+          completed_value: 0,
+        };
+        const catName =
+          categoryMap.get(String(s.category_id || '')) || s.category_name || 'Chưa phân loại';
+        const priceVal = Number(
+          s.pricing_model === 'fixed'
+            ? (s.fixed_price ?? 0)
+            : (s.base_price ?? s.price_range_min ?? 0),
+        );
+        return {
+          id: String(s._id),
+          name: s.name || '',
+          category_name: catName,
+          pricing_model_label: s.pricing_model === 'fixed' ? 'Giá cố định' : 'Theo giờ / Báo giá',
+          base_price: priceVal,
+          platform_fee_ratio: Number(s.platform_fee_percent ?? 15) / 100,
+          status_label: s.status === 'active' ? 'Đang hoạt động' : 'Tạm tắt',
+          total_jobs: agg.total_jobs,
+          completed_jobs: agg.completed_jobs,
+          completed_value: agg.completed_value,
+        };
+      })
+      .sort((a, b) => b.completed_jobs - a.completed_jobs);
+
+    // Compute exact full-dataset summary BEFORE applying per-tab row limits
+    const monthly = computeMonthlyRevenueRows(formattedTxAll);
+    const fullDatasets: AdminExportDatasets = {
+      monthlyRevenue: monthly.allMonthsDesc,
+      jobs: formattedJobsAll,
+      revenueTransactions: formattedTxAll,
+      users: formattedUsersAll,
+      customers: formattedUsersAll.filter(
+        u => Array.isArray(u.roles) && u.roles.includes('customer'),
+      ),
+      helpers: formattedHelpersAll,
+      reviews: formattedReviewsAll,
+      services: formattedServicesAll,
     };
-    datasets.summary = computeExportSummary(datasets);
-    return datasets;
+
+    const truncatedTabs: TruncatedTabInfo[] = [];
+    const cappedDatasets: AdminExportDatasets = {
+      monthlyRevenue: this.capRows('Doanh thu theo tháng', monthly.allMonthsDesc, truncatedTabs),
+      jobs: this.capRows('Đơn hàng', formattedJobsAll, truncatedTabs),
+      revenueTransactions: this.capRows('Giao dịch', formattedTxAll, truncatedTabs),
+      users: this.capRows('Người dùng', formattedUsersAll, truncatedTabs),
+      customers: fullDatasets.customers,
+      helpers: this.capRows('Thợ', formattedHelpersAll, truncatedTabs),
+      reviews: this.capRows('Đánh giá', formattedReviewsAll, truncatedTabs),
+      services: this.capRows('Dịch vụ', formattedServicesAll, truncatedTabs),
+      truncatedTabs,
+    };
+
+    fullDatasets.truncatedTabs = truncatedTabs;
+    cappedDatasets.summary = computeExportSummary(fullDatasets);
+    return cappedDatasets;
   }
 
   async exportAllToExcelBuffer(): Promise<Buffer> {
@@ -1318,104 +1679,161 @@ export class AdminExportService {
     workbook.creator = 'GreenHouse Admin';
     workbook.created = new Date();
 
+    const matrices = buildSheetValuesMatrix(datasets);
+    const overviewMatrix = matrices[0];
     const summary = computeExportSummary(datasets);
-    const { entries: summaryEntries } = buildSummaryEntries(summary, datasets);
-    const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(summary.exportedAt)}`;
+    const exportTimeStr = formatVnTimestamp(summary.exportedAt);
+    const syncedLine = `Xuất/Đồng bộ lúc: ${exportTimeStr} (Giờ Việt Nam) · Đơn vị tiền: VNĐ (₫)`;
 
-    // Sheet 1 (index 0): Tổng kết
-    const summarySheet = workbook.addWorksheet('Tổng kết', {
-      views: [{ state: 'frozen', ySplit: 3 }],
-      pageSetup: {
-        orientation: 'landscape',
-        fitToPage: true,
-        fitToWidth: 1,
-        fitToHeight: 0,
-        printTitlesRow: '1:3',
-      },
-    });
-    summarySheet.columns = [
-      { key: 'label', width: 52 },
-      { key: 'value', width: 24 },
-    ];
-    const sumTitleRow = summarySheet.addRow(['Báo cáo tổng hợp GreenHouse']);
-    sumTitleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
-    sumTitleRow.height = 26;
-    const sumSyncRow = summarySheet.addRow([syncedLine]);
-    sumSyncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
-    sumSyncRow.height = 18;
-
-    const sumHeader = summarySheet.addRow(['Chỉ số', 'Giá trị']);
-    sumHeader.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    sumHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
-    sumHeader.alignment = { vertical: 'middle', horizontal: 'center' };
-    sumHeader.height = 24;
-    sumHeader.eachCell(cell => {
-      cell.border = THIN_BORDER;
-    });
-    summarySheet.autoFilter = {
-      from: { row: 3, column: 1 },
-      to: { row: 3, column: 2 },
-    };
-
-    summaryEntries.forEach((entry, idx) => {
-      const row = summarySheet.addRow({
-        label: entry.label,
-        value: entry.formula ? { formula: entry.formula, result: entry.value } : entry.value,
-      });
-      if (entry.isSection) {
-        row.font = { bold: true, color: { argb: 'FF065F46' } };
-        row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
-      } else if (idx % 2 === 1) {
-        row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-      }
-      if (entry.isCurrency && typeof entry.value === 'number') {
-        row.getCell(2).numFmt = '#,##0';
-      }
-      row.eachCell({ includeEmpty: true }, cell => {
-        cell.border = THIN_BORDER;
-      });
-    });
-
-    const addSheet = (spec: SheetSpec) => {
-      const rows: Record<string, any>[] = datasets[spec.rowsKey] ?? [];
-      const fullColumns: SheetColumnSpec[] = [
-        { header: 'STT', key: '__stt', width: 8 },
-        ...spec.columns,
-      ];
-      const totalSet = new Set(spec.totalColKeys ?? []);
-
-      const sheet = workbook.addWorksheet(spec.name, {
+    // Map cached formula values for summary KPI & table rows so Excel displays values cleanly before recalculation
+    const buildSummarySheet = () => {
+      const sheet = workbook.addWorksheet('Tổng quan', {
         views: [{ state: 'frozen', ySplit: 3 }],
         pageSetup: {
+          paperSize: 9, // A4
           orientation: 'landscape',
           fitToPage: true,
           fitToWidth: 1,
           fitToHeight: 0,
           printTitlesRow: '1:3',
         },
+        headerFooter: {
+          oddFooter: `&LGreenHouse · Xuất lúc ${exportTimeStr}&RTrang &P / &N`,
+        },
       });
 
-      sheet.columns = fullColumns.map(c => ({
+      const widths = computeAdaptiveColumnWidths(
+        overviewMatrix.headers,
+        overviewMatrix.rows,
+        overviewMatrix.columns,
+      );
+      sheet.columns = widths.map((w, i) => ({
+        key: overviewMatrix.columns?.[i]?.key ?? `c${i + 1}`,
+        width: w,
+      }));
+
+      const titleRow = sheet.addRow(['BÁO CÁO TỔNG QUAN HỆ THỐNG GREENHOUSE']);
+      titleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
+      titleRow.height = 28;
+      sheet.mergeCells(1, 1, 1, overviewMatrix.headers.length);
+
+      const syncRow = sheet.addRow([syncedLine]);
+      syncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
+      syncRow.height = 20;
+      sheet.mergeCells(2, 1, 2, overviewMatrix.headers.length);
+
+      const headerRow = sheet.addRow(overviewMatrix.headers);
+      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
+      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+      headerRow.height = 26;
+      headerRow.eachCell(cell => {
+        cell.border = THIN_BORDER;
+      });
+
+      const rowFormatsMap = new Map(
+        (overviewMatrix.summaryMeta?.rowFormats ?? []).map(f => [f.rowIndex, f]),
+      );
+
+      overviewMatrix.rows.forEach((rawRow, idx) => {
+        const sheetRowIdx = idx + 3;
+        const fmtMeta = rowFormatsMap.get(sheetRowIdx);
+        const cellValues = rawRow.map(val =>
+          typeof val === 'string' && val.startsWith('=') ? { formula: val.slice(1) } : val,
+        );
+        const row = sheet.addRow(cellValues);
+        row.height = 22;
+
+        if (fmtMeta?.kind === 'section') {
+          row.font = { bold: true, color: { argb: 'FF065F46' } };
+          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+        } else if (fmtMeta?.kind === 'subheader') {
+          row.font = { bold: true, color: { argb: 'FF1E293B' } };
+          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        } else if (fmtMeta?.kind === 'total') {
+          row.font = { bold: true, color: { argb: 'FF0F172A' } };
+          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        } else if (idx % 2 === 1) {
+          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        }
+
+        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+          cell.border = fmtMeta?.kind === 'total' ? TOTAL_TOP_BORDER : THIN_BORDER;
+          const colIdx0 = colNumber - 1;
+          if (fmtMeta?.currencyCols?.includes(colIdx0)) {
+            cell.numFmt = CURRENCY_FORMAT;
+          } else if (fmtMeta?.percentCols?.includes(colIdx0)) {
+            cell.numFmt = PERCENT_FORMAT;
+          } else if (fmtMeta?.phoneCols?.includes(colIdx0)) {
+            cell.numFmt = '@';
+          }
+          cell.alignment = { vertical: 'middle', wrapText: colIdx0 === 0 };
+        });
+      });
+
+      return sheet;
+    };
+
+    buildSummarySheet();
+
+    const addDataSheet = (mat: SheetValuesMatrix, spec: SheetSpec) => {
+      const normalizedUsers = datasets.users ?? datasets.customers ?? [];
+      const monthly = computeMonthlyRevenueRows(datasets.revenueTransactions ?? []);
+      const effectiveSource: Record<string, any[]> = {
+        monthlyRevenue:
+          datasets.monthlyRevenue && datasets.monthlyRevenue.length > 0
+            ? datasets.monthlyRevenue
+            : monthly.allMonthsDesc,
+        jobs: datasets.jobs ?? [],
+        revenueTransactions: datasets.revenueTransactions ?? [],
+        users: normalizedUsers,
+        helpers: datasets.helpers ?? [],
+        reviews: datasets.reviews ?? [],
+        services: datasets.services ?? [],
+      };
+      const rawRows = effectiveSource[spec.rowsKey] ?? [];
+      const fullColumns = mat.columns ?? [
+        { header: 'STT', key: '__stt', width: 8 },
+        ...spec.columns,
+      ];
+      const totalSet = new Set(spec.totalColKeys ?? []);
+
+      const sheet = workbook.addWorksheet(spec.name, {
+        views: [{ state: 'frozen', ySplit: 3, xSplit: mat.freezeCols ?? 2 }],
+        pageSetup: {
+          paperSize: 9, // A4
+          orientation: 'landscape',
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+          printTitlesRow: '1:3',
+        },
+        headerFooter: {
+          oddFooter: `&LGreenHouse · Xuất lúc ${exportTimeStr}&RTrang &P / &N`,
+        },
+      });
+
+      const widths = computeAdaptiveColumnWidths(mat.headers, mat.rows, fullColumns);
+      sheet.columns = fullColumns.map((c, idx) => ({
         key: c.key,
-        width: c.width ?? Math.max(16, c.header.length + 6),
+        width: widths[idx] ?? c.width ?? 16,
       }));
 
       const titleRow = sheet.addRow([spec.name]);
       titleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
-      titleRow.height = 26;
+      titleRow.height = 28;
+      sheet.mergeCells(1, 1, 1, fullColumns.length);
+
       const syncRow = sheet.addRow([syncedLine]);
       syncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
-      syncRow.height = 18;
+      syncRow.height = 20;
+      sheet.mergeCells(2, 1, 2, fullColumns.length);
 
       const headerRow = sheet.addRow(fullColumns.map(c => c.header));
       headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FF10B981' },
-      };
+      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
       headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-      headerRow.height = 24;
+      headerRow.height = 26;
       headerRow.eachCell(cell => {
         cell.border = THIN_BORDER;
       });
@@ -1425,27 +1843,36 @@ export class AdminExportService {
         to: { row: 3, column: fullColumns.length },
       };
 
-      rows.forEach((rawRow, rowIdx) => {
+      rawRows.forEach((rawRow, rowIdx) => {
+        const sheetRowNum = rowIdx + 4;
         const mappedRow: Record<string, any> = {};
         for (const col of fullColumns) {
           if (col.key === '__stt') {
             mappedRow[col.key] = rowIdx + 1;
+          } else if (spec.name === 'Doanh thu theo tháng' && col.key === 'net') {
+            mappedRow[col.key] = {
+              formula: `C${sheetRowNum}-D${sheetRowNum}-E${sheetRowNum}`,
+              result: Number(rawRow.net ?? 0),
+            };
           } else if (col.isDate) {
             mappedRow[col.key] = toVnDate(rawRow[col.key]) ?? '';
           } else if (col.statusKind) {
             mappedRow[col.key] = mapStatusToVi(col.statusKind, rawRow[col.key]);
+          } else if (col.isPhone) {
+            mappedRow[col.key] = String(rawRow[col.key] ?? '').trim();
           } else {
             mappedRow[col.key] = rawRow[col.key] ?? '';
           }
         }
 
         const addedRow = sheet.addRow(mappedRow);
+        addedRow.height = 22;
         const isZebra = rowIdx % 2 === 1;
         fullColumns.forEach((col, colIdx) => {
           const cell = addedRow.getCell(colIdx + 1);
           cell.border = THIN_BORDER;
           const statusArgb =
-            col.statusKind && col.statusKind !== 'tx_type'
+            col.statusKind && col.statusKind !== 'tx_type' && col.statusKind !== 'tier'
               ? getStatusFillArgb(String(mappedRow[col.key] ?? ''))
               : null;
           if (statusArgb) {
@@ -1460,26 +1887,31 @@ export class AdminExportService {
           } else {
             cell.alignment = { vertical: 'middle' };
           }
-          if (col.isCurrency && typeof mappedRow[col.key] === 'number') {
-            cell.numFmt = '#,##0';
+
+          if (col.isCurrency) {
+            cell.numFmt = CURRENCY_FORMAT;
+          } else if (col.isPercent) {
+            cell.numFmt = PERCENT_FORMAT;
+          } else if (col.isPhone) {
+            cell.numFmt = '@';
           } else if (col.isDate && mappedRow[col.key] instanceof Date) {
-            cell.numFmt = 'dd/mm/yyyy hh:mm';
+            cell.numFmt = DATE_FORMAT;
           }
         });
       });
 
       if (totalSet.size > 0) {
-        const endRowNum = 3 + rows.length;
+        const endRowNum = 3 + rawRows.length;
         const totalRowObj: Record<string, any> = {};
         fullColumns.forEach((col, colIdx) => {
           if (colIdx === 0) {
             totalRowObj[col.key] = 'TỔNG CỘNG';
           } else if (totalSet.has(col.key)) {
-            if (rows.length === 0) {
+            if (rawRows.length === 0) {
               totalRowObj[col.key] = 0;
             } else {
               const letter = columnIndexToLetter(colIdx + 1);
-              const colSum = rows.reduce((acc, r) => acc + Number(r[col.key] ?? 0), 0);
+              const colSum = rawRows.reduce((acc, r) => acc + Number(r[col.key] ?? 0), 0);
               totalRowObj[col.key] = {
                 formula: `SUM(${letter}4:${letter}${endRowNum})`,
                 result: colSum,
@@ -1491,10 +1923,13 @@ export class AdminExportService {
         });
         const totalRow = sheet.addRow(totalRowObj);
         totalRow.font = { bold: true };
+        totalRow.height = 24;
         fullColumns.forEach((col, colIdx) => {
           const cell = totalRow.getCell(colIdx + 1);
           cell.border = TOTAL_TOP_BORDER;
-          if (totalSet.has(col.key)) {
+          if (totalSet.has(col.key) && col.isCurrency) {
+            cell.numFmt = CURRENCY_FORMAT;
+          } else if (totalSet.has(col.key)) {
             cell.numFmt = '#,##0';
           }
         });
@@ -1503,9 +1938,9 @@ export class AdminExportService {
       return sheet;
     };
 
-    for (const spec of DATA_SHEET_SPECS) {
-      addSheet(spec);
-    }
+    DATA_SHEET_SPECS.forEach((spec, i) => {
+      addDataSheet(matrices[i + 1], spec);
+    });
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(arrayBuffer);

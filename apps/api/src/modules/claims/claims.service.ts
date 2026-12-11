@@ -20,6 +20,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NOTIFICATION_TYPES } from '@homemate/constants';
 import { PaymentsService } from '../payments/payments.service';
 import { computeNetPaidAmount } from '../jobs/jobs.service';
+import { escapeRegexSafe, parseVnDateRange } from '../admin/admin-audit.service';
 
 const OPEN_STATUSES: InsuranceClaimStatus[] = ['submitted', 'under_review'];
 
@@ -171,9 +172,52 @@ export class ClaimsService {
 
   // ─── Admin ────────────────────────────────────────────────────────────────
 
-  async adminList(status?: string, page = 1, limit = 20) {
+  async adminList(
+    status?: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+    from?: string,
+    to?: string,
+  ) {
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      filter['created_at'] = createdAt;
+    }
+    if (search?.trim()) {
+      const q = search.trim();
+      const safe = escapeRegexSafe(q);
+      const orClauses: Record<string, unknown>[] = [
+        { description: { $regex: safe, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(q)) {
+        const oid = new Types.ObjectId(q);
+        orClauses.push({ _id: oid }, { job_id: oid }, { customer_id: oid }, { helper_id: oid });
+      }
+      const UserModel = this.claimModel.db?.models?.User;
+      if (UserModel) {
+        const matchedUsers = await UserModel.find({
+          $or: [
+            { full_name: { $regex: safe, $options: 'i' } },
+            { phone: { $regex: safe, $options: 'i' } },
+          ],
+        })
+          .select('_id')
+          .lean()
+          .exec()
+          .catch(() => []);
+        const uids = matchedUsers.map((u: any) => u._id);
+        if (uids.length > 0) {
+          orClauses.push({ customer_id: { $in: uids } }, { helper_id: { $in: uids } });
+        }
+      }
+      filter['$or'] = orClauses;
+    }
     const skip = (page - 1) * limit;
     const [claims, total] = await Promise.all([
       this.claimModel

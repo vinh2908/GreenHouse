@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { formatDateTime, formatVND } from '@/lib/utils';
 import { Siren, ScrollText, History, X } from 'lucide-react';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 // ─── Nhãn tiếng Việt (theo enum phía API) ─────────────────────────────────────
 
@@ -101,6 +102,7 @@ function SosRequestsTable({
   onResolve?: (id: string) => void;
   resolving?: boolean;
 }) {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   return (
     <div className="overflow-x-auto w-full">
       <Table className="min-w-[700px]">
@@ -172,7 +174,7 @@ function SosRequestsTable({
                   </TableCell>
                 )}
                 <TableCell className="text-right">
-                  {onResolve && (
+                  {onResolve && !readOnlyAdmin && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -493,6 +495,7 @@ function PenaltyEventsTab({
   helperId: string;
   setHelperId: (id: string) => void;
 }) {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [helperIdInput, setHelperIdInput] = useState('');
   const [waiving, setWaiving] = useState<AdminPenaltyEvent | null>(null);
   const events = data?.events ?? [];
@@ -620,7 +623,7 @@ function PenaltyEventsTab({
                           )}
                         </TableCell>
                         <TableCell className="text-right">
-                          {ev.status !== 'waived' && (
+                          {ev.status !== 'waived' && !readOnlyAdmin && (
                             <Button size="sm" variant="outline" onClick={() => setWaiving(ev)}>
                               Miễn phạt
                             </Button>

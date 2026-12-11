@@ -10,6 +10,7 @@ interface AdminUser {
   phone: string;
   email?: string;
   roles: string[];
+  admin_access_level?: 'full' | 'read_only';
 }
 
 interface AuthState {
@@ -20,6 +21,7 @@ interface AuthState {
   login: (phone: string, password: string) => Promise<void>;
   logout: () => void;
   setTokens: (access: string, refresh: string) => void;
+  updateUser: (partial: Partial<AdminUser>) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -67,6 +69,13 @@ export const useAuthStore = create<AuthState>()(
           localStorage.setItem('refresh_token', refresh);
         }
       },
+
+      updateUser: (partial: Partial<AdminUser>) => {
+        const current = get().user;
+        if (current) {
+          set({ user: { ...current, ...partial } });
+        }
+      },
     }),
     {
       name: 'homemate-admin-auth',
@@ -79,3 +88,7 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+export function useIsReadOnlyAdmin(): boolean {
+  return useAuthStore(s => s.user?.admin_access_level === 'read_only');
+}

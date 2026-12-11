@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Fragment, useEffect, useState } from 'react';
 import { usePendingKyc, useApproveKyc, useRejectKyc } from '@/hooks/use-admin';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 import {
   Button,
   Table,
@@ -173,7 +174,9 @@ function KycViewer({ viewer, onChange }: { viewer: Viewer; onChange: (v: Viewer 
 }
 
 export default function KycPendingPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [viewer, setViewer] = useState<Viewer | null>(null);
@@ -186,7 +189,7 @@ export default function KycPendingPage() {
   } | null>(null);
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
 
-  const { data, isLoading, isError, refetch } = usePendingKyc({ page });
+  const { data, isLoading, isError, refetch } = usePendingKyc({ page, limit });
   const approve = useApproveKyc();
   const reject = useRejectKyc();
 
@@ -249,11 +252,17 @@ export default function KycPendingPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">KYC chờ duyệt</h1>
           <p className="text-muted-foreground">
-            <span className="font-semibold text-foreground">{data?.total ?? 0}</span> hồ sơ đang chờ
-            xét duyệt
+            {isLoading ? (
+              'Đang tải...'
+            ) : (
+              <>
+                <span className="font-semibold text-foreground">{data?.total ?? 0}</span> hồ sơ đang
+                chờ xét duyệt
+              </>
+            )}
           </p>
         </div>
-        {selectedUserIds.length > 0 && (
+        {selectedUserIds.length > 0 && !readOnlyAdmin && (
           <Button
             className="bg-green-600 hover:bg-green-700 text-white"
             onClick={() => setShowBatchModal(true)}
@@ -387,7 +396,7 @@ export default function KycPendingPage() {
                                 size="sm"
                                 variant="outline"
                                 className="text-green-600 border-green-300 hover:bg-green-50"
-                                disabled={!isEligible}
+                                disabled={!isEligible || readOnlyAdmin}
                                 onClick={() => setApprovingSingle(h)}
                               >
                                 <CheckCircle className="mr-1 h-3 w-3" />
@@ -397,6 +406,7 @@ export default function KycPendingPage() {
                                 size="sm"
                                 variant="outline"
                                 className="text-red-600 border-red-300 hover:bg-red-50"
+                                disabled={readOnlyAdmin}
                                 onClick={() => {
                                   if (rejectingId === h._id) {
                                     setRejectingId(null);
@@ -454,7 +464,17 @@ export default function KycPendingPage() {
                 </TableBody>
               </Table>
             </div>
-            <Pagination page={page} totalPages={data.total_pages ?? 1} onPageChange={setPage} />
+            <Pagination
+              page={page}
+              totalPages={data.total_pages ?? 1}
+              total={data.total}
+              limit={limit}
+              onLimitChange={nextLimit => {
+                setLimit(nextLimit);
+                setPage(1);
+              }}
+              onPageChange={setPage}
+            />
           </>
         )}
       </div>

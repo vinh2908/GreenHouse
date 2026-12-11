@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Optional,
   Post,
   Patch,
   Body,
@@ -12,10 +13,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ClaimsService } from './claims.service';
+import { AdminAuditService } from '../admin/admin-audit.service';
 import { CreateClaimDto, ReviewClaimDto } from './dto/claim.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '@homemate/types';
 
@@ -61,19 +63,35 @@ export class ClaimsController {
 @Roles(UserRole.ADMIN)
 @Controller('admin/claims')
 export class AdminClaimsController {
-  constructor(private readonly claimsService: ClaimsService) {}
+  constructor(
+    private readonly claimsService: ClaimsService,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '[Admin] Danh sách yêu cầu bồi thường bảo hiểm' })
   @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'from', required: false })
+  @ApiQuery({ name: 'to', required: false })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async list(
     @Query('status') status?: string,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    return this.claimsService.adminList(status, Number(page) || 1, Number(limit) || 20);
+    return this.claimsService.adminList(
+      status,
+      Number(page) || 1,
+      Number(limit) || 20,
+      search,
+      from,
+      to,
+    );
   }
 
   @Get(':id')
@@ -83,15 +101,24 @@ export class AdminClaimsController {
   }
 
   @Patch(':id/review')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '[Admin] Xử lý yêu cầu: start_review / approve (chi trả vào ví khách) / reject',
   })
-  async review(
-    @CurrentUser() user: { sub: string },
-    @Param('id') id: string,
-    @Body() dto: ReviewClaimDto,
-  ) {
-    return this.claimsService.adminReview(user.sub, id, dto);
+  async review(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: ReviewClaimDto) {
+    const res = await this.claimsService.adminReview(user.sub, id, dto);
+    await this.adminAuditService?.record({
+      actor: user,
+      action: `claim.${dto.action}`,
+      targetType: 'claim',
+      targetId: id,
+      afterSummary: {
+        status: (res as any)?.status,
+        approved_amount: (res as any)?.approved_amount,
+      },
+      note: dto.note,
+    });
+    return res;
   }
 }

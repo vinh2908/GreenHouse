@@ -112,6 +112,13 @@ async function bootstrap() {
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
     allowedHeaders: 'Content-Type,Accept,Authorization,X-Requested-With',
+    exposedHeaders: [
+      'Content-Disposition',
+      'X-Export-Total',
+      'X-Export-Count',
+      'X-Export-Limit',
+      'X-Export-Truncated',
+    ],
   });
 
   // Global pipes

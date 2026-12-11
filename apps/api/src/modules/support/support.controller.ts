@@ -15,7 +15,7 @@ import { SupportService } from './support.service';
 import { SendSupportMessageDto, CreateSupportConversationDto } from './dto/support.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '@homemate/types';
 
@@ -120,6 +120,7 @@ export class AdminSupportController {
   }
 
   @Post('conversations/:id/messages')
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Phản hồi người dùng qua live chat hỗ trợ' })
   async send(
     @CurrentUser() user: { sub: string },
@@ -137,6 +138,7 @@ export class AdminSupportController {
   }
 
   @Patch('conversations/:id/close')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Đóng hội thoại hỗ trợ' })
   async close(@Param('id') id: string) {
@@ -144,6 +146,7 @@ export class AdminSupportController {
   }
 
   @Patch('conversations/:id/reopen')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Mở lại hội thoại hỗ trợ đã đóng' })
   async reopen(@Param('id') id: string) {

@@ -20,8 +20,10 @@ import {
 } from '@/components/ui';
 import { formatDateTime, formatVND } from '@/lib/utils';
 import { PromptDialog } from '@/components/common/prompt-dialog';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 export default function DisputesPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [page, setPage] = useState(1);
   const { data, isLoading, isError, refetch } = useAdminJobs({
     status: 'disputed',
@@ -122,8 +124,9 @@ export default function DisputesPage() {
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold tracking-tight">Hàng đợi Tranh chấp & Khiếu nại</h1>
         <p className="text-muted-foreground">
-          Danh sách đơn hàng đang ở trạng thái tranh chấp cần quản trị viên xem xét và phân xử (
-          {data?.total ?? 0} đơn)
+          {isLoading
+            ? 'Đang tải danh sách tranh chấp...'
+            : `Danh sách đơn hàng đang ở trạng thái tranh chấp cần quản trị viên xem xét và phân xử (${data?.total ?? 0} đơn)`}
         </p>
       </div>
 
@@ -221,13 +224,15 @@ export default function DisputesPage() {
                               Chi tiết
                             </Button>
                           </Link>
-                          <Button
-                            size="sm"
-                            className="bg-amber-600 hover:bg-amber-700 text-white"
-                            onClick={() => handleOpenResolve(job)}
-                          >
-                            Phân xử
-                          </Button>
+                          {!readOnlyAdmin && (
+                            <Button
+                              size="sm"
+                              className="bg-amber-600 hover:bg-amber-700 text-white"
+                              onClick={() => handleOpenResolve(job)}
+                            >
+                              Phân xử
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -15,7 +16,7 @@ import { LoyaltyService } from './loyalty.service';
 import { ApplyLoyaltyPointsDto, AdjustLoyaltyPointsDto } from './dto/loyalty.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '@homemate/types';
 
@@ -71,6 +72,19 @@ export class LoyaltyController {
 export class AdminLoyaltyController {
   constructor(private readonly loyaltyService: LoyaltyService) {}
 
+  @Get('accounts')
+  @ApiOperation({ summary: '[Admin] Danh sách tài khoản điểm thưởng (tìm kiếm + phân trang)' })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async listAccounts(
+    @Query('search') search?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.loyaltyService.adminListAccounts(search, Number(page) || 1, Number(limit) || 20);
+  }
+
   @Get('users/:userId')
   @ApiOperation({ summary: '[Admin] Tài khoản điểm + lịch sử gần đây của 1 khách' })
   async getUser(@Param('userId') userId: string) {
@@ -78,9 +92,19 @@ export class AdminLoyaltyController {
   }
 
   @Post('users/:userId/adjust')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: '[Admin] Điều chỉnh điểm thủ công (số dư không được âm)' })
-  async adjust(@Param('userId') userId: string, @Body() dto: AdjustLoyaltyPointsDto) {
-    return this.loyaltyService.adminAdjust(userId, dto.points, dto.note);
+  @ApiOperation({
+    summary: '[Admin] Điều chỉnh điểm thủ công (bắt buộc nhập lý do, số dư không âm)',
+  })
+  async adjust(
+    @Param('userId') userId: string,
+    @Body() dto: AdjustLoyaltyPointsDto,
+    @CurrentUser() adminUser: any,
+  ) {
+    if (!dto.note || !dto.note.trim()) {
+      throw new BadRequestException('Vui lòng nhập lý do điều chỉnh điểm');
+    }
+    return this.loyaltyService.adminAdjust(userId, dto.points, dto.note.trim(), adminUser);
   }
 }

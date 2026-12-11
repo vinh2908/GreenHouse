@@ -1,7 +1,13 @@
-import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@homemate/types';
-import { ROLES_KEY } from '../decorators/roles.decorator';
+import { ADMIN_ACCESS_KEY, AdminAccessLevel, ROLES_KEY } from '../decorators/roles.decorator';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -28,10 +34,26 @@ export class RolesGuard implements CanActivate {
 
       const roles: unknown = user.roles;
       const activeRole: unknown = user.active_role;
-      return requiredRoles.some(
+      const hasRole = requiredRoles.some(
         role => (Array.isArray(roles) && roles.includes(role)) || activeRole === role,
       );
+      if (!hasRole) return false;
+
+      const requiredAccess = this.reflector.getAllAndOverride<AdminAccessLevel>(ADMIN_ACCESS_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+      if (requiredAccess === 'write' && user.admin_access_level === 'read_only') {
+        throw new ForbiddenException(
+          'Tài khoản Quản trị viên chỉ có quyền xem (read-only), không thể thực hiện thao tác thay đổi dữ liệu',
+        );
+      }
+
+      return true;
     } catch (err) {
+      if (err instanceof ForbiddenException) {
+        throw err;
+      }
       this.logger.error(`RolesGuard check failed (fail-closed): ${(err as Error)?.message ?? err}`);
       return false;
     }

@@ -1,14 +1,18 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { sheets_v4 } from 'googleapis/build/src/apis/sheets/v4';
 import {
   AdminExportService,
   buildSheetValuesMatrix,
+  CURRENCY_FORMAT,
+  DATE_FORMAT,
   formatVnTimestamp,
+  PERCENT_FORMAT,
   SheetValuesMatrix,
   SummaryChartRange,
 } from './admin-export.service';
+import { AdminActor, AdminAuditService } from './admin-audit.service';
 import { AdminSyncState, AdminSyncStateDocument } from './schemas/admin-sync-state.schema';
 
 const MISSING_GOOGLE_CONFIG_MSG =
@@ -20,9 +24,17 @@ const THIN_BORDER_SIDE: sheets_v4.Schema$Border = {
   color: { red: 0.58, green: 0.639, blue: 0.722 },
 };
 
+const TOTAL_TOP_BORDER_SIDE: sheets_v4.Schema$Border = {
+  style: 'SOLID_MEDIUM',
+  width: 2,
+  color: { red: 0.2, green: 0.255, blue: 0.333 },
+};
+
 const HEADER_FILL: sheets_v4.Schema$Color = { red: 0.063, green: 0.725, blue: 0.506 };
 const SECTION_FILL: sheets_v4.Schema$Color = { red: 0.925, green: 0.992, blue: 0.961 };
 const SECTION_TEXT: sheets_v4.Schema$Color = { red: 0.024, green: 0.373, blue: 0.275 };
+const SUBHEADER_FILL: sheets_v4.Schema$Color = { red: 0.886, green: 0.91, blue: 0.941 };
+const TOTAL_FILL: sheets_v4.Schema$Color = { red: 0.945, green: 0.961, blue: 0.976 };
 const WHITE_TEXT: sheets_v4.Schema$Color = { red: 1, green: 1, blue: 1 };
 
 const SEMICOLON_FORMULA_LANGS = new Set([
@@ -134,7 +146,6 @@ export function localizeFormulaForSheets(
       out += ch;
     }
   }
-
   return out;
 }
 
@@ -158,12 +169,21 @@ export interface SheetsSyncStatusResult {
   total_rows: number;
 }
 
+function escapePhoneForUserEntered(val: string | number): string | number {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.startsWith("'")) return val;
+  if (/^0\d+$/.test(trimmed)) return `'${trimmed}`;
+  return trimmed;
+}
+
 @Injectable()
 export class AdminSheetsSyncService {
   constructor(
     private readonly adminExportService: AdminExportService,
     @InjectModel(AdminSyncState.name)
     private readonly syncStateModel: Model<AdminSyncStateDocument>,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
   ) {}
 
   private getGoogleConfig() {
@@ -172,12 +192,10 @@ export class AdminSheetsSyncService {
     const privateKey = rawKey.replace(/\\n/g, '\n').trim();
     const spreadsheetId = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID ?? '').trim();
     const configured = Boolean(clientEmail && privateKey && spreadsheetId);
-    return { clientEmail, privateKey, spreadsheetId, configured };
+    return { configured, clientEmail, privateKey, spreadsheetId };
   }
 
   private createSheetsClient(clientEmail: string, privateKey: string): sheets_v4.Sheets {
-    // Load googleapis at runtime to avoid ts-jest parsing typings for 300+ unrelated Google APIs
-
     const { google } = require('googleapis');
     const auth = new google.auth.JWT({
       email: clientEmail,
@@ -264,8 +282,8 @@ export class AdminSheetsSyncService {
           position: {
             overlayPosition: {
               anchorCell: { sheetId, rowIndex: anchorRow, columnIndex: anchorCol },
-              widthPixels: 560,
-              heightPixels: 310,
+              widthPixels: 580,
+              heightPixels: 320,
             },
           },
         },
@@ -318,8 +336,8 @@ export class AdminSheetsSyncService {
           position: {
             overlayPosition: {
               anchorCell: { sheetId, rowIndex: anchorRow, columnIndex: anchorCol },
-              widthPixels: 560,
-              heightPixels: 310,
+              widthPixels: 580,
+              heightPixels: 320,
             },
           },
         },
@@ -343,19 +361,37 @@ export class AdminSheetsSyncService {
       requests.push({ deleteBanding: { bandedRangeId } });
     }
 
-    // 1. Freeze banner + header rows (rows 1-3)
+    // 1. Freeze banner + header rows (rows 1-3) and first columns on data tabs
     requests.push({
       updateSheetProperties: {
-        properties: { sheetId, gridProperties: { frozenRowCount: 3 } },
-        fields: 'gridProperties.frozenRowCount',
+        properties: {
+          sheetId,
+          gridProperties: {
+            frozenRowCount: 3,
+            ...(mat.freezeCols ? { frozenColumnCount: mat.freezeCols } : {}),
+          },
+        },
+        fields: mat.freezeCols
+          ? 'gridProperties(frozenRowCount,frozenColumnCount)'
+          : 'gridProperties.frozenRowCount',
       },
     });
 
-    // 1b. Set readable column widths from column specs (>= 60px)
+    // 1b. Adaptive column widths from headers & content (>= 68px)
     for (let colIdx = 0; colIdx < totalCols; colIdx++) {
       const col = mat.columns?.[colIdx];
-      const charWidth = col?.width ?? Math.max(16, (mat.headers[colIdx]?.length ?? 10) + 6);
-      const pixelSize = Math.max(60, Math.round(charWidth * 8 + 16));
+      let maxChars = col?.width ?? Math.max(14, (mat.headers[colIdx]?.length ?? 10) + 6);
+      const sampleRows = Math.min(mat.rows.length, 200);
+      for (let r = 0; r < sampleRows; r++) {
+        const val = mat.rows[r]?.[colIdx];
+        if (val === undefined || val === null) continue;
+        const s = String(val);
+        if (s.startsWith('=')) continue;
+        if (s.length + 3 > maxChars) {
+          maxChars = Math.min(col?.wrapText ? 42 : 44, s.length + 3);
+        }
+      }
+      const pixelSize = Math.max(68, Math.round(maxChars * 8 + 18));
       requests.push({
         updateDimensionProperties: {
           range: {
@@ -366,6 +402,23 @@ export class AdminSheetsSyncService {
           },
           properties: { pixelSize },
           fields: 'pixelSize',
+        },
+      });
+    }
+
+    // 1c. AutoFilter on row 3 for data tabs
+    if (!mat.summaryMeta) {
+      requests.push({
+        setBasicFilter: {
+          filter: {
+            range: {
+              sheetId,
+              startRowIndex: 2,
+              endRowIndex: Math.max(3, dataEndRow),
+              startColumnIndex: 0,
+              endColumnIndex: totalCols,
+            },
+          },
         },
       });
     }
@@ -413,8 +466,8 @@ export class AdminSheetsSyncService {
       });
     }
 
-    // 3b. Zebra striping on data body (rows 4..dataEndRow, excluding TỔNG CỘNG)
-    if (dataEndRow > 3) {
+    // 3b. Subtle zebra striping on data body (rows 4..dataEndRow)
+    if (!mat.summaryMeta && dataEndRow > 3) {
       requests.push({
         addBanding: {
           bandedRange: {
@@ -434,7 +487,7 @@ export class AdminSheetsSyncService {
       });
     }
 
-    // 4. Title (row 1), Sync timestamp (row 2), and Bold emerald header (row 3)
+    // 4. Title (row 1), Sync timestamp (row 2), and Brand emerald header (row 3)
     requests.push({
       repeatCell: {
         range: {
@@ -503,8 +556,8 @@ export class AdminSheetsSyncService {
       },
     });
 
-    // 5. Data-sheet currency (#,##0), date (dd/mm/yyyy hh:mm), wrap text, and TỔNG CỘNG bold row
-    if (mat.columns && mat.rows.length > 0) {
+    // 5. Data-sheet currency (#,##0" ₫"), percentage (0.0%), phone (TEXT), date, wrap text, TỔNG CỘNG
+    if (!mat.summaryMeta && mat.columns && mat.rows.length > 0) {
       mat.columns.forEach((col, colIdx) => {
         if (col.isCurrency) {
           requests.push({
@@ -518,7 +571,43 @@ export class AdminSheetsSyncService {
               },
               cell: {
                 userEnteredFormat: {
-                  numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+                  numberFormat: { type: 'NUMBER', pattern: CURRENCY_FORMAT },
+                },
+              },
+              fields: 'userEnteredFormat.numberFormat',
+            },
+          });
+        } else if (col.isPercent && dataEndRow > 3) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: 3,
+                endRowIndex: dataEndRow,
+                startColumnIndex: colIdx,
+                endColumnIndex: colIdx + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  numberFormat: { type: 'PERCENT', pattern: PERCENT_FORMAT },
+                },
+              },
+              fields: 'userEnteredFormat.numberFormat',
+            },
+          });
+        } else if (col.isPhone && dataEndRow > 3) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: 3,
+                endRowIndex: dataEndRow,
+                startColumnIndex: colIdx,
+                endColumnIndex: colIdx + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  numberFormat: { type: 'TEXT', pattern: '@' },
                 },
               },
               fields: 'userEnteredFormat.numberFormat',
@@ -536,13 +625,14 @@ export class AdminSheetsSyncService {
               },
               cell: {
                 userEnteredFormat: {
-                  numberFormat: { type: 'DATE_TIME', pattern: 'dd/mm/yyyy hh:mm' },
+                  numberFormat: { type: 'DATE_TIME', pattern: DATE_FORMAT },
                 },
               },
               fields: 'userEnteredFormat.numberFormat',
             },
           });
         }
+
         if (col.wrapText && dataEndRow > 3) {
           requests.push({
             repeatCell: {
@@ -577,66 +667,168 @@ export class AdminSheetsSyncService {
             },
             cell: {
               userEnteredFormat: {
-                backgroundColor: { red: 0.945, green: 0.961, blue: 0.976 },
+                backgroundColor: TOTAL_FILL,
                 textFormat: { bold: true },
               },
             },
             fields: 'userEnteredFormat(backgroundColor,textFormat.bold)',
           },
         });
-      }
-    }
-
-    // 6. Tổng kết sections, currency formatting, and 3 embedded charts (rebuilt cleanly each sync)
-    if (mat.summaryMeta) {
-      for (const rowIdx of mat.summaryMeta.sectionRows) {
         requests.push({
-          repeatCell: {
+          updateBorders: {
             range: {
               sheetId,
-              startRowIndex: rowIdx,
-              endRowIndex: rowIdx + 1,
+              startRowIndex: totalRows - 1,
+              endRowIndex: totalRows,
               startColumnIndex: 0,
               endColumnIndex: totalCols,
             },
-            cell: {
-              userEnteredFormat: {
-                backgroundColor: SECTION_FILL,
-                textFormat: { bold: true, foregroundColor: SECTION_TEXT },
-              },
-            },
-            fields: 'userEnteredFormat(backgroundColor,textFormat)',
+            top: TOTAL_TOP_BORDER_SIDE,
           },
         });
       }
+    }
 
-      for (const rowIdx of mat.summaryMeta.currencyRows) {
-        requests.push({
-          repeatCell: {
-            range: {
-              sheetId,
-              startRowIndex: rowIdx,
-              endRowIndex: rowIdx + 1,
-              startColumnIndex: 1,
-              endColumnIndex: 2,
-            },
-            cell: {
-              userEnteredFormat: {
-                numberFormat: { type: 'NUMBER', pattern: '#,##0' },
+    // 6. Tổng quan section formatting, number formats & 2 dynamic charts
+    if (mat.summaryMeta) {
+      for (const rf of mat.summaryMeta.rowFormats ?? []) {
+        if (rf.kind === 'section') {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: 0,
+                endColumnIndex: totalCols,
               },
+              cell: {
+                userEnteredFormat: {
+                  backgroundColor: SECTION_FILL,
+                  textFormat: { bold: true, foregroundColor: SECTION_TEXT },
+                },
+              },
+              fields: 'userEnteredFormat(backgroundColor,textFormat)',
             },
-            fields: 'userEnteredFormat.numberFormat',
-          },
-        });
+          });
+        } else if (rf.kind === 'subheader') {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: 0,
+                endColumnIndex: totalCols,
+              },
+              cell: {
+                userEnteredFormat: {
+                  backgroundColor: SUBHEADER_FILL,
+                  textFormat: { bold: true },
+                },
+              },
+              fields: 'userEnteredFormat(backgroundColor,textFormat.bold)',
+            },
+          });
+        } else if (rf.kind === 'total') {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: 0,
+                endColumnIndex: totalCols,
+              },
+              cell: {
+                userEnteredFormat: {
+                  backgroundColor: TOTAL_FILL,
+                  textFormat: { bold: true },
+                },
+              },
+              fields: 'userEnteredFormat(backgroundColor,textFormat.bold)',
+            },
+          });
+          requests.push({
+            updateBorders: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: 0,
+                endColumnIndex: totalCols,
+              },
+              top: TOTAL_TOP_BORDER_SIDE,
+            },
+          });
+        }
+
+        for (const cCol of rf.currencyCols ?? []) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: cCol,
+                endColumnIndex: cCol + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  numberFormat: { type: 'NUMBER', pattern: CURRENCY_FORMAT },
+                },
+              },
+              fields: 'userEnteredFormat.numberFormat',
+            },
+          });
+        }
+        for (const pCol of rf.percentCols ?? []) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: pCol,
+                endColumnIndex: pCol + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  numberFormat: { type: 'PERCENT', pattern: PERCENT_FORMAT },
+                },
+              },
+              fields: 'userEnteredFormat.numberFormat',
+            },
+          });
+        }
+        for (const phCol of rf.phoneCols ?? []) {
+          requests.push({
+            repeatCell: {
+              range: {
+                sheetId,
+                startRowIndex: rf.rowIndex,
+                endRowIndex: rf.rowIndex + 1,
+                startColumnIndex: phCol,
+                endColumnIndex: phCol + 1,
+              },
+              cell: {
+                userEnteredFormat: {
+                  numberFormat: { type: 'TEXT', pattern: '@' },
+                },
+              },
+              fields: 'userEnteredFormat.numberFormat',
+            },
+          });
+        }
       }
 
       for (const chartId of existingChartIds) {
         requests.push({ deleteEmbeddedObject: { objectId: chartId } });
       }
 
-      if (mat.summaryMeta.revenue6MonthsRange) {
-        const sortedRev = (mat.summaryMeta.revenueLast6Months ?? [])
-          .map(m => Number(m.total ?? 0))
+      if (mat.summaryMeta.revenue7MonthsRange) {
+        const sortedRev = (mat.summaryMeta.revenueLast7Months ?? [])
+          .map(m => Number(m.net ?? 0))
           .filter(v => Number.isFinite(v) && v >= 0)
           .sort((a, b) => b - a);
         const maxRev = sortedRev[0] ?? 0;
@@ -649,37 +841,25 @@ export class AdminSheetsSyncService {
         requests.push(
           this.buildColumnChartRequest(
             sheetId,
-            'Doanh thu 6 tháng gần nhất (VNĐ)',
+            'Doanh thu ròng 7 tháng gần nhất (₫)',
             'Tháng',
-            'Doanh thu (VNĐ)',
-            mat.summaryMeta.revenue6MonthsRange,
+            'Doanh thu ròng (₫)',
+            mat.summaryMeta.revenue7MonthsRange,
             3,
-            4,
-            hasOutlier ? { leftAxisMax, showDataLabels: true } : undefined,
+            7,
+            hasOutlier ? { leftAxisMax, showDataLabels: true } : { showDataLabels: true },
           ),
         );
       }
 
-      requests.push(
-        this.buildPieChartRequest(
-          sheetId,
-          'Phân bố trạng thái đơn hàng',
-          mat.summaryMeta.statusRange,
-          20,
-          4,
-        ),
-      );
-
-      if (mat.summaryMeta.top5HelpersRange) {
+      if (mat.summaryMeta.statusRange) {
         requests.push(
-          this.buildColumnChartRequest(
+          this.buildPieChartRequest(
             sheetId,
-            'Top 5 thợ theo số đơn hoàn thành',
-            'Thợ',
-            'Đơn hoàn thành',
-            mat.summaryMeta.top5HelpersRange,
-            37,
-            4,
+            'Phân bố đơn hàng theo trạng thái',
+            mat.summaryMeta.statusRange,
+            21,
+            7,
           ),
         );
       }
@@ -706,7 +886,7 @@ export class AdminSheetsSyncService {
     };
   }
 
-  async syncToGoogleSheets(): Promise<SheetsSyncResult> {
+  async syncToGoogleSheets(actor?: AdminActor): Promise<SheetsSyncResult> {
     const cfg = this.getGoogleConfig();
     if (!cfg.configured) {
       throw new ServiceUnavailableException(MISSING_GOOGLE_CONFIG_MSG);
@@ -737,6 +917,7 @@ export class AdminSheetsSyncService {
           .filter((t): t is string => !!t),
       );
 
+      // Only add missing GreenHouse report tabs; never delete user tabs outside scope
       const missingTitles = matrices
         .map(m => m.sheetName)
         .filter(name => !existingTitles.has(name));
@@ -777,7 +958,7 @@ export class AdminSheetsSyncService {
         }
       }
 
-      const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(syncedAt)}`;
+      const syncedLine = `Đồng bộ lần cuối: ${formatVnTimestamp(syncedAt)} (Giờ Việt Nam) · Đơn vị tiền: VNĐ (₫)`;
 
       for (const mat of matrices) {
         try {
@@ -788,14 +969,32 @@ export class AdminSheetsSyncService {
           });
 
           const titleText =
-            mat.sheetName === 'Tổng kết' ? 'Báo cáo tổng hợp GreenHouse' : mat.sheetName;
-          const localizedRows =
-            formulaSeparator === ';'
-              ? mat.rows.map(row =>
-                  row.map(cell => localizeFormulaForSheets(cell, spreadsheetLocale)),
-                )
-              : mat.rows;
-          const values = [[titleText], [syncedLine], mat.headers, ...localizedRows];
+            mat.sheetName === 'Tổng quan' ? 'BÁO CÁO TỔNG QUAN HỆ THỐNG GREENHOUSE' : mat.sheetName;
+
+          const phoneColsSet = new Set(
+            (mat.columns ?? []).map((c, idx) => (c.isPhone ? idx : -1)).filter(idx => idx >= 0),
+          );
+          const overviewPhoneMap = new Map(
+            (mat.summaryMeta?.rowFormats ?? []).map(rf => [
+              rf.rowIndex,
+              new Set(rf.phoneCols ?? []),
+            ]),
+          );
+
+          const preparedRows = mat.rows.map((row, rIdx) =>
+            row.map((cell, cIdx) => {
+              let next =
+                formulaSeparator === ';' ? localizeFormulaForSheets(cell, spreadsheetLocale) : cell;
+              const isPhoneCell =
+                phoneColsSet.has(cIdx) || overviewPhoneMap.get(rIdx + 3)?.has(cIdx) === true;
+              if (isPhoneCell) {
+                next = escapePhoneForUserEntered(next);
+              }
+              return next;
+            }),
+          );
+
+          const values = [[titleText], [syncedLine], mat.headers, ...preparedRows];
           await sheetsApi.spreadsheets.values.batchUpdate({
             spreadsheetId: cfg.spreadsheetId,
             requestBody: {
@@ -856,6 +1055,21 @@ export class AdminSheetsSyncService {
           { upsert: true, new: true },
         )
         .exec();
+
+      await this.adminAuditService?.record({
+        actor,
+        action: 'sheets.sync',
+        targetType: 'setting',
+        targetId: 'google_sheets',
+        targetLabel: 'Đồng bộ báo cáo Google Sheets',
+        afterSummary: {
+          sheets_synced: sheetsSynced,
+          total_rows: totalRows,
+          tab_count: matrices.length,
+          status: lastStatus,
+          synced_at: syncedAt.toISOString(),
+        },
+      });
 
       return {
         spreadsheet_url: spreadsheetUrl,

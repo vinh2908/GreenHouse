@@ -31,6 +31,7 @@ import { NOTIFICATION_TYPES } from '@homemate/constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentsService } from '../payments/payments.service';
 import { AppGateway } from '../chat/app.gateway';
+import { escapeRegexSafe, parseVnDateRange } from '../admin/admin-audit.service';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -1103,10 +1104,51 @@ export class MonthlyContractsService {
     }
   }
 
-  async adminListContracts(status?: string, page = 1, limit = 20) {
+  async adminListContracts(
+    status?: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+    from?: string,
+    to?: string,
+  ) {
     const query: Record<string, unknown> = {};
     if (status && status !== 'all') {
       query['status'] = status;
+    }
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
+    if (search?.trim()) {
+      const q = search.trim();
+      const safe = escapeRegexSafe(q);
+      const orClauses: Record<string, unknown>[] = [{ title: { $regex: safe, $options: 'i' } }];
+      if (Types.ObjectId.isValid(q)) {
+        const oid = new Types.ObjectId(q);
+        orClauses.push({ _id: oid }, { customer_id: oid }, { helper_id: oid });
+      }
+      const UserModel = this.contractModel.db?.models?.User;
+      if (UserModel) {
+        const matchedUsers = await UserModel.find({
+          $or: [
+            { full_name: { $regex: safe, $options: 'i' } },
+            { phone: { $regex: safe, $options: 'i' } },
+          ],
+        })
+          .select('_id')
+          .lean()
+          .exec()
+          .catch(() => []);
+        const uids = matchedUsers.map((u: any) => u._id);
+        if (uids.length > 0) {
+          orClauses.push({ customer_id: { $in: uids } }, { helper_id: { $in: uids } });
+        }
+      }
+      query['$or'] = orClauses;
     }
     const skip = (page - 1) * limit;
     const [contracts, total] = await Promise.all([

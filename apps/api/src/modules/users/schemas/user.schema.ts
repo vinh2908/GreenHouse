@@ -34,6 +34,9 @@ export class User {
   @Prop({ type: String, enum: UserRole, default: UserRole.CUSTOMER })
   active_role: UserRole;
 
+  @Prop({ type: String, enum: ['full', 'read_only'], default: 'full' })
+  admin_access_level?: 'full' | 'read_only';
+
   @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE, index: true })
   status: UserStatus;
 

@@ -18,6 +18,7 @@ import {
   EmptyState,
   Input,
   Loading,
+  Pagination,
   Select,
   Table,
   TableBody,
@@ -27,6 +28,7 @@ import {
   TableRow,
 } from '@/components/ui';
 import { formatVND } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 type Draft = {
   id?: string;
@@ -65,6 +67,7 @@ const errorMessage = (err: unknown) => {
 const toDateInput = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 
 export default function VouchersPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -164,14 +167,16 @@ export default function VouchersPage() {
             theo hợp đồng.
           </p>
         </div>
-        <Button
-          onClick={() => {
-            setError(null);
-            setDraft(EMPTY);
-          }}
-        >
-          + Tạo mã mới
-        </Button>
+        {!readOnlyAdmin && (
+          <Button
+            onClick={() => {
+              setError(null);
+              setDraft(EMPTY);
+            }}
+          >
+            + Tạo mã mới
+          </Button>
+        )}
       </div>
 
       <Card>
@@ -183,7 +188,9 @@ export default function VouchersPage() {
               onChange={e => setSearchInput(e.target.value)}
               className="max-w-xs"
             />
-            <span className="text-sm text-muted-foreground">{data?.total ?? 0} mã</span>
+            <span className="text-sm text-muted-foreground">
+              {isLoading ? 'Đang tải...' : `${(data?.total ?? 0).toLocaleString('vi-VN')} mã`}
+            </span>
           </div>
         </CardHeader>
         <CardContent>
@@ -247,25 +254,31 @@ export default function VouchersPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right space-x-2">
-                        <Button size="sm" variant="outline" onClick={() => edit(v)}>
-                          Sửa
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={v.is_active ? 'destructive' : 'default'}
-                          onClick={() => setToggleVoucherTarget(v)}
-                        >
-                          {v.is_active ? 'Tắt' : 'Bật'}
-                        </Button>
-                        {v.used_count === 0 && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            onClick={() => setDeleteVoucherTarget(v)}
-                          >
-                            Xóa
-                          </Button>
+                        {readOnlyAdmin ? (
+                          <span className="text-xs text-muted-foreground">Chỉ xem</span>
+                        ) : (
+                          <>
+                            <Button size="sm" variant="outline" onClick={() => edit(v)}>
+                              Sửa
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={v.is_active ? 'destructive' : 'default'}
+                              onClick={() => setToggleVoucherTarget(v)}
+                            >
+                              {v.is_active ? 'Tắt' : 'Bật'}
+                            </Button>
+                            {v.used_count === 0 && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => setDeleteVoucherTarget(v)}
+                              >
+                                Xóa
+                              </Button>
+                            )}
+                          </>
                         )}
                       </TableCell>
                     </TableRow>
@@ -275,29 +288,12 @@ export default function VouchersPage() {
             </div>
           )}
 
-          {(data?.total_pages ?? 1) > 1 && (
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage(p => p - 1)}
-              >
-                Trước
-              </Button>
-              <span className="text-sm">
-                Trang {page} / {data?.total_pages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= (data?.total_pages ?? 1)}
-                onClick={() => setPage(p => p + 1)}
-              >
-                Sau
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={data?.total_pages ?? 1}
+            total={data?.total}
+            onPageChange={setPage}
+          />
         </CardContent>
       </Card>
 

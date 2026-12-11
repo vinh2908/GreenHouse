@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Optional,
   Post,
   Patch,
   Delete,
@@ -9,8 +10,17 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { ReviewsService } from './reviews.service';
+import { AdminAuditService } from '../admin/admin-audit.service';
 import {
   CreateReviewDto,
   HelperReplyDto,
@@ -21,16 +31,37 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { UserRole } from '@homemate/types';
+
+class BulkReviewVisibilityDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  review_ids: string[];
+
+  @ApiProperty()
+  @IsBoolean()
+  is_hidden: boolean;
+
+  @ApiProperty()
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
 
 @ApiTags('Reviews')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('reviews')
 export class ReviewsController {
-  constructor(private readonly reviewsService: ReviewsService) {}
+  constructor(
+    private readonly reviewsService: ReviewsService,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
+  ) {}
 
   // ─── Customer: Create review ───────────────────────────────────────────────
 
@@ -57,17 +88,58 @@ export class ReviewsController {
   @Patch('admin/:id/reply')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Phản hồi đánh giá thay mặt nền tảng' })
-  async adminReply(@Param('id') id: string, @Body() dto: HelperReplyDto) {
-    return this.reviewsService.adminReplyToReview(id, dto.reply);
+  async adminReply(
+    @Param('id') id: string,
+    @Body() dto: HelperReplyDto,
+    @CurrentUser() adminUser: any,
+  ) {
+    const res = await this.reviewsService.adminReplyToReview(id, dto.reply);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'review.reply',
+      targetType: 'review',
+      targetId: id,
+      afterSummary: { admin_reply: dto.reply },
+    });
+    return res;
   }
 
   @Delete('admin/:id')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Xoá đánh giá' })
-  async adminDelete(@Param('id') id: string) {
-    return this.reviewsService.adminDeleteReview(id);
+  async adminDelete(@Param('id') id: string, @CurrentUser() adminUser: any) {
+    const res = await this.reviewsService.adminDeleteReview(id);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'review.delete',
+      targetType: 'review',
+      targetId: id,
+      afterSummary: { deleted: true },
+    });
+    return res;
+  }
+
+  @Post('admin/bulk-visibility')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
+  @ApiOperation({ summary: '[Admin] Ẩn hoặc hiện hàng loạt đánh giá' })
+  async bulkVisibility(@Body() dto: BulkReviewVisibilityDto, @CurrentUser() adminUser: any) {
+    const res = await this.reviewsService.bulkSetVisibility(dto.review_ids, dto.is_hidden);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'review.bulk_visibility',
+      targetType: 'review',
+      targetId: dto.review_ids.join(','),
+      targetLabel: `${dto.is_hidden ? 'Ẩn' : 'Hiện'} ${res.updated_count} đánh giá`,
+      afterSummary: { updated_count: res.updated_count, is_hidden: dto.is_hidden },
+      note: dto.reason,
+    });
+    return res;
   }
 
   // ─── B71: Helper kháng nghị đánh giá ────────────────────────────────────────
@@ -87,9 +159,22 @@ export class ReviewsController {
   @Patch(':id/appeal')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Quyết định kháng nghị: upheld (ẩn) / rejected (giữ)' })
-  async resolveAppeal(@Param('id') id: string, @Body() dto: ResolveAppealDto) {
-    return this.reviewsService.resolveAppeal(id, dto.decision);
+  async resolveAppeal(
+    @Param('id') id: string,
+    @Body() dto: ResolveAppealDto,
+    @CurrentUser() adminUser: any,
+  ) {
+    const res = await this.reviewsService.resolveAppeal(id, dto.decision);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'review.resolve_appeal',
+      targetType: 'review',
+      targetId: id,
+      afterSummary: { appeal_status: dto.decision, is_hidden: (res as any).is_hidden },
+    });
+    return res;
   }
 
   // ─── B71: Admin ẩn/hiện đánh giá ───────────────────────────────────────────
@@ -97,9 +182,22 @@ export class ReviewsController {
   @Patch(':id/visibility')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Ẩn/hiện đánh giá' })
-  async setVisibility(@Param('id') id: string, @Body() dto: SetReviewVisibilityDto) {
-    return this.reviewsService.setReviewVisibility(id, dto.hidden);
+  async setVisibility(
+    @Param('id') id: string,
+    @Body() dto: SetReviewVisibilityDto,
+    @CurrentUser() adminUser: any,
+  ) {
+    const res = await this.reviewsService.setReviewVisibility(id, dto.hidden);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: dto.hidden ? 'review.hide' : 'review.show',
+      targetType: 'review',
+      targetId: id,
+      afterSummary: { is_hidden: dto.hidden },
+    });
+    return res;
   }
 
   // ─── Get reviews for a helper (public) ────────────────────────────────────
@@ -159,12 +257,20 @@ export class ReviewsController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'appeal_status', required: false, type: String })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'is_hidden', required: false, type: String })
+  @ApiQuery({ name: 'from', required: false, type: String })
+  @ApiQuery({ name: 'to', required: false, type: String })
   async getAllReviews(
     @Query('min_rating') minRating?: number,
     @Query('max_rating') maxRating?: number,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
     @Query('appeal_status') appealStatus?: string,
+    @Query('search') search?: string,
+    @Query('is_hidden') isHidden?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     return this.reviewsService.getAllReviews(
       minRating ? Number(minRating) : undefined,
@@ -172,6 +278,10 @@ export class ReviewsController {
       Number(page) || 1,
       Number(limit) || 20,
       appealStatus,
+      search,
+      isHidden,
+      from,
+      to,
     );
   }
 }

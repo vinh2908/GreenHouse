@@ -5,12 +5,50 @@ import { apiClient } from '@/lib/api-client';
 
 // ─── Users ────────────────────────────────────────────────────────────────────
 
-export function useAdminUsers(params: { search?: string; status?: string; page?: number }) {
+export function useAdminUsers(params: {
+  search?: string;
+  status?: string;
+  role?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'users', params],
     queryFn: async () => {
       const { data } = await apiClient.get('/admin/users', { params });
       return data.data;
+    },
+  });
+}
+
+export function useBulkSuspendUsers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ user_ids, reason }: { user_ids: string[]; reason?: string }) => {
+      const { data } = await apiClient.post('/admin/users/bulk-suspend', { user_ids, reason });
+      return data.data as { suspended_count: number; skipped_count: number };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'helpers'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
+    },
+  });
+}
+
+export function useUpdateAdminLevel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, level }: { id: string; level: 'full' | 'read_only' }) => {
+      const { data } = await apiClient.patch(`/admin/users/${id}/admin-level`, { level });
+      return data.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'user'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
     },
   });
 }
@@ -74,7 +112,15 @@ export function useActivateUser() {
 
 // ─── Helpers / KYC ────────────────────────────────────────────────────────────
 
-export function useAdminHelpers(params: { search?: string; status?: string; page?: number }) {
+export function useAdminHelpers(params: {
+  search?: string;
+  status?: string;
+  online_status?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'helpers', params],
     queryFn: async () => {
@@ -84,7 +130,7 @@ export function useAdminHelpers(params: { search?: string; status?: string; page
   });
 }
 
-export function usePendingKyc(params: { page?: number }) {
+export function usePendingKyc(params: { page?: number; limit?: number }) {
   return useQuery({
     queryKey: ['admin', 'helpers', 'kyc', 'pending', params],
     queryFn: async () => {
@@ -119,7 +165,15 @@ export function useRejectKyc() {
 
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
-export function useAdminJobs(params: { status?: string; search?: string; page?: number }) {
+export function useAdminJobs(params: {
+  status?: string;
+  search?: string;
+  at_risk?: boolean;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'jobs', params],
     queryFn: async () => {
@@ -131,7 +185,14 @@ export function useAdminJobs(params: { status?: string; search?: string; page?: 
 
 // ─── Payments ─────────────────────────────────────────────────────────────────
 
-export function useAdminWithdrawals(params: { status?: string; page?: number }) {
+export function useAdminWithdrawals(params: {
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'withdrawals', params],
     queryFn: async () => {
@@ -157,7 +218,15 @@ export function useProcessWithdrawal() {
   });
 }
 
-export function useAdminTransactions(params: { type?: string; page?: number }) {
+export function useAdminTransactions(params: {
+  type?: string;
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'transactions', params],
     queryFn: async () => {
@@ -172,13 +241,45 @@ export function useAdminTransactions(params: { type?: string; page?: number }) {
 export function useAdminReviews(params: {
   min_rating?: number;
   max_rating?: number;
+  appeal_status?: string;
+  is_hidden?: string;
+  search?: string;
+  from?: string;
+  to?: string;
   page?: number;
+  limit?: number;
 }) {
   return useQuery({
     queryKey: ['admin', 'reviews', params],
     queryFn: async () => {
       const { data } = await apiClient.get('/reviews/admin/all', { params });
       return data.data;
+    },
+  });
+}
+
+export function useBulkReviewVisibility() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      review_ids,
+      is_hidden,
+      reason,
+    }: {
+      review_ids: string[];
+      is_hidden: boolean;
+      reason?: string;
+    }) => {
+      const { data } = await apiClient.post('/reviews/admin/bulk-visibility', {
+        review_ids,
+        is_hidden,
+        reason,
+      });
+      return data.data as { updated_count: number };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'reviews'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
     },
   });
 }
@@ -244,9 +345,43 @@ export interface AdminLoyaltyTransaction {
   created_at: string;
 }
 
+export interface AdminLoyaltyAccountListItem {
+  user_id: string;
+  full_name: string;
+  phone: string;
+  email?: string;
+  points_balance: number;
+  lifetime_points: number;
+  tier: string;
+  tier_label: string;
+  total_earned: number;
+  total_deducted: number;
+  updated_at?: string;
+}
+
+export function useAdminLoyaltyAccounts(params: {
+  search?: string;
+  page?: number;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: ['admin', 'loyalty', 'accounts', params],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/admin/loyalty/accounts', { params });
+      return data.data as {
+        accounts: AdminLoyaltyAccountListItem[];
+        total: number;
+        page: number;
+        limit: number;
+        total_pages: number;
+      };
+    },
+  });
+}
+
 export function useAdminLoyaltyUser(userId?: string) {
   return useQuery({
-    queryKey: ['admin', 'loyalty', userId],
+    queryKey: ['admin', 'loyalty', 'user', userId],
     queryFn: async () => {
       const { data } = await apiClient.get(`/admin/loyalty/users/${userId}`);
       return data.data as {
@@ -261,79 +396,135 @@ export function useAdminLoyaltyUser(userId?: string) {
 export function useAdminAdjustLoyalty() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, points, note }: { userId: string; points: number; note?: string }) =>
+    mutationFn: ({ userId, points, note }: { userId: string; points: number; note: string }) =>
       apiClient.post(`/admin/loyalty/users/${userId}/adjust`, { points, note }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ['admin', 'loyalty', vars.userId] });
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'loyalty'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
     },
   });
 }
 // ─── Analytics ────────────────────────────────────────────────────────────────
 
-export function useAnalyticsSummary() {
+export function useAnalyticsSummary(params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['analytics', 'summary'],
+    queryKey: ['analytics', 'summary', params],
     queryFn: async () => {
-      const { data } = await apiClient.get('/analytics/summary');
+      const { data } = await apiClient.get('/analytics/summary', { params });
       return data.data;
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-export function useJobsPerDay(days = 30) {
+export function useJobsPerDay(days = 30, params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['analytics', 'jobs-per-day', days],
+    queryKey: ['analytics', 'jobs-per-day', days, params],
     queryFn: async () => {
-      const { data } = await apiClient.get('/analytics/jobs-per-day', { params: { days } });
+      const { data } = await apiClient.get('/analytics/jobs-per-day', {
+        params: { days, ...params },
+      });
       return data.data as { date: string; count: number }[];
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-export function useJobsByStatus() {
+export function useJobsByStatus(params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['analytics', 'jobs-by-status'],
+    queryKey: ['analytics', 'jobs-by-status', params],
     queryFn: async () => {
-      const { data } = await apiClient.get('/analytics/jobs-by-status');
+      const { data } = await apiClient.get('/analytics/jobs-by-status', { params });
       return data.data as { status: string; count: number }[];
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-export function useRevenuePerMonth(months = 6) {
+export function useRevenuePerMonth(months = 6, params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['analytics', 'revenue-per-month', months],
+    queryKey: ['analytics', 'revenue-per-month', months, params],
     queryFn: async () => {
       const { data } = await apiClient.get('/analytics/revenue-per-month', {
-        params: { months },
+        params: { months, ...params },
       });
       return data.data as { month: string; total: number; count: number }[];
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-export function useTopHelpers() {
+export function useTopHelpers(params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['analytics', 'top-helpers'],
+    queryKey: ['analytics', 'top-helpers', params],
     queryFn: async () => {
-      const { data } = await apiClient.get('/analytics/top-helpers');
+      const { data } = await apiClient.get('/analytics/top-helpers', { params });
       return data.data;
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useAnalyticsReport(params?: { from?: string; to?: string }) {
+  return useQuery({
+    queryKey: ['analytics', 'report', params],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/analytics/report', { params });
+      return data.data as {
+        revenue: { gross: number; refunds: number; fees: number; net: number };
+        new_users: number;
+        revenue_by_day: {
+          date: string;
+          gross: number;
+          refunds: number;
+          fees: number;
+          net: number;
+          count: number;
+        }[];
+        revenue_by_month: { month: string; total: number; count: number }[];
+        jobs_by_status: { status: string; count: number }[];
+        jobs_by_service: {
+          service_id: string;
+          service_name: string;
+          total_jobs: number;
+          completed_jobs: number;
+          cancelled_jobs: number;
+          total_price_sum: number;
+        }[];
+        top_helpers: {
+          _id: string;
+          rating: number;
+          completed_jobs: number;
+          full_name: string;
+          phone?: string;
+        }[];
+        top_customers: {
+          customer_id: string;
+          full_name: string;
+          phone?: string;
+          total_jobs: number;
+          completed_jobs: number;
+          total_spent: number;
+        }[];
+        rating_by_service: {
+          service_id: string;
+          service_name: string;
+          avg_rating: number;
+          review_count: number;
+        }[];
+      };
+    },
+    staleTime: 60 * 1000,
   });
 }
 
 // ─── Dashboard Stats ──────────────────────────────────────────────────────────
 
-export function useDashboardStats() {
+export function useDashboardStats(params?: { from?: string; to?: string }) {
   return useQuery({
-    queryKey: ['admin', 'dashboard'],
+    queryKey: ['admin', 'dashboard', params],
     queryFn: async () => {
-      const { data } = await apiClient.get('/admin/dashboard');
+      const { data } = await apiClient.get('/admin/dashboard', { params });
       return data.data;
     },
     staleTime: 60 * 1000,
@@ -462,7 +653,10 @@ export function useToggleService() {
 // B108 & A08: lịch sử thông báo đã gửi
 export function useAdminSentNotifications(params: {
   page?: number;
+  limit?: number;
   type?: string;
+  source?: string;
+  search?: string;
   grouped?: boolean;
 }) {
   return useQuery({
@@ -470,6 +664,30 @@ export function useAdminSentNotifications(params: {
     queryFn: async () => {
       const { data } = await apiClient.get('/admin/notifications', { params });
       return data.data;
+    },
+  });
+}
+
+export function useSendTargetedNotification() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dto: {
+      title: string;
+      body: string;
+      audience: 'all' | 'customers' | 'helpers' | 'user';
+      target_user_id?: string;
+    }) => {
+      const { data } = await apiClient.post('/admin/notifications/send', dto);
+      return data.data as {
+        sent: number;
+        batch_id: string;
+        audience: string;
+        target_user: { _id: string; full_name: string; phone: string } | null;
+      };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'notifications'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
     },
   });
 }
@@ -578,7 +796,14 @@ export interface AdminClaim {
   updated_at: string;
 }
 
-export function useAdminClaims(params: { status?: string; page?: number }) {
+export function useAdminClaims(params: {
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ['admin', 'claims', params],
     queryFn: async () => {
@@ -883,6 +1108,9 @@ export interface AdminMonthlyContract {
 
 export function useAdminMonthlyContracts(params?: {
   status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 }) {
@@ -955,11 +1183,162 @@ export function useOptimalHelpers(jobId?: string) {
   });
 }
 
+export function useMatchingOpenJobs(limit = 50) {
+  return useQuery({
+    queryKey: ['admin', 'matching', 'open-jobs', limit],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/matching/open-jobs', { params: { limit } });
+      return data.data as {
+        _id: string;
+        title: string;
+        status: string;
+        requested_tier?: string;
+        total_price?: number;
+        preferred_date?: string;
+        preferred_time_start?: string;
+        service_id?: { _id: string; name: string } | null;
+        customer_id?: { _id: string; full_name?: string; phone?: string } | null;
+        address?: { district?: string; city?: string; street?: string };
+        created_at: string;
+      }[];
+    },
+  });
+}
+
+export function useMatchingHistory(limit = 20) {
+  return useQuery({
+    queryKey: ['admin', 'matching', 'history', limit],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/matching/history', { params: { limit } });
+      return data.data as AdminAuditLogItem[];
+    },
+  });
+}
+
 export function useMatchBatch() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const { data } = await apiClient.post('/matching/batch');
+      return data.data as {
+        total_matched: number;
+        matrix_size: string;
+        matches: OptimalHelper[];
+      };
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'matching'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
+    },
+  });
+}
+
+export function useRepairStuckJob() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ jobId, note }: { jobId: string; note?: string }) => {
+      const { data } = await apiClient.post(`/admin/jobs/${jobId}/repair-stuck`, { note });
       return data.data;
+    },
+    onSuccess: (_, { jobId }) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'job', jobId] });
+      qc.invalidateQueries({ queryKey: ['admin', 'jobs'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'matching'] });
+    },
+  });
+}
+
+// ─── Audit Logs & Settings (Commercial Admin Upgrade) ──────────────────────────
+
+export interface AdminAuditLogItem {
+  _id: string;
+  admin_id?: string;
+  admin_name: string;
+  admin_phone: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  before_summary?: Record<string, unknown> | null;
+  after_summary?: Record<string, unknown> | null;
+  note?: string;
+  created_at: string;
+}
+
+export function useAuditLogs(params: {
+  search?: string;
+  action?: string;
+  target_type?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: ['admin', 'audit-logs', params],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/admin/audit-logs', { params });
+      return data.data as {
+        logs: AdminAuditLogItem[];
+        total: number;
+        page: number;
+        limit: number;
+        total_pages: number;
+      };
+    },
+  });
+}
+
+export interface AdminRuntimeSettingItem {
+  key: string;
+  label: string;
+  value: string;
+  editable: false;
+  note: string;
+}
+
+export interface AdminSettingsResponse {
+  editable: {
+    max_csv_export_rows: number;
+    support_phone_note: string;
+    support_email_note: string;
+    maintenance_banner: string;
+    updated_at: string | null;
+  };
+  readonly_runtime: {
+    pricing_and_fees: AdminRuntimeSettingItem[];
+    wallet_and_payments: AdminRuntimeSettingItem[];
+    booking_and_matching: AdminRuntimeSettingItem[];
+    security_and_loyalty: AdminRuntimeSettingItem[];
+  };
+}
+
+export function useAdminSettings() {
+  return useQuery({
+    queryKey: ['admin', 'settings'],
+    queryFn: async () => {
+      const { data } = await apiClient.get('/admin/settings');
+      return data.data as AdminSettingsResponse;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useUpdateAdminSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dto: {
+      max_csv_export_rows?: number;
+      support_phone_note?: string;
+      support_email_note?: string;
+      maintenance_banner?: string;
+    }) => {
+      const { data } = await apiClient.patch('/admin/settings', dto);
+      return data.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'audit-logs'] });
     },
   });
 }

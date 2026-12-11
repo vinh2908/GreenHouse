@@ -35,6 +35,8 @@ import {
   useTopHelpers,
 } from '@/hooks/use-admin';
 import { StatCard, Card, CardHeader, CardTitle, CardContent, Loading } from '@/components/ui';
+import { DateRangeFilter, DateRangeValue } from '@/components/common/date-range-filter';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 import { formatVND } from '@/lib/utils';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -101,33 +103,43 @@ function formatVnDateTime(dateInput: Date | string | number): string {
 }
 
 export default function DashboardPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
+  const [dateRange, setDateRange] = useState<DateRangeValue>({ preset: 'all' });
+  const rangeParams =
+    dateRange.from || dateRange.to ? { from: dateRange.from, to: dateRange.to } : undefined;
+
   const {
     data: stats,
     isLoading: statsLoading,
     isError: statsError,
     refetch: refetchStats,
-  } = useDashboardStats();
-  const { data: summary, isError: summaryError, refetch: refetchSummary } = useAnalyticsSummary();
+  } = useDashboardStats(rangeParams);
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryError,
+    refetch: refetchSummary,
+  } = useAnalyticsSummary(rangeParams);
   const {
     data: jobsPerDay,
     isError: jobsPerDayError,
     refetch: refetchJobsPerDay,
-  } = useJobsPerDay(30);
+  } = useJobsPerDay(30, rangeParams);
   const {
     data: jobsByStatus,
     isError: jobsByStatusError,
     refetch: refetchJobsByStatus,
-  } = useJobsByStatus();
+  } = useJobsByStatus(rangeParams);
   const {
     data: revenuePerMonth,
     isError: revenueError,
     refetch: refetchRevenuePerMonth,
-  } = useRevenuePerMonth(6);
+  } = useRevenuePerMonth(6, rangeParams);
   const {
     data: topHelpers,
     isError: topHelpersError,
     refetch: refetchTopHelpers,
-  } = useTopHelpers();
+  } = useTopHelpers(rangeParams);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
@@ -228,14 +240,18 @@ export default function DashboardPage() {
         responseType: 'blob',
         timeout: 60000,
       });
+      const disposition = String(response.headers?.['content-disposition'] || '');
+      const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const fallbackStamp = `${vnNow.getUTCFullYear()}${pad(vnNow.getUTCMonth() + 1)}${pad(vnNow.getUTCDate())}-${pad(vnNow.getUTCHours())}${pad(vnNow.getUTCMinutes())}`;
       const blob = new Blob([response.data], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `greenhouse-report-${stamp}.xlsx`;
+      a.download = filenameMatch?.[1] || `GreenHouse-BaoCao-${fallbackStamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -273,12 +289,33 @@ export default function DashboardPage() {
 
   const buttonsDisabled = exporting || reloading || syncingSheets;
 
+  const hasRange = Boolean(dateRange.from || dateRange.to);
+  const jobsCountDisplay = summaryLoading
+    ? '—'
+    : ((hasRange ? summary?.jobs?.selected_range : summary?.jobs?.this_month)?.toLocaleString(
+        'vi-VN',
+      ) ?? '—');
+  const revenueDisplay = summaryLoading
+    ? '—'
+    : formatVND(
+        hasRange
+          ? (summary?.revenue?.selected_range?.net ?? 0)
+          : (summary?.revenue?.this_month ?? 0),
+      );
+  const newUsersText = summaryLoading
+    ? 'Đang tải...'
+    : hasRange
+      ? `+${(summary?.users?.selected_range ?? 0).toLocaleString('vi-VN')} trong khoảng lọc`
+      : `+${(summary?.users?.this_month ?? 0).toLocaleString('vi-VN')} tháng này`;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">Tổng quan hệ thống Green House</p>
+          <h1 className="text-3xl font-bold tracking-tight">Tổng quan Dashboard</h1>
+          <p className="text-muted-foreground">
+            Tổng quan vận hành hệ thống Green House (giờ Việt Nam)
+          </p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +340,8 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => runSheetsSync(false)}
-              disabled={buttonsDisabled}
+              disabled={buttonsDisabled || readOnlyAdmin}
+              title={readOnlyAdmin ? 'Tài khoản chỉ xem không có quyền đồng bộ' : undefined}
               className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
             >
               <RefreshCw className={`h-4 w-4 ${syncingSheets ? 'animate-spin' : ''}`} />
@@ -361,6 +399,13 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Date range filter */}
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <DateRangeFilter value={dateRange} onChange={setDateRange} />
+        </CardContent>
+      </Card>
+
       {/* A77, C08, C12: Đếm số việc chờ xử lý kèm link và responsive flex-wrap */}
       {Number((stats as any)?.pending_actions_count || 0) > 0 && (
         <div className="flex flex-wrap items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm gap-3">
@@ -398,28 +443,38 @@ export default function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Tổng người dùng"
-          value={stats?.users?.total?.toLocaleString('vi-VN') ?? 0}
-          description={`+${summary?.users?.this_month ?? 0} tháng này`}
-          trend={summary ? { value: summary.users.growth_pct, label: 'so tháng trước' } : undefined}
+          value={stats?.users?.total?.toLocaleString('vi-VN') ?? '—'}
+          description={newUsersText}
+          trend={
+            !hasRange && summary
+              ? { value: summary.users.growth_pct, label: 'so tháng trước' }
+              : undefined
+          }
           icon={<Users className="h-4 w-4" />}
         />
         <StatCard
-          title="Helper đã duyệt"
-          value={stats?.helpers?.approved?.toLocaleString('vi-VN') ?? 0}
-          description={`/ ${stats?.helpers?.total ?? 0} tổng số`}
+          title="Thợ đã duyệt e-KYC"
+          value={stats?.helpers?.approved?.toLocaleString('vi-VN') ?? '—'}
+          description={`/ ${(stats?.helpers?.total ?? 0).toLocaleString('vi-VN')} thợ · ${(stats?.helpers?.online ?? 0).toLocaleString('vi-VN')} đang trực tuyến`}
           icon={<UserCheck className="h-4 w-4" />}
         />
         <StatCard
-          title="Jobs tháng này"
-          value={summary?.jobs?.this_month?.toLocaleString('vi-VN') ?? 0}
-          trend={summary ? { value: summary.jobs.growth_pct, label: 'so tháng trước' } : undefined}
+          title={hasRange ? 'Đơn hàng trong kỳ' : 'Đơn hàng tháng này'}
+          value={jobsCountDisplay}
+          trend={
+            !hasRange && summary
+              ? { value: summary.jobs.growth_pct, label: 'so tháng trước' }
+              : undefined
+          }
           icon={<Briefcase className="h-4 w-4" />}
         />
         <StatCard
-          title="Doanh thu tháng này"
-          value={formatVND(summary?.revenue?.this_month ?? 0)}
+          title={hasRange ? 'Doanh thu ròng trong kỳ' : 'Doanh thu tháng này'}
+          value={revenueDisplay}
           trend={
-            summary ? { value: summary.revenue.growth_pct, label: 'so tháng trước' } : undefined
+            !hasRange && summary
+              ? { value: summary.revenue.growth_pct, label: 'so tháng trước' }
+              : undefined
           }
           icon={<TrendingUp className="h-4 w-4" />}
         />
@@ -430,7 +485,11 @@ export default function DashboardPage() {
         {/* Jobs per day */}
         <Card>
           <CardHeader>
-            <CardTitle>Jobs theo ngày (30 ngày gần đây)</CardTitle>
+            <CardTitle>
+              {hasRange
+                ? 'Đơn hàng theo ngày (theo khoảng lọc)'
+                : 'Đơn hàng theo ngày (30 ngày gần đây)'}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {jobsPerDay?.length ? (
@@ -440,7 +499,7 @@ export default function DashboardPage() {
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={d => d.slice(5)} />
                   <YAxis tick={{ fontSize: 11 }} />
                   <Tooltip
-                    formatter={(v: number) => [v, 'Jobs']}
+                    formatter={(v: number) => [v, 'Đơn hàng']}
                     labelFormatter={l => `Ngày ${l}`}
                   />
                   <Line
@@ -501,7 +560,7 @@ export default function DashboardPage() {
         {/* Jobs by status (Pie) */}
         <Card>
           <CardHeader>
-            <CardTitle>Phân bố trạng thái Jobs</CardTitle>
+            <CardTitle>Phân bố trạng thái đơn hàng</CardTitle>
           </CardHeader>
           <CardContent>
             {jobsByStatus?.length ? (
@@ -546,7 +605,7 @@ export default function DashboardPage() {
         {/* Top Helpers */}
         <Card>
           <CardHeader>
-            <CardTitle>Top Helpers (Jobs hoàn thành)</CardTitle>
+            <CardTitle>Thợ nổi bật (Đơn hoàn thành)</CardTitle>
           </CardHeader>
           <CardContent>
             {topHelpers?.length ? (
@@ -571,7 +630,7 @@ export default function DashboardPage() {
                           </div>
                         </div>
                         <span className="text-sm font-semibold text-green-600">
-                          {h.completed_jobs} jobs
+                          {h.completed_jobs} đơn
                         </span>
                       </div>
                     ),
@@ -579,7 +638,7 @@ export default function DashboardPage() {
               </div>
             ) : topHelpersError ? (
               <div className="h-[220px] flex items-center justify-center text-destructive text-sm font-medium">
-                Không thể tải danh sách top helpers
+                Không thể tải danh sách thợ nổi bật
               </div>
             ) : (
               <div className="h-[220px] flex items-center justify-center text-muted-foreground text-sm">

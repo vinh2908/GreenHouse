@@ -1,6 +1,13 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { AdminActor, AdminAuditService } from '../admin/admin-audit.service';
 import { Job, JobDocument } from '../jobs/schemas/job.schema';
 import { HelperProfile, HelperProfileDocument } from '../helpers/schemas/helper-profile.schema';
 import { HungarianAlgorithm, AssignmentResult } from './algorithms/hungarian.algorithm';
@@ -44,6 +51,7 @@ export class MatchingService {
     private readonly gateway: AppGateway,
     private readonly notificationsService: NotificationsService,
     private readonly cache: MatchingCacheService,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
   ) {}
 
   /**
@@ -105,7 +113,7 @@ export class MatchingService {
    * Ghép cặp tối ưu hàng loạt (Batch Matching với Hungarian Algorithm)
    * Phân bổ N thợ <-> M công việc sao cho tổng điểm hữu dụng toàn hệ thống là LỚN NHẤT
    */
-  async matchBatchJobs(): Promise<{
+  async matchBatchJobs(actor?: AdminActor): Promise<{
     total_matched: number;
     matches: MatchPair[];
     matrix_size: string;
@@ -189,11 +197,77 @@ export class MatchingService {
 
     this.logger.log(`Hungarian matching completed: ${matches.length} pairs matched optimally.`);
 
+    await this.adminAuditService?.record({
+      actor,
+      action: 'matching.batch',
+      targetType: 'matching',
+      targetId: 'batch',
+      targetLabel: `Ghép đợt Hungarian (${onlineHelpers.length} thợ × ${openJobs.length} đơn)`,
+      beforeSummary: {
+        open_jobs: openJobs.length,
+        online_helpers: onlineHelpers.length,
+      },
+      afterSummary: {
+        total_matched: matches.length,
+        pairs: matches.slice(0, 10).map(m => ({
+          job: m.job.title,
+          helper: m.helper.full_name,
+          score: m.match_score,
+          distance_km: m.helper.distance_km,
+        })),
+      },
+    });
+
     return {
       total_matched: matches.length,
       matches,
       matrix_size: `${onlineHelpers.length} thợ x ${openJobs.length} đơn`,
     };
+  }
+
+  async listOpenJobsForMatching(limit = 50) {
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+    const now = new Date();
+    return this.jobModel
+      .find({
+        status: { $in: [JobStatus.OPEN, JobStatus.RECEIVING_QUOTES] },
+        $or: [{ helper_id: { $exists: false } }, { helper_id: null }],
+        $and: [
+          {
+            $or: [
+              { expires_at: { $exists: false } },
+              { expires_at: null },
+              { expires_at: { $gt: now } },
+            ],
+          },
+        ],
+      })
+      .populate('service_id', 'name slug')
+      .populate('customer_id', 'full_name phone')
+      .select(
+        'title service_id customer_id requested_tier preferred_date preferred_time_start preferred_time_end address total_price status created_at',
+      )
+      .sort({ created_at: -1 })
+      .limit(safeLimit)
+      .lean()
+      .exec();
+  }
+
+  async getMatchingHistory(limit = 20) {
+    if (!this.adminAuditService) return [];
+    const res = await this.adminAuditService.queryLogs({
+      targetType: 'matching',
+      limit: Math.min(50, Math.max(1, Number(limit) || 20)),
+      page: 1,
+    });
+    const assignRes = await this.adminAuditService.queryLogs({
+      action: 'job.assign_helper',
+      limit: Math.min(50, Math.max(1, Number(limit) || 20)),
+      page: 1,
+    });
+    return [...(res.logs || []), ...(assignRes.logs || [])]
+      .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, Math.min(50, Math.max(1, Number(limit) || 20)));
   }
 
   /**

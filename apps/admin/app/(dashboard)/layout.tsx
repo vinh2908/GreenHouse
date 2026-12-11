@@ -31,12 +31,20 @@ export default function DashboardLayoutWrapper({ children }: { children: React.R
       .get('/auth/me', { timeout: 15000 })
       .then(({ data }) => {
         if (cancelled) return;
-        const roles: string[] = data?.data?.roles ?? data?.data?.user?.roles ?? [];
+        const profile = data?.data?.user ?? data?.data;
+        const roles: string[] = profile?.roles ?? [];
         const isAdmin = roles.includes('admin');
         if (!isAdmin) {
           logout();
           router.replace('/login');
         } else {
+          useAuthStore.getState().updateUser({
+            full_name: profile?.full_name,
+            phone: profile?.phone,
+            email: profile?.email,
+            roles,
+            admin_access_level: profile?.admin_access_level ?? 'full',
+          });
           setVerified(true);
         }
       })

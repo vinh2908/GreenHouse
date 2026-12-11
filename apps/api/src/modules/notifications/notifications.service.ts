@@ -622,18 +622,27 @@ export class NotificationsService {
   }
 
   // System message to every active user, pushed live to everyone connected without broadcast leakage.
-  async broadcastAll(userIds: Types.ObjectId[], title: string, body: string, batchId?: string) {
+  async broadcastAll(
+    userIds: Types.ObjectId[],
+    title: string,
+    body: string,
+    batchId?: string,
+    extraData?: Record<string, unknown>,
+  ) {
     const broadcastBatchId = batchId || new Types.ObjectId().toString();
-    await this.notificationModel.insertMany(
-      userIds.map(id => ({
-        user_id: id,
-        type: NOTIFICATION_TYPES.SYSTEM,
-        title,
-        body,
-        is_read: false,
-        data: { broadcast_batch_id: broadcastBatchId },
-      })),
-    );
+    const sharedData = { broadcast_batch_id: broadcastBatchId, ...(extraData ?? {}) };
+    if (userIds.length > 0) {
+      await this.notificationModel.insertMany(
+        userIds.map(id => ({
+          user_id: id,
+          type: NOTIFICATION_TYPES.SYSTEM,
+          title,
+          body,
+          is_read: false,
+          data: sharedData,
+        })),
+      );
+    }
     // A83: Gửi theo room riêng của từng user và push Expo, không broadcast toàn cục
     const now = new Date();
     userIds.forEach(id => {
@@ -642,13 +651,13 @@ export class NotificationsService {
         type: NOTIFICATION_TYPES.SYSTEM,
         title,
         body,
-        data: { broadcast_batch_id: broadcastBatchId },
+        data: sharedData,
         is_read: false,
         created_at: now,
       });
       void this.sendExpoPush(uid, title, body, {
         type: NOTIFICATION_TYPES.SYSTEM,
-        broadcast_batch_id: broadcastBatchId,
+        ...sharedData,
       }).catch(() => undefined);
     });
     return { sent: userIds.length, batch_id: broadcastBatchId };

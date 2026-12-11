@@ -22,6 +22,7 @@ import { BankAccountInfoDto } from './dto/payment.dto';
 import { NOTIFICATION_TYPES } from '@homemate/constants';
 import { PaymentStatus, JobStatus } from '@homemate/types';
 import { NotificationsService } from '../notifications/notifications.service';
+import { escapeRegexSafe, parseVnDateRange } from '../admin/admin-audit.service';
 import { HelperProfile, HelperProfileDocument } from '../helpers/schemas/helper-profile.schema';
 import { Job, JobDocument, Contract, ContractDocument } from '../jobs/schemas/job.schema';
 import { VouchersService } from '../vouchers/vouchers.service';
@@ -1816,9 +1817,52 @@ export class PaymentsService {
 
   // ─── Admin: List all withdrawals ──────────────────────────────────────────
 
-  async getAllWithdrawals(status?: string, page = 1, limit = 20) {
+  async getAllWithdrawals(
+    status?: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+    from?: string,
+    to?: string,
+  ) {
     const query: Record<string, unknown> = {};
     if (status) query['status'] = status;
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
+    if (search?.trim()) {
+      const q = search.trim();
+      const safe = escapeRegexSafe(q);
+      const orClauses: Record<string, unknown>[] = [
+        { 'bank_account.bank_name': { $regex: safe, $options: 'i' } },
+        { 'bank_account.account_name': { $regex: safe, $options: 'i' } },
+        { 'bank_account.account_number': { $regex: safe, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(q)) {
+        const oid = new Types.ObjectId(q);
+        orClauses.push({ _id: oid }, { user_id: oid });
+      }
+      const UserModel = this.withdrawalModel.db?.models?.User;
+      if (UserModel) {
+        const matchedUsers = await UserModel.find({
+          $or: [
+            { full_name: { $regex: safe, $options: 'i' } },
+            { phone: { $regex: safe, $options: 'i' } },
+          ],
+        })
+          .select('_id')
+          .lean()
+          .exec()
+          .catch(() => []);
+        const uids = matchedUsers.map((u: any) => u._id);
+        if (uids.length > 0) orClauses.push({ user_id: { $in: uids } });
+      }
+      query['$or'] = orClauses;
+    }
     const skip = (page - 1) * limit;
     const [withdrawals, total] = await Promise.all([
       this.withdrawalModel
@@ -1948,9 +1992,53 @@ export class PaymentsService {
 
   // ─── Admin: Get all transactions ──────────────────────────────────────────
 
-  async getAllTransactions(type?: string, page = 1, limit = 20) {
+  async getAllTransactions(
+    type?: string,
+    page = 1,
+    limit = 20,
+    search?: string,
+    status?: string,
+    from?: string,
+    to?: string,
+  ) {
     const query: Record<string, unknown> = {};
     if (type) query['type'] = type;
+    if (status) query['status'] = status;
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
+    if (search?.trim()) {
+      const q = search.trim();
+      const safe = escapeRegexSafe(q);
+      const orClauses: Record<string, unknown>[] = [
+        { description: { $regex: safe, $options: 'i' } },
+        { reference: { $regex: safe, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(q)) {
+        const oid = new Types.ObjectId(q);
+        orClauses.push({ _id: oid }, { job_id: oid }, { user_id: oid });
+      }
+      const UserModel = this.transactionModel.db?.models?.User;
+      if (UserModel) {
+        const matchedUsers = await UserModel.find({
+          $or: [
+            { full_name: { $regex: safe, $options: 'i' } },
+            { phone: { $regex: safe, $options: 'i' } },
+          ],
+        })
+          .select('_id')
+          .lean()
+          .exec()
+          .catch(() => []);
+        const uids = matchedUsers.map((u: any) => u._id);
+        if (uids.length > 0) orClauses.push({ user_id: { $in: uids } });
+      }
+      query['$or'] = orClauses;
+    }
     const skip = (page - 1) * limit;
     const [transactions, total] = await Promise.all([
       this.transactionModel

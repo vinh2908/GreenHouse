@@ -20,6 +20,8 @@ import {
 } from './schemas/loyalty.schema';
 import { Job, JobDocument, Contract, ContractDocument } from '../jobs/schemas/job.schema';
 import { Voucher, VoucherDocument } from '../vouchers/schemas/voucher.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { AdminActor, AdminAuditService, escapeRegexSafe } from '../admin/admin-audit.service';
 import { PaymentStatus } from '@homemate/types';
 import {
   LOYALTY_EARN_VND_PER_POINT,
@@ -69,6 +71,8 @@ export class LoyaltyService {
     // Chỉ inject model (schema đăng ký trực tiếp như Job/Contract), KHÔNG
     // import VouchersModule — tránh circular (xem LoyaltyModule).
     @Optional() @InjectModel(Voucher.name) private voucherModel?: Model<VoucherDocument>,
+    @Optional() @InjectModel(User.name) private userModel?: Model<UserDocument>,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
   ) {}
 
   // ─── Hằng số (env override) ────────────────────────────────────────────────
@@ -512,13 +516,153 @@ export class LoyaltyService {
 
   // ─── Admin ─────────────────────────────────────────────────────────────────
 
+  async adminListAccounts(search?: string, page = 1, limit = 20) {
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+    const skip = (safePage - 1) * safeLimit;
+
+    if (this.userModel?.find) {
+      const userQuery: Record<string, unknown> = { is_deleted: false };
+      if (search?.trim()) {
+        const safe = escapeRegexSafe(search.trim());
+        userQuery['$or'] = [
+          { full_name: { $regex: safe, $options: 'i' } },
+          { phone: { $regex: safe, $options: 'i' } },
+          { email: { $regex: safe, $options: 'i' } },
+        ];
+      }
+      const [users, total] = await Promise.all([
+        this.userModel
+          .find(userQuery)
+          .select('_id full_name phone email roles status')
+          .sort({ created_at: -1 })
+          .skip(skip)
+          .limit(safeLimit)
+          .lean()
+          .exec(),
+        this.userModel.countDocuments(userQuery).exec(),
+      ]);
+
+      const userIds = users.map(u => u._id as Types.ObjectId);
+      const [accounts, txAgg] = await Promise.all([
+        userIds.length > 0
+          ? this.accountModel
+              .find({ user_id: { $in: userIds } })
+              .lean()
+              .exec()
+          : Promise.resolve([]),
+        userIds.length > 0
+          ? this.txModel
+              .aggregate([
+                { $match: { user_id: { $in: userIds } } },
+                {
+                  $group: {
+                    _id: '$user_id',
+                    total_earned: {
+                      $sum: { $cond: [{ $gt: ['$points', 0] }, '$points', 0] },
+                    },
+                    total_deducted: {
+                      $sum: { $cond: [{ $lt: ['$points', 0] }, { $abs: '$points' }, 0] },
+                    },
+                  },
+                },
+              ])
+              .exec()
+          : Promise.resolve([]),
+      ]);
+
+      const accMap = new Map(accounts.map((a: any) => [String(a.user_id), a]));
+      const txMap = new Map(txAgg.map((t: any) => [String(t._id), t]));
+
+      return {
+        accounts: users.map((u: any) => {
+          const acc = accMap.get(String(u._id));
+          const stats = txMap.get(String(u._id));
+          const lifetime = Number(acc?.lifetime_points ?? 0);
+          const tier = this.tierFor(lifetime);
+          return {
+            user_id: String(u._id),
+            full_name: u.full_name,
+            phone: u.phone,
+            email: u.email,
+            roles: u.roles,
+            points_balance: Number(acc?.points_balance ?? 0),
+            lifetime_points: lifetime,
+            tier,
+            tier_label: this.tierLabel(tier),
+            total_earned: Number(stats?.total_earned ?? 0),
+            total_deducted: Number(stats?.total_deducted ?? 0),
+          };
+        }),
+        total,
+        page: safePage,
+        limit: safeLimit,
+        total_pages: Math.ceil(total / safeLimit),
+      };
+    }
+
+    const [accounts, total] = await Promise.all([
+      this.accountModel
+        .find({})
+        .sort({ points_balance: -1 })
+        .skip(skip)
+        .limit(safeLimit)
+        .lean()
+        .exec(),
+      this.accountModel.countDocuments({}).exec(),
+    ]);
+    return {
+      accounts: accounts.map((a: any) => {
+        const lifetime = Number(a.lifetime_points ?? 0);
+        const tier = this.tierFor(lifetime);
+        return {
+          user_id: String(a.user_id),
+          full_name: '',
+          phone: '',
+          points_balance: Number(a.points_balance ?? 0),
+          lifetime_points: lifetime,
+          tier,
+          tier_label: this.tierLabel(tier),
+          total_earned: 0,
+          total_deducted: 0,
+        };
+      }),
+      total,
+      page: safePage,
+      limit: safeLimit,
+      total_pages: Math.ceil(total / safeLimit),
+    };
+  }
+
   async adminGetUser(userId: string) {
     if (!Types.ObjectId.isValid(userId)) throw new BadRequestException('userId không hợp lệ');
-    const [account, history] = await Promise.all([
+    const [account, history, txAgg] = await Promise.all([
       this.getAccount(userId),
-      this.getHistory(userId, 1, 20),
+      this.getHistory(userId, 1, 50),
+      this.txModel
+        .aggregate([
+          { $match: { user_id: new Types.ObjectId(userId) } },
+          {
+            $group: {
+              _id: null,
+              total_earned: { $sum: { $cond: [{ $gt: ['$points', 0] }, '$points', 0] } },
+              total_deducted: {
+                $sum: { $cond: [{ $lt: ['$points', 0] }, { $abs: '$points' }, 0] },
+              },
+            },
+          },
+        ])
+        .exec()
+        .catch(() => []),
     ]);
-    return { account, recent_history: history.transactions };
+    return {
+      account: {
+        ...account,
+        total_earned: Number((txAgg as any)[0]?.total_earned ?? 0),
+        total_deducted: Number((txAgg as any)[0]?.total_deducted ?? 0),
+      },
+      recent_history: history.transactions,
+    };
   }
 
   /**
@@ -526,12 +670,13 @@ export class LoyaltyService {
    * lifetime_points (hạng khách phản ánh điểm tích lũy thật từ đơn, tránh
    * admin cộng điểm khuyến mãi làm nhảy hạng ngoài ý muốn). Số dư không âm.
    */
-  async adminAdjust(userId: string, points: number, note?: string) {
+  async adminAdjust(userId: string, points: number, note?: string, actor?: AdminActor) {
     if (!Types.ObjectId.isValid(userId)) throw new BadRequestException('userId không hợp lệ');
     if (!Number.isInteger(points) || points === 0) {
       throw new BadRequestException('Số điểm điều chỉnh phải là số nguyên khác 0');
     }
-    await this.getOrCreateAccount(userId);
+    const existing = await this.getOrCreateAccount(userId);
+    const beforeBalance = existing.points_balance;
 
     const filter: Record<string, unknown> = { user_id: new Types.ObjectId(userId) };
     if (points < 0) filter['points_balance'] = { $gte: Math.abs(points) };
@@ -547,7 +692,7 @@ export class LoyaltyService {
       type: 'adjust',
       points,
       balance_after: updated.points_balance,
-      note: note ?? 'Điều chỉnh bởi Admin',
+      note: note?.trim() || 'Điều chỉnh bởi Admin',
     });
     // B97: admin cộng điểm thì khách cũng nhận thông báo (chỉ khi cộng, không khi trừ)
     if (points > 0) {
@@ -561,6 +706,28 @@ export class LoyaltyService {
         })
         .catch(() => undefined);
     }
+
+    const targetUser = this.userModel?.findById
+      ? await this.userModel
+          .findById(userId)
+          .select('full_name phone')
+          .lean()
+          .exec()
+          .catch(() => null)
+      : null;
+    await this.adminAuditService?.record({
+      actor,
+      action: 'loyalty.adjust',
+      targetType: 'loyalty',
+      targetId: userId,
+      targetLabel: targetUser
+        ? `${(targetUser as any).full_name} (${(targetUser as any).phone})`
+        : userId,
+      beforeSummary: { points_balance: beforeBalance },
+      afterSummary: { points_delta: points, points_balance: updated.points_balance },
+      note: note?.trim() || undefined,
+    });
+
     return { account: await this.getAccount(userId), transaction: tx };
   }
 }

@@ -39,8 +39,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     return {
       sub: payload.sub,
       phone: user.phone,
+      full_name: user.full_name,
       roles: user.roles,
       active_role: user.active_role,
+      admin_access_level: (user as any).admin_access_level === 'read_only' ? 'read_only' : 'full',
     };
   }
 }

@@ -11,7 +11,9 @@ import {
   useSuspendUser,
   useDeleteUser,
   useRestoreUser,
+  useUpdateAdminLevel,
 } from '@/hooks/use-admin';
+import { useAuthStore, useIsReadOnlyAdmin } from '@/stores/auth.store';
 import {
   Badge,
   Button,
@@ -230,6 +232,9 @@ const TABS = [
 ] as const;
 
 export default function UserDetailPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
+  const currentAdminId = useAuthStore(s => s.user?._id);
+  const [levelError, setLevelError] = useState<string | null>(null);
   // B106: dialog nhập lý do thay cho prompt() của trình duyệt
   const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
   const [suspendError, setSuspendError] = useState<string | null>(null);
@@ -249,6 +254,7 @@ export default function UserDetailPage() {
   const activate = useActivateUser();
   const approveKyc = useApproveKyc();
   const rejectKyc = useRejectKyc();
+  const updateAdminLevel = useUpdateAdminLevel();
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('overview');
 
   if (isLoading) return <Loading />;
@@ -288,11 +294,41 @@ export default function UserDetailPage() {
               <Badge variant={suspended ? 'danger' : 'success'}>
                 {suspended ? 'Đã khóa' : 'Hoạt động'}
               </Badge>
+              {isAdmin && (
+                <Badge variant={user.admin_access_level === 'read_only' ? 'warning' : 'default'}>
+                  {user.admin_access_level === 'read_only' ? 'Admin Chỉ xem' : 'Admin Toàn quyền'}
+                </Badge>
+              )}
               {isHelper && <Badge variant={kyc.variant}>KYC: {kyc.label}</Badge>}
             </div>
           </div>
         </div>
-        {!isAdmin && (
+        {isAdmin && !readOnlyAdmin && currentAdminId && user._id !== currentAdminId && (
+          <div className="flex flex-col items-end gap-1">
+            <Button
+              variant="outline"
+              disabled={updateAdminLevel.isPending}
+              onClick={() => {
+                setLevelError(null);
+                const nextLevel = user.admin_access_level === 'read_only' ? 'full' : 'read_only';
+                updateAdminLevel.mutate(
+                  { id: user._id, level: nextLevel },
+                  {
+                    onError: (err: any) => {
+                      setLevelError(err?.response?.data?.message || 'Không thể đổi quyền quản trị');
+                    },
+                  },
+                );
+              }}
+            >
+              {user.admin_access_level === 'read_only'
+                ? 'Cấp quyền Toàn quyền'
+                : 'Chuyển sang Chỉ xem (Read-only)'}
+            </Button>
+            {levelError && <p className="text-xs text-destructive">{levelError}</p>}
+          </div>
+        )}
+        {!isAdmin && !readOnlyAdmin && (
           <>
             <Button
               variant={suspended ? 'default' : 'destructive'}
@@ -642,7 +678,7 @@ export default function UserDetailPage() {
                   <PhotoGrid
                     urls={[hp.id_card_front, hp.id_card_back, hp.selfie_photo].filter(Boolean)}
                   />
-                  {hp.verification_status === 'pending' && (
+                  {hp.verification_status === 'pending' && !readOnlyAdmin && (
                     <div className="flex gap-2">
                       <Button
                         disabled={approveKyc.isPending}

@@ -1,19 +1,19 @@
 import {
+  BadRequestException,
   Controller,
   Get,
-  Post,
   Param,
-  UseGuards,
+  Post,
   Query,
-  BadRequestException,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { UserRole } from '@homemate/types';
 import { MatchingService } from './matching.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { UserRole } from '@homemate/types';
 
 @ApiTags('Matching')
 @ApiBearerAuth()
@@ -22,17 +22,36 @@ import { UserRole } from '@homemate/types';
 export class MatchingController {
   constructor(private readonly matchingService: MatchingService) {}
 
+  @Get('open-jobs')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: '[Admin] Danh sách đơn đang mở chưa có thợ để chạy ghép' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async listOpenJobs(@Query('limit') limit?: number) {
+    return this.matchingService.listOpenJobsForMatching(Number(limit) || 50);
+  }
+
+  @Get('history')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: '[Admin] Lịch sử các lần ghép thợ gần đây' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async getMatchingHistory(@Query('limit') limit?: number) {
+    return this.matchingService.getMatchingHistory(Number(limit) || 20);
+  }
+
   @Post('batch')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
+  @AdminAccess('write')
   @ApiOperation({
     summary:
       '[Admin/System] Khớp đơn tối ưu toàn cục bằng thuật toán Hungarian (Hungarian Algorithm)',
     description:
       'Giải bài toán phân bổ tối ưu N Thợ <-> M Đơn hàng trong O(N^3), tối đa hóa tổng lợi ích xã hội và giảm thiểu tối đa quãng đường di chuyển của tất cả thợ.',
   })
-  async matchBatchJobs() {
-    return this.matchingService.matchBatchJobs();
+  async matchBatchJobs(@CurrentUser() adminUser: any) {
+    return this.matchingService.matchBatchJobs(adminUser);
   }
 
   @Get('jobs/:jobId/optimal-helpers')

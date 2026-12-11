@@ -15,6 +15,7 @@ import { HelperProfile, HelperProfileDocument } from '../helpers/schemas/helper-
 import { JobStatus } from '@homemate/types';
 import { NOTIFICATION_TYPES } from '@homemate/constants';
 import { NotificationsService } from '../notifications/notifications.service';
+import { escapeRegexSafe, parseVnDateRange } from '../admin/admin-audit.service';
 import {
   computeCompletionRatePercent,
   computeHelperScore,
@@ -293,6 +294,34 @@ export class ReviewsService {
     return { deleted: true, id: reviewId };
   }
 
+  async bulkSetVisibility(reviewIds: string[], hidden: boolean) {
+    const validIds = [...new Set((reviewIds ?? []).filter(id => Types.ObjectId.isValid(id)))];
+    if (validIds.length === 0) {
+      throw new BadRequestException('Vui lòng chọn ít nhất một đánh giá hợp lệ');
+    }
+    if (validIds.length > 50) {
+      throw new BadRequestException('Chỉ được phép thao tác tối đa 50 đánh giá mỗi lần');
+    }
+
+    const objectIds = validIds.map(id => new Types.ObjectId(id));
+    const docs = await this.reviewModel
+      .find({ _id: { $in: objectIds } })
+      .select('_id helper_id')
+      .lean()
+      .exec();
+    const res = await this.reviewModel
+      .updateMany({ _id: { $in: objectIds } }, { $set: { is_hidden: hidden } })
+      .exec();
+
+    const helperIds = [...new Set(docs.map((d: any) => String(d.helper_id)).filter(Boolean))];
+    await Promise.all(helperIds.map(hid => this.syncHelperRating(hid).catch(() => undefined)));
+
+    return {
+      updated_count: res.modifiedCount ?? docs.length,
+      is_hidden: hidden,
+    };
+  }
+
   // ─── Get rating stats for a helper ────────────────────────────────────────
 
   async getHelperRatingStats(helperId: string) {
@@ -385,22 +414,70 @@ export class ReviewsService {
     page = 1,
     limit = 20,
     appealStatus?: string,
+    search?: string,
+    isHidden?: string,
+    from?: string,
+    to?: string,
   ) {
     const query: Record<string, unknown> = {};
     if (appealStatus === 'pending' || appealStatus === 'upheld' || appealStatus === 'rejected') {
       query['appeal_status'] = appealStatus;
     }
+    if (isHidden === 'true') query['is_hidden'] = true;
+    else if (isHidden === 'false') query['is_hidden'] = false;
+
     if (minRating || maxRating) {
       query['rating'] = {};
       if (minRating) (query['rating'] as Record<string, unknown>)['$gte'] = minRating;
       if (maxRating) (query['rating'] as Record<string, unknown>)['$lte'] = maxRating;
     }
+
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
+
+    if (search?.trim()) {
+      const q = search.trim();
+      const safe = escapeRegexSafe(q);
+      const orClauses: Record<string, unknown>[] = [
+        { comment: { $regex: safe, $options: 'i' } },
+        { helper_reply: { $regex: safe, $options: 'i' } },
+        { admin_reply: { $regex: safe, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(q)) {
+        const oid = new Types.ObjectId(q);
+        orClauses.push({ _id: oid }, { job_id: oid }, { customer_id: oid }, { helper_id: oid });
+      }
+      const UserModel = this.reviewModel.db?.models?.User;
+      if (UserModel) {
+        const matchedUsers = await UserModel.find({
+          $or: [
+            { full_name: { $regex: safe, $options: 'i' } },
+            { phone: { $regex: safe, $options: 'i' } },
+          ],
+        })
+          .select('_id')
+          .lean()
+          .exec()
+          .catch(() => []);
+        const uids = matchedUsers.map((u: any) => u._id);
+        if (uids.length > 0) {
+          orClauses.push({ customer_id: { $in: uids } }, { helper_id: { $in: uids } });
+        }
+      }
+      query['$or'] = orClauses;
+    }
+
     const skip = (page - 1) * limit;
     const [reviews, total] = await Promise.all([
       this.reviewModel
         .find(query)
-        .populate('customer_id', 'full_name avatar')
-        .populate('helper_id', 'full_name avatar')
+        .populate('customer_id', 'full_name phone avatar')
+        .populate('helper_id', 'full_name phone avatar')
         .sort({ created_at: -1 })
         .skip(skip)
         .limit(limit)

@@ -10,11 +10,13 @@ import {
   CardContent,
   CardHeader,
   EmptyState,
+  ErrorRetry,
   Loading,
   Pagination,
   Select,
 } from '@/components/ui';
 import { formatDateTime } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 interface FeedbackItem {
   _id: string;
@@ -31,18 +33,20 @@ interface FeedbackItem {
 }
 
 export default function FeedbackPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const qc = useQueryClient();
   const [status, setStatus] = useState('open');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['admin', 'feedback', { status, page }],
+    queryKey: ['admin', 'feedback', { status, page, limit }],
     queryFn: async () => {
       const res = await apiClient.get('/feedback/admin', {
         params: {
           status: status === 'all' ? undefined : status,
           page,
-          limit: 20,
+          limit,
         },
       });
       const resData = res.data.data;
@@ -68,7 +72,9 @@ export default function FeedbackPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Góp ý ứng dụng</h1>
           <p className="text-sm text-muted-foreground">
-            Ý kiến phản hồi và đóng góp từ khách hàng và thợ ({data?.total ?? 0} góp ý)
+            {isLoading
+              ? 'Ý kiến phản hồi và đóng góp từ khách hàng và thợ (đang tải...)'
+              : `Ý kiến phản hồi và đóng góp từ khách hàng và thợ (${(data?.total ?? 0).toLocaleString('vi-VN')} góp ý)`}
           </p>
         </div>
         <div className="w-48">
@@ -98,12 +104,7 @@ export default function FeedbackPage() {
           <Loading />
         </div>
       ) : isError ? (
-        <div className="py-12 text-center space-y-3">
-          <p className="text-destructive font-medium">Không thể tải danh sách góp ý.</p>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            Tải lại
-          </Button>
-        </div>
+        <ErrorRetry message="Không thể tải danh sách góp ý." onRetry={() => refetch()} />
       ) : !items.length ? (
         <Card>
           <CardContent className="pt-6">
@@ -140,7 +141,7 @@ export default function FeedbackPage() {
                 </CardHeader>
                 <CardContent className="py-3 px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <p className="text-sm whitespace-pre-wrap break-words flex-1">{item.message}</p>
-                  {item.status === 'open' && (
+                  {item.status === 'open' && !readOnlyAdmin && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -156,9 +157,17 @@ export default function FeedbackPage() {
             );
           })}
 
-          {data && data.total_pages > 1 && (
-            <Pagination page={page} totalPages={data.total_pages} onPageChange={setPage} />
-          )}
+          <Pagination
+            page={page}
+            totalPages={data?.total_pages ?? 1}
+            total={data?.total}
+            limit={limit}
+            onLimitChange={nextLimit => {
+              setLimit(nextLimit);
+              setPage(1);
+            }}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </div>

@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  ErrorRetry,
   Input,
   Loading,
   Select,
@@ -28,6 +29,7 @@ import {
   TableRow,
 } from '@/components/ui';
 import { formatVND } from '@/lib/utils';
+import { useIsReadOnlyAdmin } from '@/stores/auth.store';
 
 type Draft = {
   id?: string;
@@ -71,6 +73,7 @@ const errorMessage = (err: unknown) => {
 };
 
 export default function ServicesPage() {
+  const readOnlyAdmin = useIsReadOnlyAdmin();
   const { data: services, isLoading, isError, refetch } = useAdminServices();
   const { data: categories } = useServiceCategories();
   const save = useSaveService();
@@ -144,9 +147,11 @@ export default function ServicesPage() {
             Bật/tắt dịch vụ, chỉnh khoảng giá và phí nền tảng áp dụng cho báo giá mới
           </p>
         </div>
-        <Button onClick={() => setDraft({ ...EMPTY, category_id: categories?.[0]?._id ?? '' })}>
-          + Thêm dịch vụ
-        </Button>
+        {!readOnlyAdmin && (
+          <Button onClick={() => setDraft({ ...EMPTY, category_id: categories?.[0]?._id ?? '' })}>
+            + Thêm dịch vụ
+          </Button>
+        )}
       </div>
 
       {draft && (
@@ -294,12 +299,7 @@ export default function ServicesPage() {
         {isLoading ? (
           <Loading />
         ) : isError ? (
-          <div className="p-8 text-center space-y-3">
-            <p className="text-destructive font-medium">Không thể tải danh sách dịch vụ</p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              Tải lại
-            </Button>
-          </div>
+          <ErrorRetry message="Không thể tải danh sách dịch vụ" onRetry={() => refetch()} />
         ) : !services?.length ? (
           <EmptyState message="Chưa có dịch vụ nào" />
         ) : (
@@ -354,24 +354,26 @@ export default function ServicesPage() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" onClick={() => edit(s)}>
-                        Sửa
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={s.status === 'active' ? 'ghost' : 'secondary'}
-                        disabled={toggle.isPending}
-                        onClick={() =>
-                          toggle.mutate({
-                            id: s._id,
-                            status: s.status === 'active' ? 'inactive' : 'active',
-                          })
-                        }
-                      >
-                        {s.status === 'active' ? 'Tắt' : 'Bật'}
-                      </Button>
-                    </div>
+                    {!readOnlyAdmin && (
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="outline" onClick={() => edit(s)}>
+                          Sửa
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={s.status === 'active' ? 'ghost' : 'secondary'}
+                          disabled={toggle.isPending}
+                          onClick={() =>
+                            toggle.mutate({
+                              id: s._id,
+                              status: s.status === 'active' ? 'inactive' : 'active',
+                            })
+                          }
+                        >
+                          {s.status === 'active' ? 'Tắt' : 'Bật'}
+                        </Button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

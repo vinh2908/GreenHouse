@@ -301,22 +301,110 @@ export function Loading() {
   );
 }
 
+// ─── Error Retry ──────────────────────────────────────────────────────────────
+
+export function ErrorRetry({
+  message = 'Không thể tải dữ liệu từ máy chủ. Vui lòng thử lại.',
+  onRetry,
+}: {
+  message?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 px-4 text-center space-y-3">
+      <p className="text-sm text-destructive font-medium">{message}</p>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Thử lại
+        </Button>
+      )}
+    </div>
+  );
+}
+
 // ─── Pagination ───────────────────────────────────────────────────────────────
 
 interface PaginationProps {
   page: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  total?: number;
+  limit?: number;
+  onLimitChange?: (limit: number) => void;
+  pageSizeOptions?: number[];
 }
 
-export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
-  if (totalPages <= 1) return null;
+export function Pagination({
+  page,
+  totalPages,
+  onPageChange,
+  total,
+  limit,
+  onLimitChange,
+  pageSizeOptions = [20, 50, 100],
+}: PaginationProps) {
+  const safeTotalPages = Math.max(1, totalPages || 1);
+  if (safeTotalPages <= 1 && !onLimitChange && total === undefined) return null;
+
+  const handleJump = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const raw = Number(form.get('jumpPage'));
+    if (!Number.isFinite(raw)) return;
+    const target = Math.min(safeTotalPages, Math.max(1, Math.trunc(raw)));
+    if (target !== page) onPageChange(target);
+  };
+
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t">
-      <p className="text-sm text-muted-foreground">
-        Trang {page} / {totalPages}
-      </p>
-      <div className="flex gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-sm">
+      <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+        <span>
+          {typeof total === 'number' ? `Tổng cộng ${total.toLocaleString('vi-VN')} bản ghi · ` : ''}
+          Trang {page} / {safeTotalPages}
+        </span>
+        {onLimitChange && typeof limit === 'number' && (
+          <label className="flex items-center gap-1.5 text-xs">
+            <span>Hiển thị</span>
+            <select
+              value={limit}
+              onChange={e => onLimitChange(Number(e.target.value))}
+              className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+            >
+              {pageSizeOptions.map(opt => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+            <span>dòng/trang</span>
+          </label>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {safeTotalPages > 2 && (
+          <form onSubmit={handleJump} className="flex items-center gap-1 mr-1">
+            <label className="text-xs text-muted-foreground" htmlFor="pagination-jump-input">
+              Tới trang
+            </label>
+            <input
+              id="pagination-jump-input"
+              name="jumpPage"
+              type="number"
+              min={1}
+              max={safeTotalPages}
+              defaultValue={page}
+              key={page}
+              className="h-8 w-14 rounded-md border border-input bg-background px-2 text-xs text-center"
+            />
+            <Button type="submit" variant="outline" size="sm">
+              Đi
+            </Button>
+          </form>
+        )}
+        <Button variant="outline" size="sm" onClick={() => onPageChange(1)} disabled={page <= 1}>
+          Đầu
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -329,9 +417,17 @@ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) 
           variant="outline"
           size="sm"
           onClick={() => onPageChange(page + 1)}
-          disabled={page >= totalPages}
+          disabled={page >= safeTotalPages}
         >
           Sau
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onPageChange(safeTotalPages)}
+          disabled={page >= safeTotalPages}
+        >
+          Cuối
         </Button>
       </div>
     </div>

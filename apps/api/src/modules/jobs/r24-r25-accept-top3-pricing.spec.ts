@@ -186,10 +186,38 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
 
     it('4+ helpers -> takes top 3 by score only, drops 4th+, returns [3rd=standard, 2nd=plus, 1st=premium]', () => {
       const top3 = pickTop3ByTier([
-        { helper_id: 'h50', tier: 'standard', score: 50, distance_km: 5, rating: 4.0, completed_jobs: 1 },
-        { helper_id: 'h92', tier: 'premium', score: 92, distance_km: 1, rating: 5.0, completed_jobs: 20 },
-        { helper_id: 'h71', tier: 'plus', score: 71, distance_km: 2, rating: 4.8, completed_jobs: 10 },
-        { helper_id: 'h85', tier: 'premium', score: 85, distance_km: 1.5, rating: 4.9, completed_jobs: 15 },
+        {
+          helper_id: 'h50',
+          tier: 'standard',
+          score: 50,
+          distance_km: 5,
+          rating: 4.0,
+          completed_jobs: 1,
+        },
+        {
+          helper_id: 'h92',
+          tier: 'premium',
+          score: 92,
+          distance_km: 1,
+          rating: 5.0,
+          completed_jobs: 20,
+        },
+        {
+          helper_id: 'h71',
+          tier: 'plus',
+          score: 71,
+          distance_km: 2,
+          rating: 4.8,
+          completed_jobs: 10,
+        },
+        {
+          helper_id: 'h85',
+          tier: 'premium',
+          score: 85,
+          distance_km: 1.5,
+          rating: 4.9,
+          completed_jobs: 15,
+        },
       ]);
       expect(top3.map(h => ({ id: h.helper_id, tier: h.tier }))).toEqual([
         { id: 'h71', tier: 'standard' },
@@ -234,8 +262,8 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
     });
   });
 
-  describe('AdminExportService 10-sheet Excel generation', () => {
-    it('creates valid .xlsx workbook with all 10 required Vietnamese sheets and numeric currency cells', async () => {
+  describe('AdminExportService 8-sheet Excel generation', () => {
+    it('creates valid .xlsx workbook with all 8 required Vietnamese sheets and numeric currency cells', async () => {
       const svc = new AdminExportService(
         {} as any,
         {} as any,
@@ -297,7 +325,7 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       expect(jobSheet.getRow(4).getCell(3).value).toBe('Dọn dẹp nhà cửa định kỳ');
       expect(typeof jobSheet.getRow(4).getCell(8).value).toBe('number');
       expect(jobSheet.getRow(4).getCell(8).value).toBe(292500);
-      expect(jobSheet.getRow(4).getCell(8).numFmt).toBe('#,##0');
+      expect(jobSheet.getRow(4).getCell(8).numFmt).toBe('#,##0" ₫"');
     });
   });
 
@@ -390,7 +418,11 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
         location: { coordinates: [108.183, 16.055] },
         cancellation_timestamps: [],
       });
-      const mkSvc = (acceptIds: Types.ObjectId[], profiles: any[], distById: Record<string, number>) => {
+      const mkSvc = (
+        acceptIds: Types.ObjectId[],
+        profiles: any[],
+        distById: Record<string, number>,
+      ) => {
         const jobDoc: any = {
           _id: jobId,
           customer_id: customerId,
@@ -399,14 +431,26 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
           preferred_time_start: '09:00',
           estimated_duration: 3,
           address: { location: { coordinates: [108.185, 16.056] } },
-          acceptances: acceptIds.map(id => ({ helper_id: id, status: 'active', accepted_at: new Date() })),
+          acceptances: acceptIds.map(id => ({
+            helper_id: id,
+            status: 'active',
+            accepted_at: new Date(),
+          })),
           save: jest.fn().mockResolvedValue(undefined),
         };
         const svc: any = Object.create(JobsService.prototype);
         svc.jobModel = {
           findById: jest.fn(() => q(jobDoc)),
           findOne: jest.fn(() => q(null)),
-          findOneAndUpdate: jest.fn(() => q({ ...jobDoc, status: JobStatus.CONFIRMED, helper_id: h2, events: [], save: jest.fn().mockResolvedValue(undefined) })),
+          findOneAndUpdate: jest.fn(() =>
+            q({
+              ...jobDoc,
+              status: JobStatus.CONFIRMED,
+              helper_id: h2,
+              events: [],
+              save: jest.fn().mockResolvedValue(undefined),
+            }),
+          ),
           updateOne: jest.fn(() => q({ modifiedCount: 1 })),
         };
         svc.userModel = { findById: jest.fn(() => q({ is_verified: true })) };
@@ -423,9 +467,16 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
           getOrCreateConversation: jest.fn().mockResolvedValue({}),
         };
         svc.routingService = {
-          getRoutesBatch: jest.fn().mockResolvedValue(
-            new Map(Object.entries(distById).map(([id, d]) => [id, { distance_km: d, estimated_minutes: 3 }])),
-          ),
+          getRoutesBatch: jest
+            .fn()
+            .mockResolvedValue(
+              new Map(
+                Object.entries(distById).map(([id, d]) => [
+                  id,
+                  { distance_km: d, estimated_minutes: 3 },
+                ]),
+              ),
+            ),
         };
         svc.haversineKm = jest.fn(() => 0.5);
         svc.checkHelperScheduleConflict = jest.fn().mockResolvedValue(undefined);
@@ -441,11 +492,7 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
       };
 
       // 1 helper (Vinh ~71đ): Thường 600.000đ
-      const s1 = mkSvc(
-        [h1],
-        [mkProfile(h1, 'Nguyễn Văn Vinh', 5.0, 22)],
-        { [String(h1)]: 0.5 },
-      );
+      const s1 = mkSvc([h1], [mkProfile(h1, 'Nguyễn Văn Vinh', 5.0, 22)], { [String(h1)]: 0.5 });
       const r1 = await s1.svc.getTopHelpersForJob(String(jobId), String(customerId), 'customer');
       expect(r1.helpers.map((h: any) => [h.full_name, h.tier, h.total_price])).toEqual([
         ['Nguyễn Văn Vinh', 'standard', 600000],
@@ -481,11 +528,12 @@ describe('R24+R25 Formula Pricing & Top 3 Ranking & Deprecated Quotes & Admin Ex
         mkProfile(h3, 'H-Top', 5.0, 30),
         mkProfile(h4, 'H-4th', 1.0, 0),
       ];
-      const s4 = mkSvc(
-        [h1, h2, h3, h4],
-        p4,
-        { [String(h1)]: 1.0, [String(h2)]: 2.0, [String(h3)]: 0.5, [String(h4)]: 12.0 },
-      );
+      const s4 = mkSvc([h1, h2, h3, h4], p4, {
+        [String(h1)]: 1.0,
+        [String(h2)]: 2.0,
+        [String(h3)]: 0.5,
+        [String(h4)]: 12.0,
+      });
       const r4 = await s4.svc.getTopHelpersForJob(String(jobId), String(customerId), 'customer');
       expect(r4.helpers).toHaveLength(3);
       expect(r4.helpers.map((h: any) => h.tier)).toEqual(['standard', 'plus', 'premium']);

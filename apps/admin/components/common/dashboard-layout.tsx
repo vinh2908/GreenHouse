@@ -23,6 +23,8 @@ import {
   GitMerge,
   MessageSquare,
   Scale,
+  History,
+  Settings,
   Menu,
   X,
 } from 'lucide-react';
@@ -48,6 +50,8 @@ const navItems = [
   { href: '/feedback', label: 'Góp ý', icon: MessageSquare },
   { href: '/analytics', label: 'Thống kê & Báo cáo', icon: BarChart3 },
   { href: '/notifications', label: 'Gửi thông báo', icon: Megaphone },
+  { href: '/audit-logs', label: 'Nhật ký hệ thống', icon: History },
+  { href: '/settings', label: 'Cài đặt hệ thống', icon: Settings },
 ];
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -129,6 +133,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center justify-between">
             <div className="min-w-0">
               <p className="text-sm font-bold truncate">{user?.full_name || 'Admin System'}</p>
+              {user?.admin_access_level === 'read_only' && (
+                <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-800">
+                  Chỉ xem (Read-only)
+                </span>
+              )}
               {user?.phone ? (
                 <p className="text-xs text-muted-foreground truncate">{user.phone}</p>
               ) : user?.email ? (

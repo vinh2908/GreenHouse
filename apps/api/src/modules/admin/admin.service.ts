@@ -71,6 +71,7 @@ import {
   computeNetPaidAmount,
   toVnDateString,
 } from '../jobs/jobs.service';
+import { AdminActor, AdminAuditService, parseVnDateRange } from './admin-audit.service';
 
 const ADMIN_JOB_STATUS_TRANSITIONS: Record<string, string[]> = {
   [JobStatus.DRAFT]: [JobStatus.OPEN, JobStatus.CANCELLED],
@@ -149,6 +150,8 @@ export class AdminService {
     @Optional()
     @InjectModel(Service.name)
     private serviceModel?: Model<ServiceDocument>,
+    @Optional()
+    private readonly adminAuditService?: AdminAuditService,
   ) {}
 
   // ─── Users ────────────────────────────────────────────────────────────────
@@ -161,12 +164,47 @@ export class AdminService {
     type?: string,
     userId?: string,
     grouped = false,
+    source?: string,
+    search?: string,
   ) {
+    const buildSourceOrSearchFilter = (stage: Record<string, unknown>) => {
+      const andClauses: Record<string, unknown>[] = [];
+      if (source === 'admin') {
+        andClauses.push({
+          $or: [
+            { 'data.source': 'admin' },
+            { 'data.broadcast_batch_id': { $exists: true, $ne: null } },
+          ],
+        });
+      } else if (source === 'auto') {
+        andClauses.push({ 'data.source': { $ne: 'admin' } });
+        andClauses.push({
+          $or: [
+            { 'data.broadcast_batch_id': { $exists: false } },
+            { 'data.broadcast_batch_id': null },
+          ],
+        });
+      }
+      if (search?.trim()) {
+        const safe = escapeRegex(search.trim());
+        andClauses.push({
+          $or: [
+            { title: { $regex: safe, $options: 'i' } },
+            { body: { $regex: safe, $options: 'i' } },
+          ],
+        });
+      }
+      if (andClauses.length > 0) {
+        stage['$and'] = andClauses;
+      }
+    };
+
     if (grouped) {
       const matchStage: Record<string, unknown> = {};
-      if (type) matchStage['type'] = type;
-      else matchStage['type'] = NOTIFICATION_TYPES.SYSTEM;
+      if (type && type !== 'all') matchStage['type'] = type;
+      else if (!type) matchStage['type'] = NOTIFICATION_TYPES.SYSTEM;
       if (userId) matchStage['user_id'] = new Types.ObjectId(userId);
+      buildSourceOrSearchFilter(matchStage);
 
       const pipeline: any[] = [
         { $match: matchStage },
@@ -189,6 +227,13 @@ export class AdminService {
             type: { $first: '$type' },
             created_at: { $first: '$created_at' },
             recipient_count: { $sum: 1 },
+            broadcast_batch_id: { $first: '$data.broadcast_batch_id' },
+            data_source: { $first: '$data.source' },
+            audience: { $first: '$data.audience' },
+            target_user_id: { $first: '$data.target_user_id' },
+            target_user_name: { $first: '$data.target_user_name' },
+            target_user_phone: { $first: '$data.target_user_phone' },
+            first_user_id: { $first: '$user_id' },
           },
         },
         { $sort: { created_at: -1 } },
@@ -204,15 +249,49 @@ export class AdminService {
       const total = aggResult[0]?.metadata[0]?.total || 0;
       const data = aggResult[0]?.data || [];
 
+      const singleIds = data
+        .filter((d: any) => d.recipient_count === 1 && !d.target_user_name && d.first_user_id)
+        .map((d: any) => d.first_user_id);
+      const singleUsersMap = new Map<string, { full_name: string; phone: string }>();
+      if (singleIds.length > 0 && this.userModel?.find) {
+        const users = await this.userModel
+          .find({ _id: { $in: singleIds } })
+          .select('full_name phone')
+          .lean()
+          .exec()
+          .catch(() => []);
+        for (const u of users as any[]) {
+          singleUsersMap.set(String(u._id), { full_name: u.full_name, phone: u.phone });
+        }
+      }
+
       return {
-        notifications: data.map((d: any) => ({
-          _id: String(d._id),
-          title: d.title,
-          body: d.body,
-          type: d.type,
-          recipient_count: d.recipient_count,
-          created_at: d.created_at,
-        })),
+        notifications: data.map((d: any) => {
+          const isAdminSent = d.data_source === 'admin' || Boolean(d.broadcast_batch_id);
+          const resolvedSingle =
+            d.recipient_count === 1 ? (singleUsersMap.get(String(d.first_user_id)) ?? null) : null;
+          const targetName = d.target_user_name || resolvedSingle?.full_name;
+          const targetPhone = d.target_user_phone || resolvedSingle?.phone;
+          const audience =
+            d.audience || (d.recipient_count === 1 ? 'user' : isAdminSent ? 'all' : 'auto');
+          return {
+            _id: String(d._id),
+            title: d.title,
+            body: d.body,
+            type: d.type,
+            source: isAdminSent ? 'admin' : 'auto',
+            audience,
+            target_user: targetName
+              ? {
+                  _id: String(d.target_user_id || d.first_user_id || ''),
+                  full_name: targetName,
+                  phone: targetPhone || '',
+                }
+              : null,
+            recipient_count: d.recipient_count,
+            created_at: d.created_at,
+          };
+        }),
         total,
         page,
         limit,
@@ -221,8 +300,9 @@ export class AdminService {
     }
 
     const query: Record<string, unknown> = {};
-    if (type) query['type'] = type;
+    if (type && type !== 'all') query['type'] = type;
     if (userId) query['user_id'] = new Types.ObjectId(userId);
+    buildSourceOrSearchFilter(query);
     const [rows, total] = await Promise.all([
       this.notificationModel
         .find(query)
@@ -237,13 +317,29 @@ export class AdminService {
     return { notifications: rows, total, page, limit, total_pages: Math.ceil(total / limit) };
   }
 
-  async getUsers(search?: string, status?: string, page = 1, limit = 20) {
+  async getUsers(
+    search?: string,
+    status?: string,
+    page = 1,
+    limit = 20,
+    role?: string,
+    from?: string,
+    to?: string,
+  ) {
     const query: Record<string, unknown> = {};
     if (status === 'deleted') {
       query['is_deleted'] = true;
     } else {
       query['is_deleted'] = false;
       if (status) query['status'] = status;
+    }
+    if (role) query['roles'] = role;
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
     }
     if (search?.trim()) {
       const safeSearch = escapeRegex(search.trim());
@@ -381,8 +477,8 @@ export class AdminService {
     };
   }
 
-  async suspendUser(id: string, reason?: string): Promise<UserDocument> {
-    const target = await this.userModel.findById(id).select('roles').exec();
+  async suspendUser(id: string, reason?: string, actor?: AdminActor): Promise<UserDocument> {
+    const target = await this.userModel.findById(id).select('roles full_name phone status').exec();
     if (!target) throw new NotFoundException('Người dùng không tồn tại');
     if (target.roles?.includes(UserRole.ADMIN)) {
       throw new BadRequestException('Không thể khóa tài khoản quản trị viên');
@@ -400,10 +496,138 @@ export class AdminService {
     await this.helperModel
       .updateOne({ user_id: user._id }, { status: HelperStatus.OFFLINE })
       .exec();
+    await this.adminAuditService?.record({
+      actor,
+      action: 'user.suspend',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: `${user.full_name} (${user.phone})`,
+      beforeSummary: { status: target.status },
+      afterSummary: { status: UserStatus.SUSPENDED, suspension_reason: reason ?? '' },
+      note: reason,
+    });
     return user;
   }
 
-  async activateUser(id: string): Promise<UserDocument> {
+  async bulkSuspendUsers(userIds: string[], reason?: string, actor?: AdminActor) {
+    const uniqueIds = [...new Set((userIds ?? []).filter(id => Types.ObjectId.isValid(id)))];
+    if (uniqueIds.length === 0) {
+      throw new BadRequestException('Vui lòng chọn ít nhất một tài khoản hợp lệ');
+    }
+    if (uniqueIds.length > 50) {
+      throw new BadRequestException('Chỉ được phép đình chỉ tối đa 50 tài khoản mỗi lần');
+    }
+
+    const targets = await this.userModel
+      .find({ _id: { $in: uniqueIds.map(id => new Types.ObjectId(id)) } })
+      .select('_id full_name phone roles status is_deleted')
+      .lean()
+      .exec();
+
+    const eligible = targets.filter(
+      u => !u.roles?.includes(UserRole.ADMIN) && !u.is_deleted && u.status !== UserStatus.SUSPENDED,
+    );
+    const skipped = targets.length - eligible.length;
+    const eligibleIds = eligible.map(u => u._id);
+
+    if (eligibleIds.length > 0) {
+      await this.userModel
+        .updateMany(
+          { _id: { $in: eligibleIds } },
+          {
+            $set: {
+              status: UserStatus.SUSPENDED,
+              suspension_reason: reason?.trim() || 'Đình chỉ hàng loạt bởi quản trị viên',
+              suspended_at: new Date(),
+            },
+          },
+        )
+        .exec();
+      await this.helperModel
+        .updateMany({ user_id: { $in: eligibleIds } }, { $set: { status: HelperStatus.OFFLINE } })
+        .exec();
+    }
+
+    await this.adminAuditService?.record({
+      actor,
+      action: 'users.bulk_suspend',
+      targetType: 'user',
+      targetId: eligibleIds.map(String).join(','),
+      targetLabel: `Đình chỉ hàng loạt ${eligibleIds.length} tài khoản`,
+      beforeSummary: { selected: uniqueIds.length },
+      afterSummary: {
+        suspended_count: eligibleIds.length,
+        skipped_count: skipped,
+        users: eligible.map(u => `${u.full_name} (${u.phone})`),
+      },
+      note: reason,
+    });
+
+    return {
+      suspended_count: eligibleIds.length,
+      skipped_count: skipped,
+    };
+  }
+
+  async setAdminAccessLevel(
+    id: string,
+    level: 'full' | 'read_only',
+    actor?: AdminActor,
+  ): Promise<UserDocument> {
+    if (level !== 'full' && level !== 'read_only') {
+      throw new BadRequestException('Quyền quản trị phải là "full" hoặc "read_only"');
+    }
+    const actorId = actor?.sub ?? actor?.userId;
+    if (actorId && String(actorId) === String(id) && level === 'read_only') {
+      throw new BadRequestException('Không thể tự hạ quyền tài khoản đang đăng nhập xuống chỉ đọc');
+    }
+
+    const target = await this.userModel.findById(id).exec();
+    if (!target) throw new NotFoundException('Người dùng không tồn tại');
+    if (!target.roles?.includes(UserRole.ADMIN)) {
+      throw new BadRequestException('Tài khoản này không có vai trò quản trị viên');
+    }
+
+    const beforeLevel = (target as any).admin_access_level === 'read_only' ? 'read_only' : 'full';
+    if (beforeLevel === 'full' && level === 'read_only') {
+      const otherFullCount = await this.userModel
+        .countDocuments({
+          _id: { $ne: target._id },
+          roles: UserRole.ADMIN,
+          is_deleted: false,
+          status: { $ne: UserStatus.SUSPENDED },
+          admin_access_level: { $ne: 'read_only' },
+        })
+        .exec();
+      if (otherFullCount < 1) {
+        throw new BadRequestException(
+          'Hệ thống phải còn ít nhất một tài khoản quản trị toàn quyền',
+        );
+      }
+    }
+
+    (target as any).admin_access_level = level;
+    const saved = await target.save();
+
+    await this.adminAuditService?.record({
+      actor,
+      action: 'user.admin_level',
+      targetType: 'user',
+      targetId: String(target._id),
+      targetLabel: `${target.full_name} (${target.phone})`,
+      beforeSummary: { admin_access_level: beforeLevel },
+      afterSummary: { admin_access_level: level },
+    });
+
+    return saved;
+  }
+
+  async activateUser(id: string, actor?: AdminActor): Promise<UserDocument> {
+    const beforeUser = await this.userModel
+      .findById(id)
+      .select('status full_name phone')
+      .lean()
+      .exec();
     const user = await this.userModel
       .findByIdAndUpdate(
         id,
@@ -432,14 +656,27 @@ export class AdminService {
       }
     }
 
+    await this.adminAuditService?.record({
+      actor,
+      action: 'user.activate',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: `${user.full_name} (${user.phone})`,
+      beforeSummary: { status: beforeUser?.status ?? null },
+      afterSummary: { status: UserStatus.ACTIVE },
+    });
+
     return user;
   }
 
   // B107: xoá mềm — không xoá cứng, không xoá admin khác. Người đã xoá không
   // đăng nhập được (findByPhone/findByEmail lọc is_deleted: false). Hồ sơ thợ
   // (nếu có) cũng được đánh dấu deleted_at để không còn được đếm (B83).
-  async deleteUser(id: string): Promise<UserDocument> {
-    const target = await this.userModel.findById(id).select('roles is_deleted').exec();
+  async deleteUser(id: string, actor?: AdminActor): Promise<UserDocument> {
+    const target = await this.userModel
+      .findById(id)
+      .select('roles is_deleted full_name phone status')
+      .exec();
     if (!target) throw new NotFoundException('Người dùng không tồn tại');
     if (target.roles?.includes(UserRole.ADMIN)) {
       throw new BadRequestException('Không thể xóa tài khoản quản trị viên');
@@ -456,11 +693,25 @@ export class AdminService {
     await this.helperModel
       .updateOne({ user_id: user._id }, { status: HelperStatus.OFFLINE, deleted_at: new Date() })
       .exec();
+    await this.adminAuditService?.record({
+      actor,
+      action: 'user.delete',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: `${user.full_name} (${user.phone})`,
+      beforeSummary: { is_deleted: false, status: target.status },
+      afterSummary: { is_deleted: true, status: UserStatus.SUSPENDED },
+    });
     return user;
   }
 
   // B107: khôi phục tài khoản đã xoá mềm.
-  async restoreUser(id: string): Promise<UserDocument> {
+  async restoreUser(id: string, actor?: AdminActor): Promise<UserDocument> {
+    const beforeUser = await this.userModel
+      .findById(id)
+      .select('is_deleted status full_name phone')
+      .lean()
+      .exec();
     const user = await this.userModel
       .findByIdAndUpdate(
         id,
@@ -470,17 +721,70 @@ export class AdminService {
       .exec();
     if (!user) throw new NotFoundException('Người dùng không tồn tại');
     await this.helperModel.updateOne({ user_id: user._id }, { $unset: { deleted_at: 1 } }).exec();
+    await this.adminAuditService?.record({
+      actor,
+      action: 'user.restore',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: `${user.full_name} (${user.phone})`,
+      beforeSummary: {
+        is_deleted: beforeUser?.is_deleted ?? true,
+        status: beforeUser?.status ?? null,
+      },
+      afterSummary: { is_deleted: false, status: UserStatus.ACTIVE },
+    });
     return user;
   }
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
 
-  async getHelpers(search?: string, verificationStatus?: string, page = 1, limit = 20) {
-    const query: Record<string, unknown> = {};
-    if (verificationStatus) query['verification_status'] = verificationStatus;
+  private async getActiveNonDeletedUserIds(search?: string): Promise<Types.ObjectId[] | null> {
+    if (!this.userModel?.find) return null;
+    try {
+      const userQuery: Record<string, unknown> = { is_deleted: false };
+      if (search?.trim()) {
+        const safeSearch = escapeRegex(search.trim());
+        userQuery['$or'] = [
+          { full_name: { $regex: safeSearch, $options: 'i' } },
+          { phone: { $regex: safeSearch, $options: 'i' } },
+        ];
+      }
+      const queryObj = this.userModel.find(userQuery);
+      if (typeof queryObj?.select !== 'function') return null;
+      const rows = await queryObj.select('_id').lean().exec();
+      return (rows || []).map((u: any) => u._id);
+    } catch {
+      return null;
+    }
+  }
 
-    // P2-17: Nếu tìm kiếm, query trước user_id để đếm total và phân trang chính xác
-    if (search?.trim() && this.userModel?.find) {
+  async getHelpers(
+    search?: string,
+    verificationStatus?: string,
+    page = 1,
+    limit = 20,
+    onlineStatus?: string,
+    from?: string,
+    to?: string,
+  ) {
+    const query: Record<string, unknown> = { deleted_at: null };
+    if (verificationStatus) query['verification_status'] = verificationStatus;
+    if (onlineStatus) query['status'] = onlineStatus;
+
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
+
+    // Thống nhất nguồn đếm thợ với Dashboard (countActiveHelpers): chỉ đếm hồ sơ chưa xoá mềm
+    // và gắn với user chưa xoá (is_deleted: false), tránh lệch 361 vs 362.
+    const activeUserIds = await this.getActiveNonDeletedUserIds(search);
+    if (activeUserIds !== null) {
+      query['user_id'] = { $in: activeUserIds };
+    } else if (search?.trim() && this.userModel?.find) {
       const safeSearch = escapeRegex(search.trim());
       const matchingUsers = await this.userModel
         .find({
@@ -502,7 +806,7 @@ export class AdminService {
         .find(query)
         .populate({
           path: 'user_id',
-          select: 'full_name phone email avatar status',
+          select: 'full_name phone email avatar status is_deleted',
         })
         .sort({ created_at: -1 })
         .skip(skip)
@@ -544,7 +848,7 @@ export class AdminService {
     };
   }
 
-  async approveKyc(userId: string): Promise<any> {
+  async approveKyc(userId: string, actor?: AdminActor): Promise<any> {
     const query = Types.ObjectId.isValid(userId)
       ? { $or: [{ user_id: new Types.ObjectId(userId) }, { _id: new Types.ObjectId(userId) }] }
       : { user_id: userId };
@@ -564,6 +868,7 @@ export class AdminService {
       );
     }
 
+    const prevStatus = profile.verification_status;
     profile.verification_status = VerificationStatus.APPROVED;
     profile.verified_at = new Date();
     const saved = await profile.save();
@@ -573,11 +878,30 @@ export class AdminService {
       title: 'Hồ sơ e-KYC đã được duyệt',
       body: 'Bạn đã có thể bật trạng thái sẵn sàng và gửi báo giá cho khách hàng.',
     });
+    const targetUser = this.userModel?.findById
+      ? await this.userModel
+          .findById(profile.user_id)
+          .select('full_name phone')
+          .lean()
+          .exec()
+          .catch(() => null)
+      : null;
+    await this.adminAuditService?.record({
+      actor,
+      action: 'kyc.approve',
+      targetType: 'helper',
+      targetId: String(profile.user_id),
+      targetLabel: targetUser
+        ? `${targetUser.full_name} (${targetUser.phone})`
+        : String(profile.user_id),
+      beforeSummary: { verification_status: prevStatus },
+      afterSummary: { verification_status: VerificationStatus.APPROVED },
+    });
     // G4 (F8): che số tài khoản như HelpersService — không trả số đầy đủ.
     return maskHelperBankAccount(saved);
   }
 
-  async rejectKyc(userId: string, reason: string): Promise<any> {
+  async rejectKyc(userId: string, reason: string, actor?: AdminActor): Promise<any> {
     const query = Types.ObjectId.isValid(userId)
       ? { $or: [{ user_id: new Types.ObjectId(userId) }, { _id: new Types.ObjectId(userId) }] }
       : { user_id: userId };
@@ -589,6 +913,7 @@ export class AdminService {
         'Hồ sơ không ở trạng thái chờ duyệt (PENDING), không thể từ chối',
       );
     }
+    const prevStatus = profile.verification_status;
     profile.verification_status = VerificationStatus.REJECTED;
     profile.rejection_reason = reason;
     // A helper who loses verification must stop receiving jobs and SOS broadcasts.
@@ -602,24 +927,83 @@ export class AdminService {
       // B104: bấm thông báo mở đúng màn nộp lại e-KYC
       payload: { screen: 'kyc', route: '/kyc', reason },
     });
+    const targetUser = this.userModel?.findById
+      ? await this.userModel
+          .findById(profile.user_id)
+          .select('full_name phone')
+          .lean()
+          .exec()
+          .catch(() => null)
+      : null;
+    await this.adminAuditService?.record({
+      actor,
+      action: 'kyc.reject',
+      targetType: 'helper',
+      targetId: String(profile.user_id),
+      targetLabel: targetUser
+        ? `${targetUser.full_name} (${targetUser.phone})`
+        : String(profile.user_id),
+      beforeSummary: { verification_status: prevStatus },
+      afterSummary: { verification_status: VerificationStatus.REJECTED, rejection_reason: reason },
+      note: reason,
+    });
     // G4 (F8): che số tài khoản như HelpersService — không trả số đầy đủ.
     return maskHelperBankAccount(saved);
   }
 
   // ─── Jobs ─────────────────────────────────────────────────────────────────
 
-  async getJobs(status?: string, search?: string, page = 1, limit = 20, atRisk?: boolean) {
+  async getJobs(
+    status?: string,
+    search?: string,
+    page = 1,
+    limit = 20,
+    atRisk?: boolean,
+    from?: string,
+    to?: string,
+  ) {
     const query: Record<string, unknown> = {};
     if (status) query['status'] = status;
     // R7 watchdog: at_risk=true chỉ lấy đơn đang mang cờ nguy cơ kẹt.
     if (atRisk) query['at_risk_flags'] = { $exists: true, $ne: [] };
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const createdAt: Record<string, Date> = {};
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+      query['created_at'] = createdAt;
+    }
     if (search?.trim()) {
-      const safeSearch = escapeRegex(search.trim());
-      query['$or'] = [
+      const q = search.trim();
+      const safeSearch = escapeRegex(q);
+      const orClauses: Record<string, unknown>[] = [
         { title: { $regex: safeSearch, $options: 'i' } },
         { 'address.city': { $regex: safeSearch, $options: 'i' } },
         { 'address.district': { $regex: safeSearch, $options: 'i' } },
       ];
+      if (Types.ObjectId.isValid(q)) {
+        orClauses.push({ _id: new Types.ObjectId(q) });
+      }
+      if (this.userModel?.find) {
+        try {
+          const usersQ = this.userModel.find({
+            $or: [
+              { full_name: { $regex: safeSearch, $options: 'i' } },
+              { phone: { $regex: safeSearch, $options: 'i' } },
+            ],
+          });
+          if (typeof usersQ?.select === 'function') {
+            const matched = await usersQ.select('_id').lean().exec();
+            const uids = (matched || []).map((u: any) => u._id);
+            if (uids.length > 0) {
+              orClauses.push({ customer_id: { $in: uids } }, { helper_id: { $in: uids } });
+            }
+          }
+        } catch {
+          // Keep basic search if userModel mock lacks chaining
+        }
+      }
+      query['$or'] = orClauses;
     }
     const skip = (page - 1) * limit;
     const [jobs, total] = await Promise.all([
@@ -725,6 +1109,7 @@ export class AdminService {
     status: string,
     note?: string,
     adminId?: string,
+    actor?: AdminActor,
   ): Promise<JobDocument> {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Job không tồn tại');
@@ -957,6 +1342,16 @@ export class AdminService {
           await this.jobModel.updateOne({ _id: claimedJob._id }, { review_reminder_sent: true });
         }
       }
+      await this.adminAuditService?.record({
+        actor: actor ?? (adminId ? { sub: adminId } : undefined),
+        action: 'job.update_status',
+        targetType: 'job',
+        targetId: String(claimedJob._id),
+        targetLabel: claimedJob.title,
+        beforeSummary: { status: currentStatus },
+        afterSummary: { status: claimedJob.status },
+        note,
+      });
       return claimedJob;
     }
 
@@ -1060,6 +1455,17 @@ export class AdminService {
       }
       this.jobsService.emitJobCancelled(job, note);
     }
+
+    await this.adminAuditService?.record({
+      actor: actor ?? (adminId ? { sub: adminId } : undefined),
+      action: 'job.update_status',
+      targetType: 'job',
+      targetId: String(job._id),
+      targetLabel: job.title,
+      beforeSummary: { status: currentStatus },
+      afterSummary: { status: job.status, payment_status: job.payment_status },
+      note,
+    });
 
     return job;
   }
@@ -1180,7 +1586,13 @@ export class AdminService {
     };
   }
 
-  async directRefund(jobId: string, amount: number, reason: string, adminId?: string) {
+  async directRefund(
+    jobId: string,
+    amount: number,
+    reason: string,
+    adminId?: string,
+    actor?: AdminActor,
+  ) {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Job không tồn tại');
     if (!amount || amount <= 0) throw new BadRequestException('Số tiền hoàn phải lớn hơn 0');
@@ -1302,6 +1714,21 @@ export class AdminService {
       })
       .catch(() => undefined);
 
+    await this.adminAuditService?.record({
+      actor: actor ?? (adminId ? { sub: adminId } : undefined),
+      action: 'job.refund',
+      targetType: 'job',
+      targetId: jobId,
+      targetLabel: job.title,
+      beforeSummary: { refunded_amount: currentRefunded, payment_status: job.payment_status },
+      afterSummary: {
+        refunded_amount: updatedJob.refunded_amount,
+        refund_delta: amount,
+        payment_status: isFullyRefunded ? PaymentStatus.REFUNDED : job.payment_status,
+      },
+      note: reason,
+    });
+
     return {
       success: true,
       amount,
@@ -1311,45 +1738,155 @@ export class AdminService {
     };
   }
 
-  // ─── Broadcast notification ───────────────────────────────────────────────
+  // ─── Targeted / Broadcast Notification ────────────────────────────────────
 
   async broadcastNotification(
     title: string,
     body: string,
+    actor?: AdminActor,
   ): Promise<{ sent: number; batch_id?: string }> {
-    const users = await this.userModel
-      .find({ is_deleted: false, status: { $ne: UserStatus.SUSPENDED } })
-      .select('_id')
-      .exec();
-    const batchId = new Types.ObjectId().toString();
-    return this.notificationsService.broadcastAll(
-      users.map(u => u._id as Types.ObjectId),
-      title,
-      body,
-      batchId,
-    );
+    return this.sendAdminNotification({ title, body, audience: 'all' }, actor);
   }
 
-  // B83: đếm thợ đang hoạt động — loại trừ hồ sơ đã xoá mềm (deleted_at != null)
-  // và thợ có tài khoản user đã xoá (is_deleted).
-  private async countActiveHelpers(): Promise<number> {
+  async sendAdminNotification(
+    dto: {
+      title: string;
+      body: string;
+      audience?: 'all' | 'customers' | 'helpers' | 'user';
+      target_user_id?: string;
+    },
+    actor?: AdminActor,
+  ): Promise<{
+    sent: number;
+    batch_id?: string;
+    audience: 'all' | 'customers' | 'helpers' | 'user';
+    target_user?: { _id: string; full_name: string; phone: string } | null;
+  }> {
+    const audience = dto.audience || 'all';
+    let userIds: Types.ObjectId[] = [];
+    let targetUserSummary: { _id: string; full_name: string; phone: string } | null = null;
+
+    if (audience === 'user') {
+      if (!dto.target_user_id || !Types.ObjectId.isValid(dto.target_user_id)) {
+        throw new BadRequestException('Vui lòng chọn người nhận hợp lệ khi gửi cá nhân');
+      }
+      const user = await this.userModel
+        .findOne({ _id: new Types.ObjectId(dto.target_user_id), is_deleted: false })
+        .select('_id full_name phone status')
+        .lean()
+        .exec();
+      if (!user) throw new NotFoundException('Người nhận không tồn tại');
+      if (user.status === UserStatus.SUSPENDED) {
+        throw new BadRequestException('Không thể gửi thông báo tới tài khoản đang bị khóa');
+      }
+      userIds = [user._id as Types.ObjectId];
+      targetUserSummary = {
+        _id: String(user._id),
+        full_name: user.full_name,
+        phone: user.phone,
+      };
+    } else if (audience === 'helpers') {
+      const helperUsers = await this.userModel
+        .find({
+          is_deleted: false,
+          status: { $ne: UserStatus.SUSPENDED },
+          roles: UserRole.HELPER,
+        })
+        .select('_id')
+        .lean()
+        .exec();
+      userIds = helperUsers.map(u => u._id as Types.ObjectId);
+    } else if (audience === 'customers') {
+      const customerUsers = await this.userModel
+        .find({
+          is_deleted: false,
+          status: { $ne: UserStatus.SUSPENDED },
+          roles: UserRole.CUSTOMER,
+        })
+        .select('_id')
+        .lean()
+        .exec();
+      userIds = customerUsers.map(u => u._id as Types.ObjectId);
+    } else {
+      const users = await this.userModel
+        .find({ is_deleted: false, status: { $ne: UserStatus.SUSPENDED } })
+        .select('_id')
+        .exec();
+      userIds = users.map(u => u._id as Types.ObjectId);
+    }
+
+    const batchId = new Types.ObjectId().toString();
+    const res = await this.notificationsService.broadcastAll(
+      userIds,
+      dto.title,
+      dto.body,
+      batchId,
+      {
+        source: 'admin',
+        audience,
+        ...(targetUserSummary
+          ? {
+              target_user_id: targetUserSummary._id,
+              target_user_name: targetUserSummary.full_name,
+              target_user_phone: targetUserSummary.phone,
+            }
+          : {}),
+      },
+    );
+
+    await this.adminAuditService?.record({
+      actor,
+      action: 'notification.send',
+      targetType: 'notification',
+      targetId: res.batch_id ?? batchId,
+      targetLabel:
+        audience === 'user' && targetUserSummary
+          ? `${targetUserSummary.full_name} (${targetUserSummary.phone})`
+          : audience,
+      beforeSummary: null,
+      afterSummary: {
+        title: dto.title,
+        audience,
+        sent: res.sent,
+        target_user: targetUserSummary,
+      },
+    });
+
+    return {
+      sent: res.sent,
+      batch_id: res.batch_id,
+      audience,
+      target_user: targetUserSummary,
+    };
+  }
+
+  // B83: đếm thợ đang hoạt động — dùng chung điều kiện với getHelpers():
+  // loại trừ hồ sơ đã xoá mềm (deleted_at != null) và thợ không còn tài khoản hoạt động (is_deleted: false).
+  private async getActiveHelperBaseFilter(): Promise<Record<string, unknown>> {
+    const activeIds = await this.getActiveNonDeletedUserIds();
+    if (activeIds !== null) {
+      return { deleted_at: null, user_id: { $in: activeIds } };
+    }
     const deletedUsers = await this.userModel
       .find({ is_deleted: true })
       .select('_id')
       .lean()
       .exec();
-    const deletedIds = deletedUsers.map(u => u._id);
-    return this.helperModel
-      .countDocuments({
-        deleted_at: null,
-        ...(deletedIds.length ? { user_id: { $nin: deletedIds } } : {}),
-      })
-      .exec();
+    const deletedIds = (deletedUsers || []).map(u => u._id);
+    return {
+      deleted_at: null,
+      ...(deletedIds.length ? { user_id: { $nin: deletedIds } } : {}),
+    };
+  }
+
+  private async countActiveHelpers(): Promise<number> {
+    const baseFilter = await this.getActiveHelperBaseFilter();
+    return this.helperModel.countDocuments(baseFilter).exec();
   }
 
   // ─── Dashboard stats ──────────────────────────────────────────────────────
 
-  async getDashboardStats() {
+  async getDashboardStats(from?: string, to?: string) {
     // T1: Tính startOfDay và startOfMonth theo múi giờ Việt Nam Asia/Ho_Chi_Minh (UTC+7)
     const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
     const vnDateStr = `${vnNow.getUTCFullYear()}-${String(vnNow.getUTCMonth() + 1).padStart(2, '0')}-${String(vnNow.getUTCDate()).padStart(2, '0')}`;
@@ -1357,10 +1894,19 @@ export class AdminService {
     const startOfDay = new Date(`${vnDateStr}T00:00:00+07:00`);
     const startOfMonth = new Date(`${vnMonthStr}T00:00:00+07:00`);
 
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    const createdRange: Record<string, Date> = {};
+    if (fromDate) createdRange['$gte'] = fromDate;
+    if (toDate) createdRange['$lte'] = toDate;
+    const hasRange = Boolean(fromDate || toDate);
+
+    const activeHelperBase = await this.getActiveHelperBaseFilter();
+
     const [
       totalUsers,
       totalHelpers,
       approvedHelpers,
+      onlineHelpers,
       totalJobs,
       todayJobs,
       monthJobs,
@@ -1371,11 +1917,26 @@ export class AdminService {
       pendingKyc,
       pendingWithdrawals,
     ] = await Promise.all([
-      this.userModel.countDocuments({ is_deleted: false }).exec(),
-      // B83: tổng thợ loại trừ thợ đã xoá mềm (deleted_at != null hoặc user đã xoá)
-      this.countActiveHelpers(),
-      this.helperModel.countDocuments({ verification_status: VerificationStatus.APPROVED }).exec(),
-      this.jobModel.countDocuments().exec(),
+      this.userModel
+        .countDocuments({
+          is_deleted: false,
+          ...(hasRange ? { created_at: createdRange } : {}),
+        })
+        .exec(),
+      this.helperModel.countDocuments(activeHelperBase).exec(),
+      this.helperModel
+        .countDocuments({
+          ...activeHelperBase,
+          verification_status: VerificationStatus.APPROVED,
+        })
+        .exec(),
+      this.helperModel
+        .countDocuments({
+          ...activeHelperBase,
+          status: HelperStatus.ONLINE,
+        })
+        .exec(),
+      this.jobModel.countDocuments(hasRange ? { created_at: createdRange } : {}).exec(),
       this.jobModel.countDocuments({ created_at: { $gte: startOfDay } }).exec(),
       this.jobModel.countDocuments({ created_at: { $gte: startOfMonth } }).exec(),
       // B84: đơn đang hoạt động = chưa xong và chưa huỷ (loại trừ completed,
@@ -1383,12 +1944,23 @@ export class AdminService {
       this.jobModel
         .countDocuments({
           status: { $nin: ['completed', 'cancelled', 'expired', 'refunded'] },
+          ...(hasRange ? { created_at: createdRange } : {}),
         })
         .exec(),
-      this.jobModel.countDocuments({ status: 'completed' }).exec(),
+      this.jobModel
+        .countDocuments({
+          status: 'completed',
+          ...(hasRange ? { created_at: createdRange } : {}),
+        })
+        .exec(),
       this.jobModel.countDocuments({ status: 'receiving_quotes' }).exec(),
       this.jobModel.countDocuments({ status: 'disputed' }).exec(),
-      this.helperModel.countDocuments({ verification_status: VerificationStatus.PENDING }).exec(),
+      this.helperModel
+        .countDocuments({
+          ...activeHelperBase,
+          verification_status: VerificationStatus.PENDING,
+        })
+        .exec(),
       this.withdrawalModel.countDocuments({ status: 'pending' }).exec(),
     ]);
 
@@ -1396,7 +1968,12 @@ export class AdminService {
 
     return {
       users: { total: totalUsers },
-      helpers: { total: totalHelpers, approved: approvedHelpers, pending_kyc: pendingKyc },
+      helpers: {
+        total: totalHelpers,
+        approved: approvedHelpers,
+        online: onlineHelpers,
+        pending_kyc: pendingKyc,
+      },
       jobs: {
         total: totalJobs,
         today: todayJobs,
@@ -1549,7 +2126,7 @@ export class AdminService {
    * mới gỡ mốc + tính lại điểm; gọi lại trả về nguyên trạng (already_waived).
    * Số liệu lịch sử trên sự kiện (points_deducted…) KHÔNG bị sửa.
    */
-  async waivePenaltyEvent(adminId: string, eventId: string, reason: string) {
+  async waivePenaltyEvent(adminId: string, eventId: string, reason: string, actor?: AdminActor) {
     if (!Types.ObjectId.isValid(eventId)) {
       throw new BadRequestException('event_id không hợp lệ');
     }
@@ -1580,6 +2157,16 @@ export class AdminService {
     }
 
     const helperScore = await this.recomputeScoreAfterWaive(claimed, now);
+    await this.adminAuditService?.record({
+      actor: actor ?? { sub: adminId },
+      action: 'penalty.waive',
+      targetType: 'helper',
+      targetId: String(claimed.helper_id),
+      targetLabel: `Miễn phạt #${String(claimed._id).slice(-6)}`,
+      beforeSummary: { status: 'active' },
+      afterSummary: { status: 'waived', new_score: helperScore?.total ?? null },
+      note: reason,
+    });
     return { event: claimed, helper_score: helperScore, already_waived: false };
   }
 
@@ -1620,7 +2207,7 @@ export class AdminService {
   }
 
   /** A09: Admin xử lý và gỡ cờ yêu cầu SOS cần chú ý */
-  async resolveFlaggedSos(sosId: string, adminNote?: string, adminId?: string) {
+  async resolveFlaggedSos(sosId: string, adminNote?: string, adminId?: string, actor?: AdminActor) {
     const sos = await this.sosModel.findById(sosId).exec();
     if (!sos) throw new NotFoundException('Yêu cầu SOS không tồn tại');
     sos.admin_attention = false;
@@ -1628,11 +2215,26 @@ export class AdminService {
       ? `${sos.admin_note ? sos.admin_note + ' | ' : ''}Đã xử lý bởi admin ${adminId ?? ''}: ${adminNote}`
       : `${sos.admin_note ? sos.admin_note + ' | ' : ''}Đã đánh dấu xử lý bởi admin ${adminId ?? ''}`;
     await sos.save();
+    await this.adminAuditService?.record({
+      actor: actor ?? (adminId ? { sub: adminId } : undefined),
+      action: 'sos.resolve',
+      targetType: 'job',
+      targetId: String(sos.job_id),
+      targetLabel: `SOS #${sosId.slice(-6)}`,
+      beforeSummary: { admin_attention: true },
+      afterSummary: { admin_attention: false },
+      note: adminNote,
+    });
     return { success: true, message: 'Đã đánh dấu xử lý thành công', sos };
   }
 
   /** B11: Admin gán thợ thủ công qua Hungarian matching */
-  async adminAssignHelper(jobId: string, helperId: string, adminId?: string): Promise<JobDocument> {
+  async adminAssignHelper(
+    jobId: string,
+    helperId: string,
+    adminId?: string,
+    actor?: AdminActor,
+  ): Promise<JobDocument> {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Đơn hàng không tồn tại');
     if (job.status !== JobStatus.OPEN && job.status !== JobStatus.RECEIVING_QUOTES) {
@@ -1815,6 +2417,20 @@ export class AdminService {
       .catch(() => undefined);
 
     this.jobsService.emitJobStatusChange(claimed);
+    await this.adminAuditService?.record({
+      actor: actor ?? (adminId ? { sub: adminId } : undefined),
+      action: 'job.assign_helper',
+      targetType: 'job',
+      targetId: jobId,
+      targetLabel: claimed.title,
+      beforeSummary: { status: job.status, helper_id: null },
+      afterSummary: {
+        status: targetStatus,
+        helper_id: helperId,
+        helper_name: helperUser?.full_name ?? '',
+        total_price: totalPrice,
+      },
+    });
     return claimed;
   }
 
@@ -1827,6 +2443,7 @@ export class AdminService {
     jobId: string,
     mode: 'unassign' | 'backfill' = 'unassign',
     adminId?: string,
+    actor?: AdminActor,
   ): Promise<JobDocument> {
     const job = await this.jobModel.findById(jobId).exec();
     if (!job) throw new NotFoundException('Đơn hàng không tồn tại');
@@ -1914,6 +2531,15 @@ export class AdminService {
         timestamp: new Date(),
       });
       await job.save();
+      await this.adminAuditService?.record({
+        actor: actor ?? (adminId ? { sub: adminId } : undefined),
+        action: 'job.repair_stuck',
+        targetType: 'job',
+        targetId: jobId,
+        targetLabel: job.title,
+        beforeSummary: { status: job.status, had_contract: false },
+        afterSummary: { mode: 'backfill', status: job.status, contract_created: true },
+      });
       return job;
     }
 
@@ -1935,6 +2561,18 @@ export class AdminService {
 
     await this.jobsService.setHelperBusy(prevHelperId, false);
     this.jobsService.emitJobStatusChange(job);
+    await this.adminAuditService?.record({
+      actor: actor ?? (adminId ? { sub: adminId } : undefined),
+      action: 'job.repair_stuck',
+      targetType: 'job',
+      targetId: jobId,
+      targetLabel: job.title,
+      beforeSummary: {
+        status: allowedStatuses.find(s => s === JobStatus.CONFIRMED) || 'stuck',
+        helper_id: prevHelperId,
+      },
+      afterSummary: { mode: 'unassign', status: JobStatus.OPEN, helper_id: null },
+    });
     return job;
   }
 }

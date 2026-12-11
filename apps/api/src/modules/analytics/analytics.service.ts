@@ -5,6 +5,7 @@ import { Job, JobDocument } from '../jobs/schemas/job.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Transaction, TransactionDocument } from '../payments/schemas/payment.schema';
 import { Review, ReviewDocument } from '../reviews/schemas/review.schema';
+import { buildUtf8BomCsv, parseVnDateRange } from '../admin/admin-audit.service';
 
 @Injectable()
 export class AnalyticsService {
@@ -15,15 +16,29 @@ export class AnalyticsService {
     @InjectModel(Review.name) private reviewModel: Model<ReviewDocument>,
   ) {}
 
-  // ─── Jobs per day (last N days) ────────────────────────────────────────────
+  private buildDateMatch(field: string, from?: string, to?: string, defaultDays?: number) {
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    if (fromDate || toDate) {
+      const range: Record<string, Date> = {};
+      if (fromDate) range['$gte'] = fromDate;
+      if (toDate) range['$lte'] = toDate;
+      return { [field]: range };
+    }
+    if (defaultDays !== undefined) {
+      const since = new Date();
+      since.setDate(since.getDate() - defaultDays);
+      return { [field]: { $gte: since } };
+    }
+    return {};
+  }
 
-  async getJobsPerDay(days = 30) {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
+  // ─── Jobs per day (last N days or custom range) ────────────────────────────
 
+  async getJobsPerDay(days = 30, from?: string, to?: string) {
+    const match = this.buildDateMatch('created_at', from, to, days);
     return this.jobModel
       .aggregate([
-        { $match: { created_at: { $gte: since } } },
+        { $match: match },
         {
           $group: {
             _id: {
@@ -40,9 +55,11 @@ export class AnalyticsService {
 
   // ─── Jobs by status breakdown ──────────────────────────────────────────────
 
-  async getJobsByStatus() {
+  async getJobsByStatus(from?: string, to?: string) {
+    const match = this.buildDateMatch('created_at', from, to);
     return this.jobModel
       .aggregate([
+        ...(Object.keys(match).length ? [{ $match: match }] : []),
         {
           $group: {
             _id: '$status',
@@ -55,13 +72,21 @@ export class AnalyticsService {
       .exec();
   }
 
-  // ─── Revenue per month (last 6 months) ────────────────────────────────────
+  // ─── Revenue per month (last 6 months or custom range) ─────────────────────
 
   // B89: doanh thu theo tháng = tổng thu (payment) − tiền hoàn (refund) − phí
   // (commission/phí sàn). Trả cả gross và net để admin đối soát.
-  async getRevenuePerMonth(months = 6) {
-    const since = new Date();
-    since.setMonth(since.getMonth() - months);
+  async getRevenuePerMonth(months = 6, from?: string, to?: string) {
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    const createdAt: Record<string, Date> = {};
+    if (fromDate || toDate) {
+      if (fromDate) createdAt['$gte'] = fromDate;
+      if (toDate) createdAt['$lte'] = toDate;
+    } else {
+      const since = new Date();
+      since.setMonth(since.getMonth() - months);
+      createdAt['$gte'] = since;
+    }
 
     const rows = await this.transactionModel
       .aggregate([
@@ -69,7 +94,7 @@ export class AnalyticsService {
           $match: {
             type: { $in: ['payment', 'refund', 'commission'] },
             status: 'success',
-            created_at: { $gte: since },
+            created_at: createdAt,
           },
         },
         {
@@ -87,6 +112,7 @@ export class AnalyticsService {
         { $sort: { '_id.month': 1 } },
       ])
       .exec();
+
     const byMonth = new Map<
       string,
       { gross: number; refunds: number; fees: number; count: number }
@@ -116,14 +142,19 @@ export class AnalyticsService {
 
   /** B89: cộng dồn 1 kỳ: { gross, refunds, fees, net } */
   private async sumRevenue(
-    from: Date,
+    from?: Date,
     to?: Date,
   ): Promise<{ gross: number; refunds: number; fees: number; net: number }> {
     const match: Record<string, unknown> = {
       type: { $in: ['payment', 'refund', 'commission'] },
       status: 'success',
-      created_at: to ? { $gte: from, $lte: to } : { $gte: from },
     };
+    if (from || to) {
+      const created: Record<string, Date> = {};
+      if (from) created['$gte'] = from;
+      if (to) created['$lte'] = to;
+      match['created_at'] = created;
+    }
     const rows = await this.transactionModel
       .aggregate([{ $match: match }, { $group: { _id: '$type', total: { $sum: '$amount' } } }])
       .exec();
@@ -140,13 +171,11 @@ export class AnalyticsService {
 
   // ─── New users per day ─────────────────────────────────────────────────────
 
-  async getNewUsersPerDay(days = 30) {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-
+  async getNewUsersPerDay(days = 30, from?: string, to?: string) {
+    const match = this.buildDateMatch('created_at', from, to, days);
     return this.userModel
       .aggregate([
-        { $match: { created_at: { $gte: since }, is_deleted: false } },
+        { $match: { ...match, is_deleted: false } },
         {
           $group: {
             _id: {
@@ -163,14 +192,16 @@ export class AnalyticsService {
 
   // ─── Top helpers by completed jobs ────────────────────────────────────────
 
-  async getTopHelpers(limit = 10) {
+  async getTopHelpers(limit = 10, from?: string, to?: string) {
+    const dateMatch = this.buildDateMatch('created_at', from, to);
     return this.jobModel
       .aggregate([
-        { $match: { status: 'completed', helper_id: { $exists: true } } },
+        { $match: { status: 'completed', helper_id: { $exists: true }, ...dateMatch } },
         {
           $group: {
             _id: '$helper_id',
             completed_jobs: { $sum: 1 },
+            total_receives: { $sum: { $ifNull: ['$helper_receives', 0] } },
           },
         },
         { $sort: { completed_jobs: -1 } },
@@ -187,6 +218,7 @@ export class AnalyticsService {
           $project: {
             helper_id: '$_id',
             completed_jobs: 1,
+            total_receives: 1,
             full_name: { $arrayElemAt: ['$user.full_name', 0] },
             phone: { $arrayElemAt: ['$user.phone', 0] },
             _id: 0,
@@ -198,9 +230,11 @@ export class AnalyticsService {
 
   // ─── Average rating per service ────────────────────────────────────────────
 
-  async getRatingByService() {
+  async getRatingByService(from?: string, to?: string) {
+    const dateMatch = this.buildDateMatch('created_at', from, to);
     return this.reviewModel
       .aggregate([
+        ...(Object.keys(dateMatch).length ? [{ $match: dateMatch }] : []),
         {
           $lookup: {
             from: 'jobs',
@@ -241,7 +275,7 @@ export class AnalyticsService {
 
   // ─── Summary stats ─────────────────────────────────────────────────────────
 
-  async getSummary() {
+  async getSummary(from?: string, to?: string) {
     // T2: Mốc tháng theo múi giờ Việt Nam Asia/Ho_Chi_Minh (UTC+7)
     const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
     const vnYear = vnNow.getUTCFullYear();
@@ -252,6 +286,10 @@ export class AnalyticsService {
       Date.UTC(vnYear, vnMonth, 0, 23, 59, 59, 999) - 7 * 60 * 60 * 1000,
     );
 
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    const hasCustomRange = Boolean(fromDate || toDate);
+    const customRangeMatch = this.buildDateMatch('created_at', from, to);
+
     const [
       thisMonthJobs,
       lastMonthJobs,
@@ -260,6 +298,9 @@ export class AnalyticsService {
       thisMonthUsers,
       lastMonthUsers,
       avgRating,
+      rangeJobs,
+      rangeRevenue,
+      rangeUsers,
     ] = await Promise.all([
       this.jobModel.countDocuments({ created_at: { $gte: startOfMonth } }).exec(),
       this.jobModel
@@ -276,11 +317,21 @@ export class AnalyticsService {
           is_deleted: false,
         })
         .exec(),
-      this.reviewModel.aggregate([{ $group: { _id: null, avg: { $avg: '$rating' } } }]).exec(),
+      this.reviewModel
+        .aggregate([
+          ...(hasCustomRange ? [{ $match: customRangeMatch }] : []),
+          { $group: { _id: null, avg: { $avg: '$rating' } } },
+        ])
+        .exec(),
+      hasCustomRange
+        ? this.jobModel.countDocuments(customRangeMatch).exec()
+        : Promise.resolve(null),
+      hasCustomRange ? this.sumRevenue(fromDate, toDate) : Promise.resolve(null),
+      hasCustomRange
+        ? this.userModel.countDocuments({ ...customRangeMatch, is_deleted: false }).exec()
+        : Promise.resolve(null),
     ]);
 
-    // B89: this_month/last_month giữ nghĩa thu ròng (net) như trước;
-    // gross/refunds/fees/net trả thêm để hiển thị đối soát.
     const thisMonthRev = (thisMonthRevenue as { net: number }).net;
     const lastMonthRev = (lastMonthRevenue as { net: number }).net;
     const avg = avgRating[0]?.avg ?? 0;
@@ -289,6 +340,7 @@ export class AnalyticsService {
       jobs: {
         this_month: thisMonthJobs,
         last_month: lastMonthJobs,
+        ...(rangeJobs !== null ? { selected_range: rangeJobs } : {}),
         growth_pct:
           lastMonthJobs > 0
             ? Math.round(((thisMonthJobs - lastMonthJobs) / lastMonthJobs) * 100)
@@ -305,18 +357,282 @@ export class AnalyticsService {
         refunds_last_month: (lastMonthRevenue as { refunds: number }).refunds,
         fees_last_month: (lastMonthRevenue as { fees: number }).fees,
         net_last_month: lastMonthRev,
+        ...(rangeRevenue !== null ? { selected_range: rangeRevenue } : {}),
         growth_pct:
           lastMonthRev > 0 ? Math.round(((thisMonthRev - lastMonthRev) / lastMonthRev) * 100) : 0,
       },
       users: {
         this_month: thisMonthUsers,
         last_month: lastMonthUsers,
+        ...(rangeUsers !== null ? { selected_range: rangeUsers } : {}),
         growth_pct:
           lastMonthUsers > 0
             ? Math.round(((thisMonthUsers - lastMonthUsers) / lastMonthUsers) * 100)
             : 0,
       },
       avg_rating: Math.round(avg * 10) / 10,
+    };
+  }
+
+  // ─── Comprehensive Report (separated from Dashboard) ───────────────────────
+
+  async getReport(from?: string, to?: string) {
+    const { fromDate, toDate } = parseVnDateRange(from, to);
+    const createdAt: Record<string, Date> = {};
+    if (fromDate) createdAt['$gte'] = fromDate;
+    if (toDate) createdAt['$lte'] = toDate;
+    const hasRange = Boolean(fromDate || toDate);
+    const jobMatch = hasRange ? { created_at: createdAt } : {};
+
+    const txCreatedAt: Record<string, Date> = {};
+    if (fromDate || toDate) {
+      if (fromDate) txCreatedAt['$gte'] = fromDate;
+      if (toDate) txCreatedAt['$lte'] = toDate;
+    } else {
+      const since30 = new Date();
+      since30.setDate(since30.getDate() - 30);
+      txCreatedAt['$gte'] = since30;
+    }
+
+    const [
+      revenueTotal,
+      revenueDailyRows,
+      revenueMonthly,
+      jobsByStatus,
+      jobsByService,
+      topHelpers,
+      topCustomers,
+      ratingByService,
+      newUsersCount,
+    ] = await Promise.all([
+      this.sumRevenue(fromDate, toDate),
+      this.transactionModel
+        .aggregate([
+          {
+            $match: {
+              type: { $in: ['payment', 'refund', 'commission'] },
+              status: 'success',
+              created_at: txCreatedAt,
+            },
+          },
+          {
+            $group: {
+              _id: {
+                date: {
+                  $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: '+07:00' },
+                },
+                type: '$type',
+              },
+              total: { $sum: '$amount' },
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { '_id.date': 1 } },
+        ])
+        .exec(),
+      this.getRevenuePerMonth(6, from, to),
+      this.getJobsByStatus(from, to),
+      this.jobModel
+        .aggregate([
+          ...(hasRange ? [{ $match: jobMatch }] : []),
+          {
+            $group: {
+              _id: '$service_id',
+              total_jobs: { $sum: 1 },
+              completed_jobs: {
+                $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
+              },
+              cancelled_jobs: {
+                $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] },
+              },
+              total_price_sum: {
+                $sum: {
+                  $cond: [{ $eq: ['$status', 'completed'] }, { $ifNull: ['$total_price', 0] }, 0],
+                },
+              },
+            },
+          },
+          {
+            $lookup: {
+              from: 'services',
+              localField: '_id',
+              foreignField: '_id',
+              as: 'service',
+            },
+          },
+          {
+            $project: {
+              service_id: { $toString: '$_id' },
+              service_name: {
+                $ifNull: [{ $arrayElemAt: ['$service.name', 0] }, 'Dịch vụ khác'],
+              },
+              total_jobs: 1,
+              completed_jobs: 1,
+              cancelled_jobs: 1,
+              total_price_sum: 1,
+              _id: 0,
+            },
+          },
+          { $sort: { total_jobs: -1 } },
+        ])
+        .exec(),
+      this.getTopHelpers(10, from, to),
+      this.jobModel
+        .aggregate([
+          { $match: { customer_id: { $exists: true }, ...jobMatch } },
+          {
+            $group: {
+              _id: '$customer_id',
+              total_jobs: { $sum: 1 },
+              completed_jobs: {
+                $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
+              },
+              total_spent: {
+                $sum: {
+                  $cond: [
+                    { $eq: ['$payment_status', 'paid'] },
+                    { $ifNull: ['$paid_amount', 0] },
+                    0,
+                  ],
+                },
+              },
+            },
+          },
+          { $sort: { completed_jobs: -1, total_spent: -1 } },
+          { $limit: 10 },
+          {
+            $lookup: {
+              from: 'users',
+              localField: '_id',
+              foreignField: '_id',
+              as: 'user',
+            },
+          },
+          {
+            $project: {
+              customer_id: { $toString: '$_id' },
+              total_jobs: 1,
+              completed_jobs: 1,
+              total_spent: 1,
+              full_name: { $arrayElemAt: ['$user.full_name', 0] },
+              phone: { $arrayElemAt: ['$user.phone', 0] },
+              _id: 0,
+            },
+          },
+        ])
+        .exec(),
+      this.getRatingByService(from, to),
+      this.userModel
+        .countDocuments({
+          is_deleted: false,
+          ...(hasRange ? { created_at: createdAt } : {}),
+        })
+        .exec(),
+    ]);
+
+    const byDay = new Map<
+      string,
+      { gross: number; refunds: number; fees: number; count: number }
+    >();
+    for (const r of revenueDailyRows as any[]) {
+      const d = r._id.date as string;
+      const cur = byDay.get(d) ?? { gross: 0, refunds: 0, fees: 0, count: 0 };
+      if (r._id.type === 'payment') {
+        cur.gross += r.total;
+        cur.count += r.count;
+      } else if (r._id.type === 'refund') cur.refunds += r.total;
+      else if (r._id.type === 'commission') cur.fees += r.total;
+      byDay.set(d, cur);
+    }
+    const revenueByDay = [...byDay.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, v]) => ({
+        date,
+        gross: v.gross,
+        refunds: v.refunds,
+        fees: v.fees,
+        net: v.gross - v.refunds - v.fees,
+        count: v.count,
+      }));
+
+    return {
+      revenue: revenueTotal,
+      new_users: newUsersCount,
+      revenue_by_day: revenueByDay,
+      revenue_by_month: revenueMonthly,
+      jobs_by_status: jobsByStatus,
+      jobs_by_service: jobsByService,
+      top_helpers: topHelpers,
+      top_customers: topCustomers,
+      rating_by_service: ratingByService,
+    };
+  }
+
+  async exportReportCsv(from?: string, to?: string) {
+    const report = await this.getReport(from, to);
+    const headers = [
+      'Nhóm báo cáo',
+      'Mục / Ngày / Tháng',
+      'Số lượng / Tổng thu',
+      'Hoàn tiền / Hoàn thành',
+      'Phí sàn / Đã hủy',
+      'Doanh thu ròng / Ghi chú',
+    ];
+    const rows: unknown[][] = [];
+
+    rows.push([
+      'Tổng kết doanh thu',
+      from || to ? `${from || '...'} đến ${to || '...'}` : 'Toàn bộ dữ liệu',
+      report.revenue.gross,
+      report.revenue.refunds,
+      report.revenue.fees,
+      report.revenue.net,
+    ]);
+
+    for (const d of report.revenue_by_day) {
+      rows.push(['Doanh thu theo ngày', d.date, d.gross, d.refunds, d.fees, d.net]);
+    }
+    for (const m of report.revenue_by_month) {
+      rows.push(['Doanh thu theo tháng', m.month, m.gross, m.refunds, m.fees, m.net]);
+    }
+    for (const s of report.jobs_by_status as any[]) {
+      rows.push(['Đơn theo trạng thái', s.status, s.count, '', '', '']);
+    }
+    for (const svc of report.jobs_by_service as any[]) {
+      rows.push([
+        'Đơn theo dịch vụ',
+        svc.service_name,
+        svc.total_jobs,
+        svc.completed_jobs,
+        svc.cancelled_jobs,
+        svc.total_price_sum,
+      ]);
+    }
+    for (const h of report.top_helpers as any[]) {
+      rows.push([
+        'Thợ hoạt động nhiều nhất',
+        `${h.full_name || ''} (${h.phone || ''})`,
+        h.completed_jobs,
+        '',
+        '',
+        h.total_receives ?? 0,
+      ]);
+    }
+    for (const c of report.top_customers as any[]) {
+      rows.push([
+        'Khách đặt nhiều nhất',
+        `${c.full_name || ''} (${c.phone || ''})`,
+        c.total_jobs,
+        c.completed_jobs,
+        '',
+        c.total_spent ?? 0,
+      ]);
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    return {
+      buffer: buildUtf8BomCsv(headers, rows),
+      filename: `bao-cao-thong-ke-${stamp}.csv`,
     };
   }
 }

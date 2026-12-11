@@ -10,6 +10,7 @@ import {
 } from './schemas/loyalty.schema';
 import { Job, JobSchema, Contract, ContractSchema } from '../jobs/schemas/job.schema';
 import { Voucher, VoucherSchema } from '../vouchers/schemas/voucher.schema';
+import { User, UserSchema } from '../users/schemas/user.schema';
 import { forwardRef } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module';
 
@@ -30,6 +31,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       // P1-24: đọc voucher gắn trên job để tính cap sau voucher (chỉ schema,
       // không import VouchersModule — tránh circular, xem LoyaltyService).
       { name: Voucher.name, schema: VoucherSchema },
+      { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [LoyaltyController, AdminLoyaltyController],

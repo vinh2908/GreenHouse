@@ -4,19 +4,22 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import {
   AdminExportService,
+  CURRENCY_FORMAT,
+  DATE_FORMAT,
   EXCEL_SHEET_NAMES,
   buildSheetValuesMatrix,
   mapStatusToVi,
 } from './admin-export.service';
 import { AdminSheetsSyncService } from './admin-sheets-sync.service';
 
-describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets Sync)', () => {
+describe('R27 + Mục 12 — Admin Export (Tổng quan + Formatting + SUM + Google Sheets Sync)', () => {
   const sampleDatasets: any = {
     jobs: [
       {
         id: '6b0000000000000000000001',
         title: 'Sửa ống nước bếp',
         customer_name: 'Chị Lan',
+        customer_phone: '0902000001',
         helper_name: 'Anh Minh',
         service_name: 'Sửa ống nước',
         address: '123 Lê Lợi, Q1',
@@ -24,12 +27,14 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
         platform_fee: 90000,
         status: 'completed',
         payment_status: 'paid',
+        requested_tier: 'standard',
         created_at: new Date('2026-11-15T03:00:00.000Z'),
       },
       {
         id: '6b0000000000000000000002',
         title: 'Chuyển nhà Q7',
         customer_name: 'Anh Nam',
+        customer_phone: '0902000002',
         helper_name: 'Chưa gán',
         service_name: 'Chuyển nhà',
         address: '45 Nguyễn Thị Thập, Q7',
@@ -37,19 +42,21 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
         platform_fee: 135000,
         status: 'receiving_quotes',
         payment_status: 'unpaid',
+        requested_tier: 'plus',
         created_at: new Date('2026-11-20T05:30:00.000Z'),
       },
     ],
     revenueTransactions: [
       {
         id: '6b0000000000000000000011',
+        job_id: '6b0000000000000000000001',
         user_name: 'Chị Lan',
+        user_phone: '0902000001',
         type: 'payment',
         description: 'Thanh toán đơn 1',
         amount: 600000,
         platform_fee: 90000,
-        status: 'completed',
-        payment_status: 'paid',
+        status: 'success',
         created_at: new Date('2026-11-15T04:00:00.000Z'),
       },
     ],
@@ -63,6 +70,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
         rating: 4.8,
         score: 88,
         completed_jobs: 12,
+        completion_ratio: 1,
         balance: 510000,
         created_at: new Date('2026-10-01T00:00:00.000Z'),
       },
@@ -75,110 +83,59 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
         rating: 0,
         score: 50,
         completed_jobs: 0,
+        completion_ratio: 0.5,
         balance: 0,
         created_at: new Date('2026-11-01T00:00:00.000Z'),
       },
     ],
-    customers: [
+    users: [
       {
         id: '6b0000000000000000000031',
         full_name: 'Chị Lan',
         phone: '0902000001',
         email: 'lan@test.vn',
+        roles: ['customer'],
+        roles_label: 'Khách hàng',
         status: 'active',
         is_verified: 'Đã xác minh',
         total_jobs: 1,
+        completed_jobs: 1,
         total_spent: 600000,
         created_at: new Date('2026-10-05T00:00:00.000Z'),
       },
     ],
-    disputes: [
-      {
-        id: '6b0000000000000000000041',
-        job_id: '6b0000000000000000000001',
-        job_title: 'Đơn test',
-        customer_name: 'Chị Lan',
-        helper_name: 'Anh Minh',
-        reason: 'Trễ giờ',
-        amount: 200000,
-        status: 'open',
-        resolution_action: '',
-        created_at: new Date('2026-11-21T02:00:00.000Z'),
-      },
-    ],
-    monthlyContracts: [
-      {
-        id: '6b0000000000000000000051',
-        title: 'HĐ dọn dẹp',
-        customer_name: 'Chị Lan',
-        helper_name: 'Anh Minh',
-        monthly_salary: 4000000,
-        platform_fee_percent: 15,
-        schedule: '08:00–10:00',
-        status: 'active',
-        start_date: new Date('2026-11-01T00:00:00.000Z'),
-        created_at: new Date('2026-11-01T00:00:00.000Z'),
-      },
-    ],
-    vouchers: [
-      {
-        code: 'GIAM50K',
-        description: 'Giảm 50k',
-        discount_type: 'Số tiền cố định (VNĐ)',
-        discount_value: 50000,
-        min_order_amount: 100000,
-        used_count: 3,
-        total_usage_limit: 100,
-        valid_from: new Date('2026-11-01T00:00:00.000Z'),
-        valid_to: new Date('2026-12-31T00:00:00.000Z'),
-        is_active: 'Đang kích hoạt',
-        created_at: new Date('2026-11-01T00:00:00.000Z'),
-      },
-    ],
-    claims: [
-      {
-        id: '6b0000000000000000000061',
-        job_id: '6b0000000000000000000001',
-        job_title: 'Sửa ống nước bếp',
-        customer_name: 'Chị Lan',
-        description: 'Hỏng van',
-        requested_amount: 150000,
-        approved_amount: 100000,
-        status: 'pending',
-        created_at: new Date('2026-11-22T00:00:00.000Z'),
-      },
-    ],
-    sosRequests: [
-      {
-        id: '6b0000000000000000000071',
-        job_id: '6b0000000000000000000001',
-        job_title: 'Sửa ống nước bếp',
-        customer_name: 'Chị Lan',
-        original_helper: 'Anh Minh',
-        replacement_helper: '',
-        reason: 'Xe hỏng',
-        status: 'awaiting_customer',
-        admin_attention: 'Không',
-        created_at: new Date('2026-11-23T00:00:00.000Z'),
-      },
-    ],
     reviews: [
       {
-        id: '6b0000000000000000000081',
+        id: '6b0000000000000000000071',
         job_id: '6b0000000000000000000001',
         customer_name: 'Chị Lan',
         helper_name: 'Anh Minh',
         rating: 5,
-        comment: 'Làm rất tốt',
+        comment: 'Rất tốt',
+        tags_label: 'Chuyên nghiệp',
         helper_reply: 'Cảm ơn chị',
         appeal_status: 'none',
         is_hidden: 'Hiển thị',
         created_at: new Date('2026-11-16T00:00:00.000Z'),
       },
     ],
+    services: [
+      {
+        id: '6b0000000000000000000081',
+        name: 'Sửa ống nước',
+        category_name: 'Sửa chữa',
+        pricing_model_label: 'Theo giờ / Báo giá',
+        base_price: 300000,
+        platform_fee_ratio: 0.15,
+        status_label: 'Đang hoạt động',
+        total_jobs: 1,
+        completed_jobs: 1,
+        completed_value: 600000,
+      },
+    ],
   };
 
-  it('builds 11 sheets with Tổng kết first, STT column, autoFilter, Date cells, Vietnamese statuses, and SUM formulas', async () => {
+  it('builds 8 sheets with Tổng quan first, STT column, autoFilter, Date cells, Vietnamese statuses, and SUM formulas', async () => {
     const svc = Object.create(AdminExportService.prototype) as AdminExportService;
     const buf = await svc.buildWorkbookBuffer(sampleDatasets);
 
@@ -186,34 +143,25 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     await wb.xlsx.load(buf as any);
 
     const names = wb.worksheets.map(s => s.name);
-    expect(names).toHaveLength(11);
-    expect(names[0]).toBe('Tổng kết');
+    expect(names).toHaveLength(8);
+    expect(names[0]).toBe('Tổng quan');
     expect(names).toEqual([...EXCEL_SHEET_NAMES]);
 
-    // Check Tổng kết summary formulas + cached results
-    const summarySheet = wb.getWorksheet('Tổng kết')!;
-    const summaryPairs = new Map<string, any>();
-    summarySheet.eachRow((row, rowNum) => {
-      if (rowNum <= 3) return;
+    // Check Tổng quan contains KPIs, 7 months, top helpers
+    const overviewSheet = wb.getWorksheet('Tổng quan')!;
+    const labels: string[] = [];
+    overviewSheet.eachRow(row => {
       const k = String(row.getCell(1).value ?? '');
-      const v = row.getCell(2).value as any;
-      if (k && v && typeof v === 'object' && 'formula' in v) {
-        summaryPairs.set(k, v.result);
-      } else if (k) {
-        summaryPairs.set(k, v);
-      }
+      const k2 = String(row.getCell(2).value ?? '');
+      if (k) labels.push(k);
+      if (k2) labels.push(k2);
     });
-    expect(summaryPairs.get('Tổng số đơn')).toBe(2);
-    expect(summaryPairs.get('Đơn hoàn thành')).toBe(1);
-    expect(summaryPairs.get('Tổng doanh thu (VNĐ)')).toBe(600000);
-    expect(summaryPairs.get('Tổng phí sàn (VNĐ)')).toBe(90000);
-    expect(summaryPairs.get('Tổng tiền thợ nhận (VNĐ)')).toBe(510000);
-    expect(summaryPairs.get('Thợ đã duyệt')).toBe(1);
-    expect(summaryPairs.get('Thợ chờ e-KYC')).toBe(1);
-    expect([...summaryPairs.keys()].some(k => k.includes('Anh Minh'))).toBe(true);
-    expect([...summaryPairs.keys()].some(k => k.includes('11/2026'))).toBe(true);
+    expect(labels.some(l => l.includes('Tổng số đơn hàng'))).toBe(true);
+    expect(labels.some(l => l.includes('Đơn hoàn thành'))).toBe(true);
+    expect(labels.some(l => l.includes('Thợ đã duyệt e-KYC'))).toBe(true);
+    expect(labels.some(l => l.includes('Anh Minh'))).toBe(true);
 
-    // Check Đơn hàng formatting: STT col, autoFilter, Vietnamese status, real Date, SUM formula (R33: banner rows 1-2, header row 3, data row 4+)
+    // Check Đơn hàng formatting: STT col, autoFilter, Vietnamese status, real Date, SUM formula
     const jobsSheet = wb.getWorksheet('Đơn hàng')!;
     expect(jobsSheet.autoFilter).toBeTruthy();
     expect(jobsSheet.getRow(3).getCell(1).value).toBe('STT');
@@ -221,18 +169,13 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(jobsSheet.getRow(4).getCell(10).value).toBe('Hoàn thành');
     expect(jobsSheet.getRow(4).getCell(11).value).toBe('Đã thanh toán');
     expect(jobsSheet.getRow(5).getCell(10).value).toBe('Đang nhận thợ');
-    expect(jobsSheet.getRow(4).getCell(12).value).toBeInstanceOf(Date);
-    expect(jobsSheet.getRow(4).getCell(12).numFmt).toBe('dd/mm/yyyy hh:mm');
+    expect(jobsSheet.getRow(4).getCell(14).value).toBeInstanceOf(Date);
+    expect(jobsSheet.getRow(4).getCell(14).numFmt).toBe(DATE_FORMAT);
 
     const totalRow = jobsSheet.getRow(6);
     expect(totalRow.getCell(1).value).toBe('TỔNG CỘNG');
     expect((totalRow.getCell(8).value as any)?.formula).toMatch(/^SUM\(/);
     expect((totalRow.getCell(9).value as any)?.formula).toMatch(/^SUM\(/);
-
-    // Check SOS & Đánh giá sheets have autoFilter and NO TỔNG CỘNG row (no currency cols)
-    const sosSheet = wb.getWorksheet('SOS Backup')!;
-    expect(sosSheet.autoFilter).toBeTruthy();
-    expect(sosSheet.rowCount).toBe(4);
   });
 
   it('maps all known statuses to Vietnamese and preserves unknown codes', () => {
@@ -248,25 +191,31 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(mapStatusToVi('job', 'custom_future_state')).toBe('custom_future_state');
   });
 
-  it('Top 5 helpers displays phone or "Thợ chưa đặt tên" instead of raw ID when name missing', () => {
+  it('Top helpers displays phone or "Thợ chưa đặt tên" instead of raw ID when name missing', () => {
     const ds = {
       ...sampleDatasets,
       helpers: [
         { id: '6ae947af0000000000000001', full_name: '', phone: '', completed_jobs: 10, score: 80 },
-        { id: '6ae947af0000000000000002', full_name: '', phone: '0909888777', completed_jobs: 8, score: 75 },
+        {
+          id: '6ae947af0000000000000002',
+          full_name: '',
+          phone: '0909888777',
+          completed_jobs: 8,
+          score: 75,
+        },
       ],
     };
     const matrices = buildSheetValuesMatrix(ds);
-    const summaryRows = matrices[0].rows.map(r => String(r[0]));
-    expect(summaryRows.some(r => r.includes('6ae947af'))).toBe(false);
-    expect(summaryRows.some(r => r.includes('Thợ chưa đặt tên'))).toBe(true);
-    expect(summaryRows.some(r => r.includes('0909888777'))).toBe(true);
+    const summaryCells = matrices[0].rows.flat().map(v => String(v));
+    expect(summaryCells.some(r => r.includes('6ae947af'))).toBe(false);
+    expect(summaryCells.some(r => r.includes('Thợ chưa đặt tên'))).toBe(true);
+    expect(summaryCells.some(r => r.includes('0909888777'))).toBe(true);
   });
 
-  it('builds Google Sheets value matrices matching all 11 tabs including headers and SUM formula row', () => {
+  it('builds Google Sheets value matrices matching all 8 tabs including headers and SUM formula row', () => {
     const matrices = buildSheetValuesMatrix(sampleDatasets);
-    expect(matrices).toHaveLength(11);
-    expect(matrices[0].sheetName).toBe('Tổng kết');
+    expect(matrices).toHaveLength(8);
+    expect(matrices[0].sheetName).toBe('Tổng quan');
     const jobsMat = matrices.find(m => m.sheetName === 'Đơn hàng')!;
     expect(jobsMat.headers[0]).toBe('STT');
     expect(jobsMat.rows).toHaveLength(3); // 2 data rows + 1 TỔNG CỘNG row
@@ -276,7 +225,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     expect(String(jobsMat.rows[2][7])).toMatch(/^=SUM\(/);
   });
 
-  it('AdminSheetsSyncService throws 503 when Google env missing, and creates/clears/updates/formats tabs and draws 3 charts with mocked googleapis', async () => {
+  it('AdminSheetsSyncService throws 503 when Google env missing, and creates/clears/updates/formats tabs and draws 2 charts with mocked googleapis', async () => {
     const prevEnv = {
       GOOGLE_SHEETS_CLIENT_EMAIL: process.env.GOOGLE_SHEETS_CLIENT_EMAIL,
       GOOGLE_SHEETS_PRIVATE_KEY: process.env.GOOGLE_SHEETS_PRIVATE_KEY,
@@ -290,12 +239,10 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
       buildExportDatasets: jest.fn().mockResolvedValue(sampleDatasets),
     } as any;
     const syncStateModelMock = {
-      findOne: jest
-        .fn()
-        .mockReturnValue({
-          lean: jest.fn().mockReturnThis(),
-          exec: jest.fn().mockResolvedValue(null),
-        }),
+      findOne: jest.fn().mockReturnValue({
+        lean: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue(null),
+      }),
       findOneAndUpdate: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue({}) }),
     } as any;
 
@@ -311,7 +258,7 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'sheet-id-123';
 
     const sheetsMeta = EXCEL_SHEET_NAMES.map((title, idx) => ({
-      properties: { sheetId: idx === 1 ? 101 : 200 + idx, title },
+      properties: { sheetId: idx === 2 ? 101 : 200 + idx, title },
       ...(idx === 0 ? { charts: [{ chartId: 999 }] } : {}),
     }));
     const getFn = jest
@@ -336,22 +283,21 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     });
 
     const result = await syncSvc.syncToGoogleSheets();
-    expect(result.sheets_synced).toBe(11);
+    expect(result.sheets_synced).toBe(8);
     expect(result.spreadsheet_url).toBe('https://docs.google.com/spreadsheets/d/sheet-id-123');
-    expect(clearFn).toHaveBeenCalledTimes(11);
-    expect(valuesBatchUpdateFn).toHaveBeenCalledTimes(11);
+    expect(clearFn).toHaveBeenCalledTimes(8);
+    expect(valuesBatchUpdateFn).toHaveBeenCalledTimes(8);
 
-    // Collect all spreadsheets.batchUpdate requests
     const allBatchRequests = batchUpdateFn.mock.calls.flatMap(
       c => c[0]?.requestBody?.requests ?? [],
     );
-    expect(allBatchRequests.filter((r: any) => r.addSheet)).toHaveLength(10);
-    expect(allBatchRequests.filter((r: any) => r.updateBorders).length).toBeGreaterThanOrEqual(11);
+    expect(allBatchRequests.filter((r: any) => r.addSheet)).toHaveLength(7);
+    expect(allBatchRequests.filter((r: any) => r.updateBorders).length).toBeGreaterThanOrEqual(8);
     expect(
       allBatchRequests.filter(
         (r: any) => r.updateSheetProperties?.properties?.gridProperties?.frozenRowCount === 3,
       ).length,
-    ).toBeGreaterThanOrEqual(11);
+    ).toBeGreaterThanOrEqual(8);
     expect(
       allBatchRequests.some(
         (r: any) => r.repeatCell?.cell?.userEnteredFormat?.textFormat?.bold === true,
@@ -359,25 +305,22 @@ describe('R27 — Admin Export (Tổng kết + Formatting + SUM + Google Sheets 
     ).toBe(true);
     expect(
       allBatchRequests.some(
-        (r: any) => r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === '#,##0',
+        (r: any) =>
+          r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === CURRENCY_FORMAT,
       ),
     ).toBe(true);
     expect(
       allBatchRequests.some(
-        (r: any) =>
-          r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === 'dd/mm/yyyy hh:mm',
+        (r: any) => r.repeatCell?.cell?.userEnteredFormat?.numberFormat?.pattern === DATE_FORMAT,
       ),
     ).toBe(true);
-    // Deletes old chart (999) on Tổng kết and adds 3 new charts (revenue 6m, job status pie, top 5 helpers)
-    expect(
-      allBatchRequests.some((r: any) => r.deleteEmbeddedObject?.objectId === 999),
-    ).toBe(true);
+    expect(allBatchRequests.some((r: any) => r.deleteEmbeddedObject?.objectId === 999)).toBe(true);
     const addedCharts = allBatchRequests.filter((r: any) => r.addChart);
-    expect(addedCharts).toHaveLength(3);
+    expect(addedCharts).toHaveLength(2);
     expect(addedCharts.some((c: any) => c.addChart?.chart?.spec?.pieChart)).toBe(true);
     expect(
       addedCharts.filter((c: any) => c.addChart?.chart?.spec?.basicChart?.chartType === 'COLUMN'),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
 
     Object.entries(prevEnv).forEach(([k, v]) => {
       if (v === undefined) delete process.env[k];

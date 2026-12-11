@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Optional,
   Post,
   Patch,
   Delete,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { VouchersService } from './vouchers.service';
+import { AdminAuditService } from '../admin/admin-audit.service';
 import {
   CreateVoucherDto,
   UpdateVoucherDto,
@@ -21,7 +23,7 @@ import {
 } from './dto/voucher.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { AdminAccess, Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { UserRole } from '@homemate/types';
@@ -82,7 +84,10 @@ export class VouchersController {
 @Roles(UserRole.ADMIN)
 @Controller('admin/vouchers')
 export class AdminVouchersController {
-  constructor(private readonly vouchersService: VouchersService) {}
+  constructor(
+    private readonly vouchersService: VouchersService,
+    @Optional() private readonly adminAuditService?: AdminAuditService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: '[Admin] Danh sách mã giảm giá' })
@@ -105,31 +110,78 @@ export class AdminVouchersController {
   }
 
   @Post()
+  @AdminAccess('write')
   @ApiOperation({ summary: '[Admin] Tạo mã giảm giá' })
-  async create(@CurrentUser() user: { sub: string }, @Body() dto: CreateVoucherDto) {
-    return this.vouchersService.adminCreate(user.sub, dto);
+  async create(@CurrentUser() user: any, @Body() dto: CreateVoucherDto) {
+    const res = await this.vouchersService.adminCreate(user.sub, dto);
+    await this.adminAuditService?.record({
+      actor: user,
+      action: 'voucher.create',
+      targetType: 'voucher',
+      targetId: String((res as any)?._id ?? ''),
+      targetLabel: dto.code,
+      afterSummary: {
+        code: dto.code,
+        discount_type: dto.discount_type,
+        discount_value: dto.discount_value,
+      },
+    });
+    return res;
   }
 
   @Patch(':id')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Cập nhật mã giảm giá' })
-  async update(@Param('id') id: string, @Body() dto: UpdateVoucherDto) {
-    return this.vouchersService.adminUpdate(id, dto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateVoucherDto,
+    @CurrentUser() adminUser: any,
+  ) {
+    const res = await this.vouchersService.adminUpdate(id, dto);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'voucher.update',
+      targetType: 'voucher',
+      targetId: id,
+      targetLabel: (res as any)?.code ?? id,
+      afterSummary: dto as any,
+    });
+    return res;
   }
 
   @Patch(':id/toggle')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Bật/tắt mã giảm giá' })
-  async toggle(@Param('id') id: string) {
-    return this.vouchersService.adminToggle(id);
+  async toggle(@Param('id') id: string, @CurrentUser() adminUser: any) {
+    const res = await this.vouchersService.adminToggle(id);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'voucher.toggle',
+      targetType: 'voucher',
+      targetId: id,
+      targetLabel: (res as any)?.code ?? id,
+      afterSummary: { is_active: (res as any)?.is_active },
+    });
+    return res;
   }
 
   // A100: Xóa voucher chưa dùng
   @Delete(':id')
+  @AdminAccess('write')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '[Admin] Xóa mã giảm giá chưa có lượt dùng' })
-  async delete(@Param('id') id: string) {
-    return this.vouchersService.adminDelete(id);
+  async delete(@Param('id') id: string, @CurrentUser() adminUser: any) {
+    const res = await this.vouchersService.adminDelete(id);
+    await this.adminAuditService?.record({
+      actor: adminUser,
+      action: 'voucher.delete',
+      targetType: 'voucher',
+      targetId: id,
+      afterSummary: { deleted: true },
+    });
+    return res;
   }
 
   @Get(':id/redemptions')
