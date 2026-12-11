@@ -2,4 +2,4 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
-  mongodb-memory-server: set this to true or false
+  mongodb-memory-server: true

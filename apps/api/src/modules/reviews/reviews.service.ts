@@ -161,12 +161,37 @@ export class ReviewsService {
     return review.save();
   }
 
+  // ─── Resolve helper User._id from either User._id or HelperProfile._id ────
+
+  private async resolveHelperUserId(idOrProfileId: string): Promise<string> {
+    if (!Types.ObjectId.isValid(idOrProfileId)) return idOrProfileId;
+    if (typeof this.helperModel?.findById === 'function') {
+      try {
+        const profile = await this.helperModel
+          .findById(idOrProfileId)
+          .select('user_id')
+          .lean()
+          .exec();
+        if ((profile as any)?.user_id) {
+          return String((profile as any).user_id);
+        }
+      } catch {
+        // Fallback to raw ID if helper lookup fails
+      }
+    }
+    return idOrProfileId;
+  }
+
   // ─── Get reviews for a helper ─────────────────────────────────────────────
 
   async getHelperReviews(helperId: string, page = 1, limit = 10) {
+    const resolvedId = await this.resolveHelperUserId(helperId);
+    if (!Types.ObjectId.isValid(resolvedId)) {
+      return { reviews: [], total: 0, page, limit, total_pages: 0 };
+    }
     const skip = (page - 1) * limit;
     // B71: đánh giá đã bị admin ẩn (kháng nghị được chấp nhận) không hiện công khai
-    const query = { helper_id: new Types.ObjectId(helperId), is_hidden: { $ne: true } };
+    const query = { helper_id: new Types.ObjectId(resolvedId), is_hidden: { $ne: true } };
     const [reviews, total] = await Promise.all([
       this.reviewModel
         .find(query)
@@ -271,9 +296,17 @@ export class ReviewsService {
   // ─── Get rating stats for a helper ────────────────────────────────────────
 
   async getHelperRatingStats(helperId: string) {
+    const resolvedId = await this.resolveHelperUserId(helperId);
+    if (!Types.ObjectId.isValid(resolvedId)) {
+      return {
+        average_rating: 0,
+        total_reviews: 0,
+        rating_breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+      };
+    }
     const stats = await this.reviewModel
       .aggregate([
-        { $match: { helper_id: new Types.ObjectId(helperId), is_hidden: { $ne: true } } },
+        { $match: { helper_id: new Types.ObjectId(resolvedId), is_hidden: { $ne: true } } },
         {
           $group: {
             _id: null,

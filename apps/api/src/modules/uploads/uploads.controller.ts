@@ -22,7 +22,7 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { dirname, extname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { diskStorage } from 'multer';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,6 +31,52 @@ import { MAX_UPLOADS_PER_USER } from '@homemate/constants';
 import { Public } from '../../common/decorators/public.decorator';
 
 export const UPLOAD_ROOT = join(process.cwd(), 'uploads');
+const ALLOWED_UPLOAD_FOLDER_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const SAFE_UPLOAD_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Validate upload path strictly: allow only YYYY-MM folders and pure filenames,
+ * blocking `..`, encoded traversal, separators, and absolute paths.
+ */
+export function resolveSafeUploadPath(
+  folder: string,
+  filename: string,
+): { relPath: string; localPath: string } {
+  const safeFolder = String(folder ?? '');
+  const safeFilename = String(filename ?? '');
+  const invalidChars = (s: string) =>
+    !s ||
+    s.includes('\0') ||
+    s.includes('/') ||
+    s.includes('\\') ||
+    s.includes('..') ||
+    /%2e%2e/i.test(s) ||
+    /%2f|%5c/i.test(s) ||
+    isAbsolute(s) ||
+    /^[A-Za-z]:/.test(s);
+
+  if (invalidChars(safeFolder) || invalidChars(safeFilename)) {
+    throw new BadRequestException('Đường dẫn tệp tin không hợp lệ');
+  }
+  if (!ALLOWED_UPLOAD_FOLDER_RE.test(safeFolder)) {
+    throw new BadRequestException('Thư mục lưu trữ tệp tin không hợp lệ');
+  }
+  if (
+    safeFilename === '.' ||
+    safeFilename === '..' ||
+    basename(safeFilename) !== safeFilename ||
+    !SAFE_UPLOAD_FILENAME_RE.test(safeFilename)
+  ) {
+    throw new BadRequestException('Tên tệp tin không hợp lệ');
+  }
+
+  const root = resolve(UPLOAD_ROOT);
+  const localPath = resolve(root, safeFolder, safeFilename);
+  if (!localPath.startsWith(root + sep)) {
+    throw new BadRequestException('Đường dẫn tệp tin không hợp lệ');
+  }
+  return { relPath: `${safeFolder}/${safeFilename}`, localPath };
+}
 
 const ALLOWED = new Map<string, string>([
   ['image/jpeg', '.jpg'],
@@ -164,7 +210,7 @@ export class UploadsController {
     @Param('filename') filename: string,
     @CurrentUser() user: { sub: string; roles?: string[] },
   ) {
-    const relPath = `${folder}/${filename}`;
+    const { relPath, localPath } = resolveSafeUploadPath(folder, filename);
     if (this.connection?.db) {
       const bucket = new mongo.GridFSBucket(this.connection.db, { bucketName: 'uploads' });
       const files = await bucket.find({ filename: relPath }).limit(1).toArray();
@@ -180,7 +226,6 @@ export class UploadsController {
         await bucket.delete(files[0]._id);
       }
     }
-    const localPath = join(UPLOAD_ROOT, relPath);
     try {
       if (existsSync(localPath)) unlinkSync(localPath);
     } catch {
@@ -197,8 +242,7 @@ export class UploadsController {
     @Param('filename') filename: string,
     @Res() res: Response,
   ) {
-    const relPath = `${folder}/${filename}`;
-    const localPath = join(UPLOAD_ROOT, relPath);
+    const { relPath, localPath } = resolveSafeUploadPath(folder, filename);
 
     // 1. Nếu file đã có sẵn trên ổ đĩa local, trả về ngay
     if (existsSync(localPath)) {

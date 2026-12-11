@@ -5,8 +5,16 @@ import { Model } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
 import { OTP_EXPIRY_SECONDS, OTP_LENGTH, OTP_MAX_ATTEMPTS } from '@homemate/constants';
-import { generateOTP } from '@homemate/utils';
+import { randomInt } from 'node:crypto';
 import { MailService } from './mail.service';
+
+function generateSecureOtp(length: number): string {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += String(randomInt(0, 10));
+  }
+  return code;
+}
 
 // ─── OTP Schema ───────────────────────────────────────────────────────────────
 
@@ -90,7 +98,7 @@ export class OtpService {
       purpose,
     });
 
-    const code = generateOTP(OTP_LENGTH);
+    const code = generateSecureOtp(OTP_LENGTH);
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_SECONDS * 1000);
 
     await this.otpModel.create({
