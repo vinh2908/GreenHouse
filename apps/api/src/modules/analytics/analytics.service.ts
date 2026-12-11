@@ -215,12 +215,21 @@ export class AnalyticsService {
           },
         },
         {
+          $lookup: {
+            from: 'helperprofiles',
+            localField: '_id',
+            foreignField: 'user_id',
+            as: 'profile',
+          },
+        },
+        {
           $project: {
             helper_id: '$_id',
             completed_jobs: 1,
             total_receives: 1,
             full_name: { $arrayElemAt: ['$user.full_name', 0] },
             phone: { $arrayElemAt: ['$user.phone', 0] },
+            rating: { $ifNull: [{ $arrayElemAt: ['$profile.rating', 0] }, 0] },
             _id: 0,
           },
         },
@@ -265,6 +274,7 @@ export class AnalyticsService {
             service_name: { $arrayElemAt: ['$service.name', 0] },
             avg_rating: { $round: ['$avg_rating', 1] },
             total_reviews: 1,
+            review_count: '$total_reviews',
             _id: 0,
           },
         },

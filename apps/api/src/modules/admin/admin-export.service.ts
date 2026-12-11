@@ -907,7 +907,83 @@ export function computeExportSummary(datasets: AdminExportDatasets): AdminExport
   };
 }
 
-export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValuesMatrix[] {
+const FILL_HEADER: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FF10B981' },
+};
+const FILL_SECTION: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFECFDF5' },
+};
+const FILL_SUBHEADER: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFE2E8F0' },
+};
+const FILL_TOTAL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFF1F5F9' },
+};
+const FILL_ZEBRA: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFF8FAFC' },
+};
+const FILL_STATUS_CACHE = new Map<string, ExcelJS.Fill>();
+
+function getStatusFill(argb: string): ExcelJS.Fill {
+  let fill = FILL_STATUS_CACHE.get(argb);
+  if (!fill) {
+    fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
+    FILL_STATUS_CACHE.set(argb, fill);
+  }
+  return fill;
+}
+
+const FONT_TITLE: Partial<ExcelJS.Font> = { bold: true, size: 14, color: { argb: 'FF065F46' } };
+const FONT_SYNC: Partial<ExcelJS.Font> = { italic: true, size: 10, color: { argb: 'FF475569' } };
+const FONT_HEADER: Partial<ExcelJS.Font> = { bold: true, color: { argb: 'FFFFFFFF' } };
+const FONT_SECTION: Partial<ExcelJS.Font> = { bold: true, color: { argb: 'FF065F46' } };
+const FONT_SUBHEADER: Partial<ExcelJS.Font> = { bold: true, color: { argb: 'FF1E293B' } };
+const FONT_TOTAL: Partial<ExcelJS.Font> = { bold: true, color: { argb: 'FF0F172A' } };
+const ALIGN_HEADER: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'center' };
+const ALIGN_WRAP: Partial<ExcelJS.Alignment> = { vertical: 'middle', wrapText: true };
+const ALIGN_CENTER: Partial<ExcelJS.Alignment> = { horizontal: 'center', vertical: 'middle' };
+const ALIGN_MIDDLE: Partial<ExcelJS.Alignment> = { vertical: 'middle' };
+
+function computeAdaptiveColumnWidthsForRawData(
+  columns: SheetColumnSpec[],
+  rawRows: Record<string, any>[],
+  sheetName: string,
+): number[] {
+  const sampleLimit = Math.min(rawRows.length, 250);
+  return columns.map(col => {
+    const specWidth = col.width ?? Math.max(14, col.header.length + 6);
+    let maxLen = col.header.length;
+    for (let r = 0; r < sampleLimit; r++) {
+      const raw = rawRows[r];
+      let text = '';
+      if (col.key === '__stt') text = String(r + 1);
+      else if (sheetName === 'Doanh thu theo tháng' && col.key === 'net') continue;
+      else if (col.isDate) text = formatVnIsoForSheets(raw?.[col.key]);
+      else if (col.statusKind) text = mapStatusToVi(col.statusKind, raw?.[col.key]);
+      else text = String(raw?.[col.key] ?? '');
+      if (text.length > maxLen) maxLen = text.length;
+    }
+    const desired = col.wrapText
+      ? Math.min(specWidth + 6, Math.max(specWidth, maxLen + 2))
+      : Math.min(46, Math.max(specWidth, maxLen + 4));
+    return Math.max(10, desired);
+  });
+}
+
+export function buildSheetValuesMatrix(
+  datasets: AdminExportDatasets,
+  options?: { overviewOnly?: boolean },
+): SheetValuesMatrix[] {
   const normalizedUsers = datasets.users ?? datasets.customers ?? [];
   const monthly = computeMonthlyRevenueRows(datasets.revenueTransactions ?? []);
   const effectiveMonthlyRows =
@@ -1294,7 +1370,11 @@ export function buildSheetValuesMatrix(datasets: AdminExportDatasets): SheetValu
     },
   ];
 
-  // Build 7 Data Tabs
+  // Build 7 Data Tabs unless overviewOnly is requested (saves memory on large exports)
+  if (options?.overviewOnly) {
+    return matrices;
+  }
+
   for (const spec of DATA_SHEET_SPECS) {
     const rawRows: Record<string, any>[] = (effectiveDatasets[spec.rowsKey] as any[]) ?? [];
     const fullColumns: SheetColumnSpec[] = [
@@ -1395,20 +1475,116 @@ export class AdminExportService {
       reviews,
       customerProfiles,
     ] = await Promise.all([
-      this.jobModel.find({}).sort({ created_at: -1 }).lean().exec(),
-      this.contractModel.find({}).lean().exec(),
-      this.transactionModel.find({}).sort({ created_at: -1 }).lean().exec(),
-      this.walletModel.find({}).lean().exec(),
-      this.helperModel.find({}).sort({ created_at: -1 }).lean().exec(),
-      this.userModel
-        .find({ is_deleted: { $ne: true } })
+      this.jobModel
+        .find(
+          {},
+          {
+            title: 1,
+            customer_id: 1,
+            helper_id: 1,
+            service_id: 1,
+            custom_service_name: 1,
+            'address.full_address': 1,
+            total_price: 1,
+            fixed_price: 1,
+            platform_fee: 1,
+            status: 1,
+            payment_status: 1,
+            requested_tier: 1,
+            cancelled_by_role: 1,
+            created_at: 1,
+          },
+        )
         .sort({ created_at: -1 })
         .lean()
         .exec(),
-      this.serviceModel.find({}).lean().exec(),
-      this.reviewModel.find({}).sort({ created_at: -1 }).lean().exec(),
+      this.contractModel.find({}, { job_id: 1, total_price: 1, platform_fee: 1 }).lean().exec(),
+      this.transactionModel
+        .find(
+          {},
+          {
+            job_id: 1,
+            user_id: 1,
+            type: 1,
+            description: 1,
+            amount: 1,
+            status: 1,
+            created_at: 1,
+          },
+        )
+        .sort({ created_at: -1 })
+        .lean()
+        .exec(),
+      this.walletModel.find({}, { user_id: 1, balance: 1 }).lean().exec(),
+      this.helperModel
+        .find(
+          {},
+          {
+            user_id: 1,
+            status: 1,
+            verification_status: 1,
+            rating: 1,
+            service_ids: 1,
+            cancellation_timestamps: 1,
+            cancellations_last_7_days: 1,
+            completed_jobs: 1,
+            completion_rate: 1,
+            score: 1,
+            created_at: 1,
+          },
+        )
+        .sort({ created_at: -1 })
+        .lean()
+        .exec(),
+      this.userModel
+        .find(
+          { is_deleted: { $ne: true } },
+          { full_name: 1, phone: 1, email: 1, roles: 1, status: 1, is_verified: 1, created_at: 1 },
+        )
+        .sort({ created_at: -1 })
+        .lean()
+        .exec(),
+      this.serviceModel
+        .find(
+          {},
+          {
+            name: 1,
+            category_id: 1,
+            category_name: 1,
+            pricing_model: 1,
+            fixed_price: 1,
+            base_price: 1,
+            price_range_min: 1,
+            platform_fee_percent: 1,
+            status: 1,
+          },
+        )
+        .lean()
+        .exec(),
+      this.reviewModel
+        .find(
+          {},
+          {
+            job_id: 1,
+            customer_id: 1,
+            helper_id: 1,
+            rating: 1,
+            comment: 1,
+            tags: 1,
+            helper_reply: 1,
+            appeal_status: 1,
+            is_hidden: 1,
+            created_at: 1,
+          },
+        )
+        .sort({ created_at: -1 })
+        .lean()
+        .exec(),
       this.jobModel.db?.collection
-        ? this.jobModel.db.collection('customerprofiles').find({}).toArray()
+        ? this.jobModel.db
+            .collection('customerprofiles')
+            .find({}, { projection: { user_id: 1, total_jobs: 1 } })
+            .toArray()
         : Promise.resolve([]),
     ]);
 
@@ -1675,17 +1851,30 @@ export class AdminExportService {
   }
 
   async buildWorkbookBuffer(datasets: AdminExportDatasets): Promise<Buffer> {
-    const workbook = new ExcelJS.Workbook();
+    const { PassThrough } = await import('stream');
+    const stream = new PassThrough();
+    const chunks: Buffer[] = [];
+    stream.on('data', chunk => chunks.push(chunk as Buffer));
+    const bufferPromise = new Promise<Buffer>((resolve, reject) => {
+      stream.on('end', () => resolve(Buffer.concat(chunks)));
+      stream.on('error', reject);
+    });
+
+    // Use streaming WorkbookWriter to keep RSS low (<150MB) on Render 512MB instances
+    const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+      stream,
+      useStyles: true,
+      useSharedStrings: false,
+    });
     workbook.creator = 'GreenHouse Admin';
     workbook.created = new Date();
+    workbook.calcProperties = { fullCalcOnLoad: true };
 
-    const matrices = buildSheetValuesMatrix(datasets);
-    const overviewMatrix = matrices[0];
+    const [overviewMatrix] = buildSheetValuesMatrix(datasets, { overviewOnly: true });
     const summary = computeExportSummary(datasets);
     const exportTimeStr = formatVnTimestamp(summary.exportedAt);
     const syncedLine = `Xuất/Đồng bộ lúc: ${exportTimeStr} (Giờ Việt Nam) · Đơn vị tiền: VNĐ (₫)`;
 
-    // Map cached formula values for summary KPI & table rows so Excel displays values cleanly before recalculation
     const buildSummarySheet = () => {
       const sheet = workbook.addWorksheet('Tổng quan', {
         views: [{ state: 'frozen', ySplit: 3 }],
@@ -1713,28 +1902,33 @@ export class AdminExportService {
       }));
 
       const titleRow = sheet.addRow(['BÁO CÁO TỔNG QUAN HỆ THỐNG GREENHOUSE']);
-      titleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
+      titleRow.font = FONT_TITLE;
       titleRow.height = 28;
       sheet.mergeCells(1, 1, 1, overviewMatrix.headers.length);
+      titleRow.commit();
 
       const syncRow = sheet.addRow([syncedLine]);
-      syncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
+      syncRow.font = FONT_SYNC;
       syncRow.height = 20;
       sheet.mergeCells(2, 1, 2, overviewMatrix.headers.length);
+      syncRow.commit();
 
       const headerRow = sheet.addRow(overviewMatrix.headers);
-      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
-      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
       headerRow.height = 26;
-      headerRow.eachCell(cell => {
+      for (let c = 1; c <= overviewMatrix.headers.length; c++) {
+        const cell = headerRow.getCell(c);
+        cell.font = FONT_HEADER;
+        cell.fill = FILL_HEADER;
+        cell.alignment = ALIGN_HEADER;
         cell.border = THIN_BORDER;
-      });
+      }
+      headerRow.commit();
 
       const rowFormatsMap = new Map(
         (overviewMatrix.summaryMeta?.rowFormats ?? []).map(f => [f.rowIndex, f]),
       );
 
+      const colCount = overviewMatrix.headers.length;
       overviewMatrix.rows.forEach((rawRow, idx) => {
         const sheetRowIdx = idx + 3;
         const fmtMeta = rowFormatsMap.get(sheetRowIdx);
@@ -1744,22 +1938,26 @@ export class AdminExportService {
         const row = sheet.addRow(cellValues);
         row.height = 22;
 
-        if (fmtMeta?.kind === 'section') {
-          row.font = { bold: true, color: { argb: 'FF065F46' } };
-          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
-        } else if (fmtMeta?.kind === 'subheader') {
-          row.font = { bold: true, color: { argb: 'FF1E293B' } };
-          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-        } else if (fmtMeta?.kind === 'total') {
-          row.font = { bold: true, color: { argb: 'FF0F172A' } };
-          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-        } else if (idx % 2 === 1) {
-          row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-        }
+        const isSection = fmtMeta?.kind === 'section';
+        const isSubheader = fmtMeta?.kind === 'subheader';
+        const isTotal = fmtMeta?.kind === 'total';
+        const isZebra = !isSection && !isSubheader && !isTotal && idx % 2 === 1;
 
-        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-          cell.border = fmtMeta?.kind === 'total' ? TOTAL_TOP_BORDER : THIN_BORDER;
-          const colIdx0 = colNumber - 1;
+        for (let colIdx0 = 0; colIdx0 < colCount; colIdx0++) {
+          const cell = row.getCell(colIdx0 + 1);
+          if (isSection) {
+            cell.font = FONT_SECTION;
+            cell.fill = FILL_SECTION;
+          } else if (isSubheader) {
+            cell.font = FONT_SUBHEADER;
+            cell.fill = FILL_SUBHEADER;
+          } else if (isTotal) {
+            cell.font = FONT_TOTAL;
+            cell.fill = FILL_TOTAL;
+          } else if (isZebra) {
+            cell.fill = FILL_ZEBRA;
+          }
+          cell.border = isTotal ? TOTAL_TOP_BORDER : THIN_BORDER;
           if (fmtMeta?.currencyCols?.includes(colIdx0)) {
             cell.numFmt = CURRENCY_FORMAT;
           } else if (fmtMeta?.percentCols?.includes(colIdx0)) {
@@ -1767,39 +1965,42 @@ export class AdminExportService {
           } else if (fmtMeta?.phoneCols?.includes(colIdx0)) {
             cell.numFmt = '@';
           }
-          cell.alignment = { vertical: 'middle', wrapText: colIdx0 === 0 };
-        });
+          cell.alignment = colIdx0 === 0 ? ALIGN_WRAP : ALIGN_MIDDLE;
+        }
+        row.commit();
       });
 
+      sheet.commit();
       return sheet;
     };
 
     buildSummarySheet();
 
-    const addDataSheet = (mat: SheetValuesMatrix, spec: SheetSpec) => {
-      const normalizedUsers = datasets.users ?? datasets.customers ?? [];
-      const monthly = computeMonthlyRevenueRows(datasets.revenueTransactions ?? []);
-      const effectiveSource: Record<string, any[]> = {
-        monthlyRevenue:
-          datasets.monthlyRevenue && datasets.monthlyRevenue.length > 0
-            ? datasets.monthlyRevenue
-            : monthly.allMonthsDesc,
-        jobs: datasets.jobs ?? [],
-        revenueTransactions: datasets.revenueTransactions ?? [],
-        users: normalizedUsers,
-        helpers: datasets.helpers ?? [],
-        reviews: datasets.reviews ?? [],
-        services: datasets.services ?? [],
-      };
+    const normalizedUsers = datasets.users ?? datasets.customers ?? [];
+    const monthly = computeMonthlyRevenueRows(datasets.revenueTransactions ?? []);
+    const effectiveSource: Record<string, any[]> = {
+      monthlyRevenue:
+        datasets.monthlyRevenue && datasets.monthlyRevenue.length > 0
+          ? datasets.monthlyRevenue
+          : monthly.allMonthsDesc,
+      jobs: datasets.jobs ?? [],
+      revenueTransactions: datasets.revenueTransactions ?? [],
+      users: normalizedUsers,
+      helpers: datasets.helpers ?? [],
+      reviews: datasets.reviews ?? [],
+      services: datasets.services ?? [],
+    };
+
+    const addDataSheet = (spec: SheetSpec) => {
       const rawRows = effectiveSource[spec.rowsKey] ?? [];
-      const fullColumns = mat.columns ?? [
+      const fullColumns: SheetColumnSpec[] = [
         { header: 'STT', key: '__stt', width: 8 },
         ...spec.columns,
       ];
       const totalSet = new Set(spec.totalColKeys ?? []);
 
       const sheet = workbook.addWorksheet(spec.name, {
-        views: [{ state: 'frozen', ySplit: 3, xSplit: mat.freezeCols ?? 2 }],
+        views: [{ state: 'frozen', ySplit: 3, xSplit: 2 }],
         pageSetup: {
           paperSize: 9, // A4
           orientation: 'landscape',
@@ -1813,37 +2014,42 @@ export class AdminExportService {
         },
       });
 
-      const widths = computeAdaptiveColumnWidths(mat.headers, mat.rows, fullColumns);
+      const widths = computeAdaptiveColumnWidthsForRawData(fullColumns, rawRows, spec.name);
       sheet.columns = fullColumns.map((c, idx) => ({
         key: c.key,
         width: widths[idx] ?? c.width ?? 16,
       }));
-
-      const titleRow = sheet.addRow([spec.name]);
-      titleRow.font = { bold: true, size: 14, color: { argb: 'FF065F46' } };
-      titleRow.height = 28;
-      sheet.mergeCells(1, 1, 1, fullColumns.length);
-
-      const syncRow = sheet.addRow([syncedLine]);
-      syncRow.font = { italic: true, size: 10, color: { argb: 'FF475569' } };
-      syncRow.height = 20;
-      sheet.mergeCells(2, 1, 2, fullColumns.length);
-
-      const headerRow = sheet.addRow(fullColumns.map(c => c.header));
-      headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10B981' } };
-      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-      headerRow.height = 26;
-      headerRow.eachCell(cell => {
-        cell.border = THIN_BORDER;
-      });
 
       sheet.autoFilter = {
         from: { row: 3, column: 1 },
         to: { row: 3, column: fullColumns.length },
       };
 
-      rawRows.forEach((rawRow, rowIdx) => {
+      const titleRow = sheet.addRow([spec.name]);
+      titleRow.font = FONT_TITLE;
+      titleRow.height = 28;
+      sheet.mergeCells(1, 1, 1, fullColumns.length);
+      titleRow.commit();
+
+      const syncRow = sheet.addRow([syncedLine]);
+      syncRow.font = FONT_SYNC;
+      syncRow.height = 20;
+      sheet.mergeCells(2, 1, 2, fullColumns.length);
+      syncRow.commit();
+
+      const headerRow = sheet.addRow(fullColumns.map(c => c.header));
+      headerRow.height = 26;
+      for (let c = 1; c <= fullColumns.length; c++) {
+        const cell = headerRow.getCell(c);
+        cell.font = FONT_HEADER;
+        cell.fill = FILL_HEADER;
+        cell.alignment = ALIGN_HEADER;
+        cell.border = THIN_BORDER;
+      }
+      headerRow.commit();
+
+      for (let rowIdx = 0; rowIdx < rawRows.length; rowIdx++) {
+        const rawRow = rawRows[rowIdx];
         const sheetRowNum = rowIdx + 4;
         const mappedRow: Record<string, any> = {};
         for (const col of fullColumns) {
@@ -1868,7 +2074,8 @@ export class AdminExportService {
         const addedRow = sheet.addRow(mappedRow);
         addedRow.height = 22;
         const isZebra = rowIdx % 2 === 1;
-        fullColumns.forEach((col, colIdx) => {
+        for (let colIdx = 0; colIdx < fullColumns.length; colIdx++) {
+          const col = fullColumns[colIdx];
           const cell = addedRow.getCell(colIdx + 1);
           cell.border = THIN_BORDER;
           const statusArgb =
@@ -1876,17 +2083,15 @@ export class AdminExportService {
               ? getStatusFillArgb(String(mappedRow[col.key] ?? ''))
               : null;
           if (statusArgb) {
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusArgb } };
+            cell.fill = getStatusFill(statusArgb);
           } else if (isZebra) {
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+            cell.fill = FILL_ZEBRA;
           }
-          if (col.wrapText) {
-            cell.alignment = { wrapText: true, vertical: 'middle' };
-          } else if (col.key === '__stt') {
-            cell.alignment = { horizontal: 'center', vertical: 'middle' };
-          } else {
-            cell.alignment = { vertical: 'middle' };
-          }
+          cell.alignment = col.wrapText
+            ? ALIGN_WRAP
+            : col.key === '__stt'
+              ? ALIGN_CENTER
+              : ALIGN_MIDDLE;
 
           if (col.isCurrency) {
             cell.numFmt = CURRENCY_FORMAT;
@@ -1897,8 +2102,9 @@ export class AdminExportService {
           } else if (col.isDate && mappedRow[col.key] instanceof Date) {
             cell.numFmt = DATE_FORMAT;
           }
-        });
-      });
+        }
+        addedRow.commit();
+      }
 
       if (totalSet.size > 0) {
         const endRowNum = 3 + rawRows.length;
@@ -1922,27 +2128,31 @@ export class AdminExportService {
           }
         });
         const totalRow = sheet.addRow(totalRowObj);
-        totalRow.font = { bold: true };
         totalRow.height = 24;
-        fullColumns.forEach((col, colIdx) => {
+        for (let colIdx = 0; colIdx < fullColumns.length; colIdx++) {
+          const col = fullColumns[colIdx];
           const cell = totalRow.getCell(colIdx + 1);
+          cell.font = FONT_TOTAL;
+          cell.fill = FILL_TOTAL;
           cell.border = TOTAL_TOP_BORDER;
           if (totalSet.has(col.key) && col.isCurrency) {
             cell.numFmt = CURRENCY_FORMAT;
           } else if (totalSet.has(col.key)) {
             cell.numFmt = '#,##0';
           }
-        });
+        }
+        totalRow.commit();
       }
 
+      sheet.commit();
       return sheet;
     };
 
-    DATA_SHEET_SPECS.forEach((spec, i) => {
-      addDataSheet(matrices[i + 1], spec);
+    DATA_SHEET_SPECS.forEach(spec => {
+      addDataSheet(spec);
     });
 
-    const arrayBuffer = await workbook.xlsx.writeBuffer();
-    return Buffer.from(arrayBuffer);
+    await workbook.commit();
+    return bufferPromise;
   }
 }

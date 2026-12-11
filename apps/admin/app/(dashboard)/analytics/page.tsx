@@ -281,7 +281,7 @@ export default function AnalyticsPage() {
                     <div key={r.service_id} className="flex items-center justify-between">
                       <span>{r.service_name}</span>
                       <span className="font-medium">
-                        {r.avg_rating?.toFixed(1)} ★ ({r.review_count} đánh giá)
+                        {r.avg_rating?.toFixed(1)} ★ ({r.review_count ?? 0} đánh giá)
                       </span>
                     </div>
                   ))}
