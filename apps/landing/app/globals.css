@@ -1,0 +1,364 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-canvas: #fcfcfc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f2f1ed;
+  --color-border: #e4e4e1;
+
+  --color-ink: #171d18;
+  --color-ink-muted: #556159;
+  --color-ink-subtle: #929c95;
+
+  --color-brand: #15803d;
+  --color-brand-strong: #063b22;
+  --color-brand-night: #042415;
+  --color-brand-tint: #eaf7ee;
+  --color-brand-line: #8fd1a6;
+  --color-brand-glow: #22c55e;
+  --color-mint: #4ade80;
+  --color-accent: #ed871f;
+
+  --shadow-soft: 0 1px 2px rgb(16 32 22 / 0.06), 0 10px 28px -8px rgb(16 32 22 / 0.08);
+  --shadow-float: 0 24px 60px -16px rgb(4 36 21 / 0.24);
+  --glow-brand: 0 32px 90px -22px rgb(34 197 94 / 0.45);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  overflow-x: hidden;
+}
+
+/* Subtle SVG fractal noise overlay */
+.gh-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Kicker bar */
+.gh-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--color-brand);
+}
+.gh-kicker::before {
+  content: '';
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.gh-kicker--center::after {
+  content: '';
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+/* Dark emerald hero & CTA backgrounds with aurora + perspective grid */
+.gh-dark-stage {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 15% 10%, #0d4b2c 0%, #06311d 48%, #031c10 100%);
+  color: #ffffff;
+}
+
+.gh-aurora {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.gh-aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  animation: gh-drift 16s ease-in-out infinite alternate;
+}
+
+.gh-aurora-blob--1 {
+  width: 520px;
+  height: 520px;
+  left: -8%;
+  top: -12%;
+  background: radial-gradient(circle, rgba(74, 222, 128, 0.38), rgba(21, 128, 61, 0) 70%);
+}
+
+.gh-aurora-blob--2 {
+  width: 600px;
+  height: 600px;
+  right: -10%;
+  top: 15%;
+  background: radial-gradient(circle, rgba(34, 197, 94, 0.34), rgba(6, 59, 34, 0) 70%);
+  animation-delay: -5s;
+}
+
+.gh-aurora-blob--3 {
+  width: 440px;
+  height: 440px;
+  left: 35%;
+  bottom: -18%;
+  background: radial-gradient(circle, rgba(237, 135, 31, 0.16), rgba(4, 36, 21, 0) 70%);
+  animation-delay: -9s;
+}
+
+@keyframes gh-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(38px, -28px, 0) scale(1.08);
+  }
+}
+
+.gh-perspective-grid {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -140px;
+  height: 360px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.25;
+  background-image:
+    linear-gradient(to right, rgba(143, 209, 166, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(143, 209, 166, 0.22) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(600px) rotateX(62deg);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.9) 55%, transparent 100%);
+  animation: gh-grid-flow 12s linear infinite;
+}
+
+@keyframes gh-grid-flow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 56px;
+  }
+}
+
+/* Light ambient dots */
+.gh-ambient-dots {
+  position: relative;
+}
+.gh-ambient-dots::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(21, 128, 61, 0.12) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, black 35%, transparent 100%);
+}
+
+/* Hero concentric orbit rings */
+.gh-orbit-ring-outer {
+  animation: gh-spin-cw 42s linear infinite;
+}
+.gh-orbit-ring-inner {
+  animation: gh-spin-ccw 28s linear infinite;
+}
+
+@keyframes gh-spin-cw {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+@keyframes gh-spin-ccw {
+  to {
+    transform: translate(-50%, -50%) rotate(-360deg);
+  }
+}
+
+@keyframes gh-float-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.gh-bob {
+  animation: gh-float-bob 4.4s ease-in-out infinite;
+}
+.gh-bob-paused {
+  animation-play-state: paused;
+}
+
+/* Orbit pill desktop coordinates around 500x560 stage (unobstructed frame) */
+@media (min-width: 1024px) {
+  .orbit-pos-1 {
+    position: absolute;
+    top: 4%;
+    left: 2%;
+    z-index: 20;
+  }
+  .orbit-pos-2 {
+    position: absolute;
+    top: 4%;
+    right: 2%;
+    z-index: 20;
+  }
+  .orbit-pos-3 {
+    position: absolute;
+    top: 38%;
+    right: -4%;
+    z-index: 20;
+  }
+  .orbit-pos-4 {
+    position: absolute;
+    bottom: 14%;
+    right: 0%;
+    z-index: 20;
+  }
+  .orbit-pos-5 {
+    position: absolute;
+    bottom: -2%;
+    left: 44%;
+    z-index: 20;
+  }
+  .orbit-pos-6 {
+    position: absolute;
+    bottom: 15%;
+    left: -1%;
+    z-index: 20;
+  }
+  .orbit-pos-7 {
+    position: absolute;
+    top: 42%;
+    left: -5%;
+    z-index: 20;
+  }
+}
+
+/* Continuous proof marquee */
+.gh-marquee-wrap {
+  mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
+}
+.gh-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: gh-marquee 30s linear infinite;
+}
+.gh-marquee-wrap:hover .gh-marquee-track {
+  animation-play-state: paused;
+}
+@keyframes gh-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* More Features gradient presets */
+.card-grad-emerald {
+  background: linear-gradient(145deg, #0b7a4b 0%, #053520 100%);
+}
+.card-grad-amber {
+  background: linear-gradient(145deg, #c25e0c 0%, #6e2f04 100%);
+}
+.card-grad-teal {
+  background: linear-gradient(145deg, #0e7c9a 0%, #073a52 100%);
+}
+.card-grad-indigo {
+  background: linear-gradient(145deg, #4349c8 0%, #1e2366 100%);
+}
+.card-grad-rose {
+  background: linear-gradient(145deg, #be3a68 0%, #651634 100%);
+}
+
+/* Spinning conic-gradient ring tile for safety pillars */
+.gh-ring-tile {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #eaf7ee;
+  color: #15803d;
+  overflow: hidden;
+}
+.gh-ring-tile::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 230deg,
+    rgba(34, 197, 94, 0.45) 310deg,
+    transparent 360deg
+  );
+  animation: gh-tile-spin 4.5s linear infinite;
+}
+.gh-ring-tile::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 14px;
+  background: #eaf7ee;
+}
+.gh-ring-tile > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes gh-tile-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Blister/AI scanner animation */
+@keyframes gh-scan-beam {
+  0%,
+  100% {
+    top: 14%;
+  }
+  50% {
+    top: 82%;
+  }
+}
+.gh-scan-beam {
+  animation: gh-scan-beam 2.5s ease-in-out infinite;
+}
+
+@keyframes gh-pulse-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+.gh-pulse-ring {
+  animation: gh-pulse-ring 2.2s ease-out infinite;
+}
