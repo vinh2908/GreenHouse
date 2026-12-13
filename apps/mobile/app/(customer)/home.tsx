@@ -1805,13 +1805,14 @@ export default function CustomerHomeScreen() {
               activeOpacity={0.7}
               onPress={() => router.push('/(customer)/services')}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}
             >
               <Text
                 style={{
                   fontSize: fs(13),
                   fontWeight: '700',
                   color: '#15803D',
+                  paddingRight: 2,
                 }}
               >
                 {lang === 'en' ? 'View all 12 services' : 'Xem 12 dịch vụ'}

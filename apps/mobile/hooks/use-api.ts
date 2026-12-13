@@ -4,8 +4,20 @@ import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
-  keepPreviousData,
+  type Query,
+  type QueryKey,
 } from '@tanstack/react-query';
+
+/** Preserves previous page items only while staying on the same tab/filter key (index 2). */
+function keepPreviousDataForSameFilter<T>(
+  filterValue: unknown,
+): (
+  previousData: T | undefined,
+  previousQuery: Query<T, Error, T, QueryKey> | undefined,
+) => T | undefined {
+  return (previousData, previousQuery) =>
+    previousQuery?.queryKey?.[2] === filterValue ? previousData : undefined;
+}
 import apiClient from '@/services/api-client';
 import { uploadFile, uploadFiles } from '@/services/upload.service';
 import { syncHelperLocation } from '@/hooks/use-helper-location-sync';
@@ -345,7 +357,7 @@ export function useMyJobs(status?: string, page?: number, limit?: number) {
   const queryKey = ['jobs', 'my', status, page, limit] as const;
   return useQuery({
     queryKey,
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousDataForSameFilter(status),
     queryFn: async () => {
       const t0 = Date.now();
       try {
@@ -959,7 +971,7 @@ export function useAvailableJobs(
   return useQuery({
     enabled: Boolean(isAuth && enabled),
     queryKey,
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousDataForSameFilter(serviceId),
     queryFn: async () => {
       try {
         const { data } = await apiClient.get('/jobs/available', {
@@ -1015,7 +1027,7 @@ export function useHelperJobs(status?: string, page?: number, limit?: number) {
   return useQuery({
     queryKey,
     enabled: !!isAuth,
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousDataForSameFilter(status),
     queryFn: async () => {
       try {
         const params: Record<string, any> = {};

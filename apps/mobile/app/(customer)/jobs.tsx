@@ -29,6 +29,7 @@ import {
   EmptyState,
   ErrorState,
   FilterChip,
+  LoadingSpinner,
   Button,
   COLORS,
   PALETTE,
@@ -337,6 +338,8 @@ export default function CustomerJobsScreen() {
               onRetry={() => refetch()}
             />
           </Card>
+        ) : isLoading && (!jobList || jobList.length === 0) ? (
+          <LoadingSpinner />
         ) : !isLoading && (!jobList || jobList.length === 0) ? (
           <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
             <EmptyState

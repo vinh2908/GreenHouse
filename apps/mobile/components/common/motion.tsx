@@ -40,12 +40,14 @@ export function useReduceMotion(): boolean {
   return reduced;
 }
 
-/** Staggered fade + gentle rise entrance for cards and list rows */
+/** Gentle micro-rise entrance for cards and list rows.
+ * IMPORTANT: Always keeps opacity at 1 on initial render so Android Fabric/NativeAnimated
+ * never strands cards invisible (opacity: 0) inside ScrollViews or stack transitions. */
 export function FadeInView({
   children,
   delay = 0,
-  distance = 12,
-  duration = 320,
+  distance = 8,
+  duration = 200,
   style,
 }: {
   children: React.ReactNode;
@@ -55,37 +57,48 @@ export function FadeInView({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduceMotion = useReduceMotion();
-  const opacity = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
-  const translateY = useRef(new Animated.Value(reduceMotion ? 0 : distance)).current;
+  const clampedDistance = Math.min(Math.max(0, distance), 8);
+  const hasAnimatedRef = useRef(false);
+  const translateY = useRef(
+    new Animated.Value(reduceMotion || Platform.OS !== 'web' ? 0 : clampedDistance),
+  ).current;
 
   useEffect(() => {
-    if (reduceMotion) {
-      opacity.setValue(1);
+    if (reduceMotion || hasAnimatedRef.current) {
       translateY.setValue(0);
       return;
     }
-    const anim = Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration,
-        delay: Math.min(delay, 320),
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration,
-        delay: Math.min(delay, 320),
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-    ]);
-    anim.start();
-    return () => anim.stop();
-  }, [delay, duration, opacity, reduceMotion, translateY]);
+    hasAnimatedRef.current = true;
+    const cappedDelay = Math.min(delay, 120);
+    translateY.setValue(clampedDistance);
+    const anim = Animated.timing(translateY, {
+      toValue: 0,
+      duration,
+      delay: cappedDelay,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    });
+    const safetyTimer = setTimeout(
+      () => {
+        translateY.setValue(0);
+      },
+      cappedDelay + duration + 120,
+    );
+    anim.start(({ finished }) => {
+      clearTimeout(safetyTimer);
+      if (!finished) {
+        translateY.setValue(0);
+      }
+    });
+    return () => {
+      clearTimeout(safetyTimer);
+      anim.stop();
+      translateY.setValue(0);
+    };
+  }, [clampedDistance, delay, duration, reduceMotion, translateY]);
 
   return (
-    <Animated.View style={[style, { opacity, transform: [{ translateY }] }]}>
+    <Animated.View collapsable={false} style={[style, { transform: [{ translateY }] }]}>
       {children}
     </Animated.View>
   );
@@ -104,7 +117,6 @@ export function StepSlideView({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduceMotion = useReduceMotion();
-  const opacity = useRef(new Animated.Value(1)).current;
   const translateX = useRef(new Animated.Value(0)).current;
   const isFirst = useRef(true);
 
@@ -114,32 +126,34 @@ export function StepSlideView({
       return;
     }
     if (reduceMotion) {
-      opacity.setValue(1);
       translateX.setValue(0);
       return;
     }
-    opacity.setValue(0);
-    translateX.setValue(direction * 22);
-    const anim = Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-      Animated.timing(translateX, {
-        toValue: 0,
-        duration: 260,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: USE_NATIVE_DRIVER,
-      }),
-    ]);
-    anim.start();
-    return () => anim.stop();
-  }, [stepKey, direction, opacity, translateX, reduceMotion]);
+    translateX.setValue(direction * 16);
+    const anim = Animated.timing(translateX, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: USE_NATIVE_DRIVER,
+    });
+    const safetyTimer = setTimeout(() => {
+      translateX.setValue(0);
+    }, 340);
+    anim.start(({ finished }) => {
+      clearTimeout(safetyTimer);
+      if (!finished) {
+        translateX.setValue(0);
+      }
+    });
+    return () => {
+      clearTimeout(safetyTimer);
+      anim.stop();
+      translateX.setValue(0);
+    };
+  }, [stepKey, direction, translateX, reduceMotion]);
 
   return (
-    <Animated.View style={[style, { opacity, transform: [{ translateX }] }]}>
+    <Animated.View collapsable={false} style={[style, { transform: [{ translateX }] }]}>
       {children}
     </Animated.View>
   );
@@ -366,8 +380,20 @@ export function SuccessCheckBadge({ size = 56 }: { size?: number }) {
       tension: 110,
       useNativeDriver: USE_NATIVE_DRIVER,
     });
-    anim.start();
-    return () => anim.stop();
+    const safetyTimer = setTimeout(() => {
+      scale.setValue(1);
+    }, 600);
+    anim.start(({ finished }) => {
+      clearTimeout(safetyTimer);
+      if (!finished) {
+        scale.setValue(1);
+      }
+    });
+    return () => {
+      clearTimeout(safetyTimer);
+      anim.stop();
+      scale.setValue(1);
+    };
   }, [reduceMotion, scale]);
 
   return (

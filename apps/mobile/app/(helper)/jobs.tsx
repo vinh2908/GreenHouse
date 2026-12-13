@@ -63,6 +63,7 @@ import {
   TABULAR_NUMS,
   EmptyState,
   ErrorState,
+  LoadingSpinner,
   useThemeColors,
 } from '@/components/ui';
 import { OfflineBanner } from '@/components/common/offline-banner';
@@ -673,6 +674,8 @@ export default function HelperJobsScreen() {
               </Card>
             );
           })()
+        ) : ds.loading && (!ds.data || ds.data.length === 0) ? (
+          <LoadingSpinner />
         ) : !ds.loading && (!ds.data || ds.data.length === 0) ? (
           <Card style={{ alignItems: 'center', paddingVertical: 40 }}>
             <EmptyState
