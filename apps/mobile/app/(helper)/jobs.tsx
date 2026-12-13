@@ -49,6 +49,7 @@ import {
 } from '@/hooks/use-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import {
   Button,
   Card,
@@ -197,6 +198,8 @@ export default function HelperJobsScreen() {
     refetch: rh,
     dataUpdatedAt: hUpdatedAt,
   } = useHelperJobs('completed,cancelled,refunded', historyPage, 10);
+
+  useRefreshOnFocus([ra, rac, rh, refetchSkipped], { enabled: isAuth });
 
   useEffect(() => {
     if (available?.jobs) {

@@ -3,9 +3,10 @@ import { Stack, useRouter, router } from 'expo-router';
 import React, { Component, useEffect, type ReactNode } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, focusManager } from '@tanstack/react-query';
+import { queryClient } from '@/services/query-client';
 import Toast from 'react-native-toast-message';
-import { TouchableOpacity, View, Text, ScrollView, Platform } from 'react-native';
+import { AppState, TouchableOpacity, View, Text, ScrollView, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X, CheckCircle2, AlertTriangle, Bell } from 'lucide-react-native';
 import { create } from 'zustand';
@@ -142,14 +143,7 @@ class RootErrorBoundary extends Component<
   }
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 60 * 1000,
-    },
-  },
-});
+// toastConfig / ToastCard state below uses shared queryClient from @/services/query-client
 
 // react-native-toast-message keeps the toast state, but its slide animation is not drawn on
 // Android here: the card stays invisible while shown and frozen on screen (untouchable) once
@@ -308,6 +302,14 @@ function SocketManager() {
 
 export default function RootLayout() {
   console.warn('[Startup] 1. RootLayout render start');
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', status => {
+      focusManager.setFocused(status === 'active');
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     console.warn('[Startup] 3. RootLayout useEffect mounted');

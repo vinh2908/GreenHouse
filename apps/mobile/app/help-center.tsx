@@ -299,7 +299,9 @@ export default function HelpCenterScreen() {
             <AnimatedMascotAvatar mood={aiLoading ? 'thinking' : 'happy'} size={44} showHalo />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: fs(15), fontWeight: '800', color: tc.text }}>
-                {lang === 'en' ? 'Quick Q&A with Nha Xanh AI' : 'Hỏi đáp nhanh cùng Nhà Xanh AI'}
+                {lang === 'en'
+                  ? 'Quick Q&A with Green House AI Assistant'
+                  : 'Hỏi đáp nhanh cùng Trợ lý Green House AI'}
               </Text>
               <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
                 {lang === 'en'
@@ -326,8 +328,8 @@ export default function HelpCenterScreen() {
           >
             <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#15803D' }}>
               {lang === 'en'
-                ? 'Open full Mascot AI chat & quick tips'
-                : 'Mở khung chat cùng Linh vật Nhà Xanh'}
+                ? 'Open full Green House AI Assistant chat'
+                : 'Mở khung chat cùng Trợ lý Green House AI'}
             </Text>
             <Text style={{ fontSize: fs(15), fontWeight: '800', color: '#15803D' }}>→</Text>
           </TouchableOpacity>

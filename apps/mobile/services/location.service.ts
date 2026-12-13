@@ -512,7 +512,17 @@ class LocationService {
       return null;
     }
     const res = await this.reverseGeocode(coords.latitude, coords.longitude);
-    if (!res) return null;
+    if (!res) {
+      // Keep valid GPS coordinates even if Goong reverse-geocode transiently fails/times out
+      return {
+        full_address: '',
+        road: '',
+        ward: '',
+        district: '',
+        city: '',
+        coordinates: [coords.longitude, coords.latitude],
+      };
+    }
     return parseVietnameseAddress(res.full_address || res.road, res);
   }
 

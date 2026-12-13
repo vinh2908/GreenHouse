@@ -198,12 +198,14 @@ export function useResendEmailOtp() {
 // ─── Profile ───────────────────────────────────────────────────────────────────
 
 export function useMyProfile() {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['profile', 'me'],
     queryFn: async () => {
       const { data } = await apiClient.get('/users/me');
       return data.data;
     },
+    enabled: !!isAuth,
   });
 }
 
@@ -275,6 +277,10 @@ export function useSwitchRole() {
         qc.setQueryData(['profile', 'me'], context.previousProfile);
       }
       qc.invalidateQueries({ queryKey: ['profile', 'me'] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+      qc.invalidateQueries({ queryKey: ['helper'] });
+      qc.invalidateQueries({ queryKey: ['wallet'] });
+      qc.invalidateQueries({ queryKey: ['payments'] });
     },
     onSuccess: (_data, activeRole) => {
       qc.setQueryData(['profile', 'me'], (old: any) => {
@@ -288,6 +294,10 @@ export function useSwitchRole() {
         };
       });
       qc.invalidateQueries({ queryKey: ['profile', 'me'] });
+      qc.invalidateQueries({ queryKey: ['jobs'] });
+      qc.invalidateQueries({ queryKey: ['helper'] });
+      qc.invalidateQueries({ queryKey: ['wallet'] });
+      qc.invalidateQueries({ queryKey: ['payments'] });
     },
   });
 }
@@ -943,10 +953,11 @@ export function useAvailableJobs(
   enabled = true,
   coords?: { lat?: number; lng?: number } | null,
 ) {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   const qc = useQueryClient();
   const queryKey = ['jobs', 'available', serviceId, page, coords?.lat, coords?.lng] as const;
   return useQuery({
-    enabled,
+    enabled: Boolean(isAuth && enabled),
     queryKey,
     placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -998,10 +1009,12 @@ export function useDemandMap() {
 }
 
 export function useHelperJobs(status?: string, page?: number, limit?: number) {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   const qc = useQueryClient();
   const queryKey = ['jobs', 'helper', status, page, limit] as const;
   return useQuery({
     queryKey,
+    enabled: !!isAuth,
     placeholderData: keepPreviousData,
     queryFn: async () => {
       try {
@@ -1404,12 +1417,14 @@ export function useTopupWallet() {
 }
 
 export function useTransactions(page = 1) {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['transactions', page],
     queryFn: async () => {
       const { data } = await apiClient.get('/payments/transactions', { params: { page } });
       return data.data;
     },
+    enabled: !!isAuth,
   });
 }
 
@@ -1976,12 +1991,14 @@ export interface RecurringPlanItem {
 }
 
 export function useRecurringPlans() {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['recurring-plans'],
     queryFn: async () => {
       const { data } = await apiClient.get('/recurring-plans');
       return data.data as RecurringPlanItem[];
     },
+    enabled: !!isAuth,
   });
 }
 
@@ -2144,12 +2161,14 @@ const monthlyErr = (err: any, fallback: string) => {
 };
 
 export function useMonthlyContracts(as: 'customer' | 'helper') {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['monthly-contracts', 'list', as],
     queryFn: async () => {
       const { data } = await apiClient.get('/monthly-contracts', { params: { as } });
       return data.data as MonthlyContractItem[];
     },
+    enabled: !!isAuth,
     staleTime: 30000,
   });
 }
@@ -2428,12 +2447,14 @@ export function useCreateClaim() {
 }
 
 export function useMyClaims() {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['claims', 'mine'],
     queryFn: async () => {
       const { data } = await apiClient.get('/claims/mine');
       return data.data as InsuranceClaimItem[];
     },
+    enabled: !!isAuth,
   });
 }
 
@@ -2513,9 +2534,18 @@ export function useDetachVoucherFromJob() {
 
 export function useMyVouchers() {
   const isAuth = useAuthStore(s => s.isAuthenticated);
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ['vouchers', 'my', isAuth],
     queryFn: async () => {
+      if (!isAuth) {
+        try {
+          const resActive = await apiClient.get('/vouchers/active');
+          return (resActive.data?.data ?? resActive.data ?? []) as any[];
+        } catch {
+          return [];
+        }
+      }
       try {
         const res = await apiClient.get('/vouchers/my');
         const list = (res.data?.data ?? res.data ?? []) as any[];
@@ -2523,20 +2553,15 @@ export function useMyVouchers() {
         // hết) — KHÔNG fallback sang voucher public, nếu không user sẽ thấy
         // lại mã đã dùng hết và chỉ fail ở lúc validate/apply.
         return list;
-      } catch {
-        // Fallback sang voucher public chỉ cho khách chưa đăng nhập.
-        if (!isAuth) {
-          try {
-            const resActive = await apiClient.get('/vouchers/active');
-            return (resActive.data?.data ?? resActive.data ?? []) as any[];
-          } catch {
-            return [];
-          }
+      } catch (err) {
+        const prev = qc.getQueryData<any[]>(['vouchers', 'my', true]);
+        if (Array.isArray(prev) && prev.length > 0 && isNetworkError(err)) {
+          return prev;
         }
-        return [];
+        throw err;
       }
     },
-    staleTime: 60_000,
+    staleTime: 30_000,
   });
 }
 
@@ -2658,13 +2683,14 @@ export interface TeamCandidate {
 }
 
 export function useTeamInvitations(enabled = true) {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['team-invitations'],
     queryFn: async () => {
       const { data } = await apiClient.get('/jobs/team/invitations');
       return data.data as TeamInvitation[];
     },
-    enabled,
+    enabled: Boolean(isAuth && enabled),
     refetchInterval: 30_000,
   });
 }
@@ -2972,12 +2998,14 @@ export interface HelperAvailability {
 }
 
 export function useMyAvailability() {
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   return useQuery({
     queryKey: ['helpers', 'me', 'availability'],
     queryFn: async () => {
       const { data } = await apiClient.get('/helpers/me/availability');
       return data.data as HelperAvailability;
     },
+    enabled: !!isAuth,
   });
 }
 
@@ -3028,15 +3056,10 @@ export function useEarningsReport() {
   return useQuery({
     queryKey: ['payments', 'earnings-report'],
     queryFn: async () => {
-      try {
-        const { data } = await apiClient.get('/payments/me/earnings-report', { timeout: 10000 });
-        return (data?.data ?? data) as EarningsReport;
-      } catch {
-        return null;
-      }
+      const { data } = await apiClient.get('/payments/me/earnings-report');
+      return (data?.data ?? data) as EarningsReport;
     },
     enabled: !!isAuth,
-    retry: 1,
     staleTime: 30000,
   });
 }

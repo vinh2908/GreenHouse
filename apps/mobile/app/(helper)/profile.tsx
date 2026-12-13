@@ -45,6 +45,7 @@ import {
   useThemeColors,
 } from '@/components/ui';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { DisplaySettingsSection } from '@/components/common/display-settings';
 import { VerificationBanner } from '@/components/common/verification-banner';
@@ -67,10 +68,10 @@ export default function HelperProfileScreen() {
   const tc = useThemeColors();
   const queryClient = useQueryClient();
   const logout = useAuthStore(s => s.logout);
-  const { data: myProfile } = useMyProfile();
+  const { data: myProfile, refetch: refetchMyProfile } = useMyProfile();
   const user = myProfile ?? storedUser;
-  const { data: profile, isLoading: pLoading } = useHelperProfile();
-  const { data: myAvailability } = useMyAvailability();
+  const { data: profile, isLoading: pLoading, refetch: refetchHelperProfile } = useHelperProfile();
+  const { data: myAvailability, refetch: refetchAvailability } = useMyAvailability();
 
   // Lệnh 5: Hiển thị đúng tóm tắt giờ làm việc từ bản ghi availability thật
   const scheduleSummary = useMemo(() => {
@@ -91,9 +92,15 @@ export default function HelperProfileScreen() {
           : '';
     return `${start} – ${end}${daysText ? ` · ${daysText}` : ''}`;
   }, [myAvailability, profile?.availability, lang]);
-  const { data: activeJobs } = useHelperJobs(
+  const { data: activeJobs, refetch: refetchActiveJobs } = useHelperJobs(
     'confirmed,helper_on_the_way,helper_arrived,in_progress',
   );
+  useRefreshOnFocus([
+    refetchMyProfile,
+    refetchHelperProfile,
+    refetchAvailability,
+    refetchActiveJobs,
+  ]);
   const setStatus = useSetHelperStatus();
   const updateLocation = useUpdateHelperLocation();
   const switchRole = useSwitchRole();

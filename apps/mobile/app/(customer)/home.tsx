@@ -17,6 +17,7 @@ import {
   TextInput,
   Platform,
   AccessibilityInfo,
+  AppState,
   Animated,
   StyleSheet,
   useWindowDimensions,
@@ -27,7 +28,8 @@ import {
 import { ScalePressable } from '@/components/common/scale-pressable';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import * as ImagePicker from 'expo-image-picker';
 import { WebView } from 'react-native-webview';
 import Toast from 'react-native-toast-message';
@@ -285,11 +287,17 @@ export default function CustomerHomeScreen() {
         refetchUnread(),
         refetchNearby(),
         refetchVouchers(),
+        !currentCoordsRef.current ? resolveHomeLocation(true) : Promise.resolve(),
       ]);
     } finally {
       setIsPullRefreshing(false);
     }
   };
+
+  useRefreshOnFocus(
+    [refetchProfile, refetchServices, refetchJobs, refetchUnread, refetchNearby, refetchVouchers],
+    { enabled: true },
+  );
 
   // Accessibility reduce motion
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -774,9 +782,66 @@ export default function CustomerHomeScreen() {
     return t('home_location_unclear');
   };
 
+  const currentCoordsRef = useRef<PickerCoords | null>(currentCoords);
+  currentCoordsRef.current = currentCoords;
+
+  const resolveHomeLocation = useCallback(async (onlyIfMissing = false) => {
+    if (onlyIfMissing && currentCoordsRef.current) return;
+    try {
+      const details = await locationService.getCurrentLocationDetails();
+      if (details && details.coordinates && details.coordinates.length >= 2) {
+        const coords = {
+          latitude: details.coordinates[1],
+          longitude: details.coordinates[0],
+        };
+        const isOldFakeSaigon =
+          (Math.abs(coords.latitude - 10.7769) < 0.015 &&
+            Math.abs(coords.longitude - 106.7009) < 0.015) ||
+          (Math.abs(coords.latitude - 10.7725) < 0.015 &&
+            Math.abs(coords.longitude - 106.6983) < 0.015);
+        if (!isOldFakeSaigon) {
+          const label = inferLocationLabel(details);
+          setCurrentLocationName(label);
+          setCurrentCoords(coords);
+          AsyncStorage.setItem(
+            '@homemate_customer_pinned_location',
+            JSON.stringify({ coords, locationName: label, is_gps: true }),
+          ).catch(() => {});
+          return;
+        }
+      }
+    } catch {
+      // ignore transient GPS/geocode failure
+    }
+    if (!currentCoordsRef.current) {
+      setCurrentLocationName('');
+      setCurrentCoords(null);
+    }
+  }, []);
+
   useEffect(() => {
+    let mounted = true;
+    const unsubPerm = locationService.subscribePermissionState(perm => {
+      if (mounted && perm === 'granted' && !currentCoordsRef.current) {
+        void resolveHomeLocation(true);
+      }
+    });
+    const subApp =
+      Platform.OS !== 'web'
+        ? AppState.addEventListener('change', state => {
+            if (state === 'active' && !currentCoordsRef.current) {
+              void locationService.refreshPermissionStatus().then(perm => {
+                if (mounted && perm === 'granted' && !currentCoordsRef.current) {
+                  void resolveHomeLocation(true);
+                }
+              });
+            }
+          })
+        : null;
+
     AsyncStorage.getItem('@homemate_customer_pinned_location')
       .then(saved => {
+        if (!mounted) return;
         if (saved) {
           try {
             const parsed = JSON.parse(saved);
@@ -799,39 +864,21 @@ export default function CustomerHomeScreen() {
           } catch {}
         }
         // Thử lấy vị trí GPS thật từ thiết bị/trình duyệt
-        locationService
-          .getCurrentLocationDetails()
-          .then(details => {
-            if (details && details.coordinates && details.coordinates.length >= 2) {
-              const coords = {
-                latitude: details.coordinates[1],
-                longitude: details.coordinates[0],
-              };
-              const isOldFakeSaigon =
-                (Math.abs(coords.latitude - 10.7769) < 0.015 &&
-                  Math.abs(coords.longitude - 106.7009) < 0.015) ||
-                (Math.abs(coords.latitude - 10.7725) < 0.015 &&
-                  Math.abs(coords.longitude - 106.6983) < 0.015);
-              if (!isOldFakeSaigon) {
-                const label = inferLocationLabel(details);
-                setCurrentLocationName(label);
-                setCurrentCoords(coords);
-                return;
-              }
-            }
-            setCurrentLocationName('');
-            setCurrentCoords(null);
-          })
-          .catch(() => {
-            setCurrentLocationName('');
-            setCurrentCoords(null);
-          });
+        void resolveHomeLocation(true);
       })
       .catch(() => {
-        setCurrentLocationName('');
-        setCurrentCoords(null);
+        if (mounted) {
+          setCurrentLocationName('');
+          setCurrentCoords(null);
+        }
       });
-  }, []);
+
+    return () => {
+      mounted = false;
+      unsubPerm();
+      subApp?.remove();
+    };
+  }, [resolveHomeLocation]);
 
   const closeAiPreview = () => {
     aiPreviewSeqRef.current += 1;

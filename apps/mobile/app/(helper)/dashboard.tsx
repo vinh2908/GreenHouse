@@ -46,6 +46,7 @@ import {
   useUpdateHelperLocation,
 } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { lightImpact } from '@/services/haptics';
 import { locationService, type GpsPermissionState } from '@/services/location.service';
 import { socketService, SOCKET_EVENTS } from '@/services/socket.service';
@@ -76,6 +77,7 @@ export default function HelperDashboardScreen() {
   const { t, tService, fs, lang } = useTranslation();
   const tc = useThemeColors();
   const storedUser = useAuthStore(s => s.user);
+  const isAuth = useAuthStore(s => s.isAuthenticated);
   // Stored login payload has no avatar — prefer the full profile from the API
   const { data: myProfile, refetch: refetchMyProfile } = useMyProfile();
   const user = myProfile ?? storedUser;
@@ -157,7 +159,7 @@ export default function HelperDashboardScreen() {
   // liệu/banner/công tắc bằng skeleton thay vì fallback 0 giả. Khi đã có cache
   // (quay lại tab), isLoading=false nên không nhấp nháy skeleton.
   const statsLoading = pLoading || wLoading;
-  const { data: unread } = useUnreadCount();
+  const { data: unread, refetch: refetchUnread } = useUnreadCount();
   const setStatus = useSetHelperStatus();
   const acceptSos = useAcceptSosJob();
   const updateLocation = useUpdateHelperLocation();
@@ -302,8 +304,20 @@ export default function HelperDashboardScreen() {
   const avgRating = Number(profile?.average_rating ?? profile?.rating ?? 5.0);
 
   const handleRefresh = async () => {
-    await Promise.all([refetchJobs(), refetchMyJobs(), refetchProfile(), refetchMyProfile()]);
+    await Promise.allSettled([
+      refetchJobs(),
+      refetchMyJobs(),
+      refetchProfile(),
+      refetchMyProfile(),
+      refetchWallet(),
+      refetchUnread(),
+    ]);
   };
+
+  useRefreshOnFocus(
+    [refetchJobs, refetchMyJobs, refetchProfile, refetchMyProfile, refetchWallet, refetchUnread],
+    { enabled: isAuth },
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>

@@ -11,6 +11,7 @@ import {
   type FavoriteHelperItem,
 } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useAuthStore } from '@/stores/auth.store';
 import apiClient from '@/services/api-client';
 import {
@@ -58,6 +59,7 @@ export default function FavoriteHelpersScreen() {
   void insets;
   const { data: favorites, isLoading, isError, isRefetching, refetch } = useFavorites();
   const isAuth = useAuthStore(s => s.isAuthenticated);
+  useRefreshOnFocus([refetch], { enabled: isAuth });
   const removeFavorite = useRemoveFavorite();
   const rebookJob = useRebookJob();
 

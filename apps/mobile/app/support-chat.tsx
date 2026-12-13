@@ -244,8 +244,8 @@ export default function SupportChatScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: fs(14), fontWeight: '800', color: '#065F46' }}>
                       {lang === 'en'
-                        ? 'Ask Nha Xanh AI Mascot first'
-                        : 'Hỏi ngay Linh vật Nhà Xanh AI'}
+                        ? 'Ask Green House AI Assistant first'
+                        : 'Hỏi ngay Trợ lý Green House AI'}
                     </Text>
                     <Text style={{ fontSize: fs(12), color: '#047857', marginTop: 2 }}>
                       {lang === 'en'

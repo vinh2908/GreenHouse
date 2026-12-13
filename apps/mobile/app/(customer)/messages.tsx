@@ -7,6 +7,7 @@ import { formatConversationTime, formatTime } from '@/utils/date-format';
 import { useConversations } from '@/hooks/use-api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import {
   Card,
   Avatar,
@@ -38,6 +39,7 @@ export default function ConversationsScreen() {
     refetch,
     dataUpdatedAt,
   } = useConversations();
+  useRefreshOnFocus([refetch], { enabled: isAuth });
   const insets = useSafeAreaInsets();
 
   return (

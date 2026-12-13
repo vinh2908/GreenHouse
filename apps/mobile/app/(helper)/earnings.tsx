@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  RefreshControl,
   TextInput,
   KeyboardAvoidingView,
   Platform,
@@ -53,7 +54,9 @@ import {
 import dayjs from 'dayjs';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import { EarningsReport } from '@/components/helper/earnings-report';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { mapServerErrorMessage } from '@/services/i18n';
 import { getWithdrawAvailability, MIN_WITHDRAWAL_VND } from '@/utils/withdraw-availability';
 
@@ -90,7 +93,14 @@ export default function HelperEarningsScreen() {
   const { t, fs, lang, formatTxDesc } = useTranslation();
   const tc = useThemeColors();
   const fmt = (n?: number) => formatCurrency(n, lang);
-  const { data: wallet, isLoading, isError: isWalletError, refetch: refetchWallet } = useWallet();
+  const {
+    data: wallet,
+    isLoading,
+    isError: isWalletError,
+    isRefetching: isWalletRefetching,
+    refetch: refetchWallet,
+  } = useWallet();
+  const qc = useQueryClient();
   const [txPage, setTxPage] = useState(1);
   const {
     data: txData,
@@ -109,9 +119,18 @@ export default function HelperEarningsScreen() {
       return [...prev, ...txData.transactions.filter((t: any) => !seen.has(t._id))];
     });
   }, [txData, txPage]);
-  const { data: profile } = useHelperProfile();
+  const { data: profile, refetch: refetchProfile } = useHelperProfile();
   const withdraw = useRequestWithdrawal();
   const topup = useTopupWallet();
+
+  const refreshEarningsScreen = () => {
+    void refetchWallet();
+    void refetchTx();
+    void refetchProfile();
+    void qc.invalidateQueries({ queryKey: ['payments', 'earnings-report'] });
+  };
+
+  useRefreshOnFocus([refreshEarningsScreen], { enabled: true });
 
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [showTopup, setShowTopup] = useState(false);
@@ -284,6 +303,13 @@ export default function HelperEarningsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isWalletRefetching}
+            onRefresh={refreshEarningsScreen}
+            colors={[COLORS.primary]}
+          />
+        }
       >
         {/* ── Digital Wallet Hero Header (Safe Insets) ────────────────── */}
         <View

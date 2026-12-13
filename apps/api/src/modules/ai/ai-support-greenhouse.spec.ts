@@ -40,7 +40,7 @@ describe('AiSupportService — GreenHouse Mascot Brain', () => {
     const res = await svc.chat([], 'Làm sao duyệt e-KYC thợ?');
     expect(chatSpy).toHaveBeenCalledTimes(1);
     const systemPrompt = (chatSpy.mock.calls[0] as any)[0][0].content;
-    expect(systemPrompt).toContain('Nhà Xanh');
+    expect(systemPrompt).toContain('Trợ lý Green House AI');
     expect(systemPrompt).toContain('GreenHouse');
     expect(systemPrompt).not.toContain('HomeMate');
     expect(res.is_mock).toBe(false);

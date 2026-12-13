@@ -18,6 +18,15 @@ function getPushServiceLazy(): typeof import('../services/push.service') | null 
   }
 }
 
+function getQueryClientLazy(): import('@tanstack/react-query').QueryClient | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('../services/query-client')?.queryClient ?? null;
+  } catch {
+    return null;
+  }
+}
+
 interface AuthState {
   user: IUser | null;
   accessToken: string | null;
@@ -118,6 +127,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     void getPushServiceLazy()?.dismissAllPresentedNotifications?.();
     set({ user: effectiveUser, accessToken, refreshToken, isAuthenticated: true });
+    void getQueryClientLazy()?.invalidateQueries();
   },
 
   setUser: user => {
@@ -208,6 +218,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await SecureStore.deleteItemAsync(USER_KEY);
     await SecureStore.deleteItemAsync(ROLE_KEY);
     set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
+    try {
+      getQueryClientLazy()?.clear();
+    } catch {}
   },
 
   loadStoredAuth: async () => {
@@ -249,6 +262,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           user: parsedUser,
           isAuthenticated: true,
         });
+        void getQueryClientLazy()?.invalidateQueries();
 
         // K5: Gọi GET /auth/me khi mở app để làm mới thông tin phiên;
         // nếu cold start / timeout / mạng chậm thì GIỮ NGUYÊN phiên và tự thử lại sau delay;

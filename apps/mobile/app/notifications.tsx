@@ -49,6 +49,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { resolveNotificationRoute } from '@/utils/notification-route';
 import { refreshSosState } from '@/hooks/use-sos-backup';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import {
   Card,
   COLORS,
@@ -231,6 +232,7 @@ export default function NotificationsScreen() {
     isFetchingNextPage,
     dataUpdatedAt,
   } = useNotifications(tab === 'unread');
+  useRefreshOnFocus([refetch], { enabled: isAuth });
   const notifications = useMemo(
     () => (notificationPages?.pages ?? []).flat() as any[],
     [notificationPages],

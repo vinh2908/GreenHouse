@@ -7,6 +7,7 @@ import { useMyVouchers } from '@/hooks/use-api';
 import { formatDate } from '@/utils/date-format';
 import { formatCurrency } from '@/services/i18n';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import {
   Card,
   COLORS,
@@ -31,6 +32,7 @@ export default function CustomerVouchersScreen() {
   void insets;
   void tc;
   const { data: vouchers, isLoading, isError, refetch } = useMyVouchers();
+  useRefreshOnFocus([refetch]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const handleCopy = (code: string) => {

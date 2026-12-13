@@ -28,6 +28,7 @@ import {
   ShieldCheck,
 } from 'lucide-react-native';
 import { useAuthStore } from '@/stores/auth.store';
+import { locationService } from '@/services/location.service';
 import { Card, COLORS, useThemeColors } from '@/components/ui';
 import { useTranslation } from '@/hooks/use-i18n';
 import { I18nKey } from '@/services/i18n';
@@ -188,6 +189,9 @@ export function InitialPermissionsModal() {
     try {
       const res = await Location.requestForegroundPermissionsAsync();
       updated.location = res.granted;
+      if (res.granted) {
+        void locationService.refreshPermissionStatus();
+      }
     } catch {
       // ignore
     }
@@ -230,6 +234,9 @@ export function InitialPermissionsModal() {
       } else if (id === 'location') {
         const res = await Location.requestForegroundPermissionsAsync();
         updated.location = res.granted;
+        if (res.granted) {
+          void locationService.refreshPermissionStatus();
+        }
       } else if (id === 'camera') {
         const res = await ExpoCamera.requestCameraPermissionsAsync();
         updated.camera = res.granted;

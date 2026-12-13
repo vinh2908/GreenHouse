@@ -1,5 +1,5 @@
 // apps/mobile/components/common/mascot-ai-assistant.tsx
-// Linh vật AI "Nhà Xanh" với hoạt ảnh đa lớp (lơ lửng, nghiêng đầu, thở, hào quang, biểu cảm theo trạng thái)
+// Linh vật Trợ lý Green House AI với hoạt ảnh đa lớp (lơ lửng, nghiêng đầu, thở, hào quang, biểu cảm theo trạng thái)
 // và khung chat tư vấn nghiệp vụ GreenHouse theo vai trò Khách hàng / Thợ.
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -332,7 +332,7 @@ export function AnimatedMascotAvatar({
   );
 }
 
-/** Staggered 3-dot wave shown inside chat while Nhà Xanh thinks */
+/** Staggered 3-dot wave shown inside chat while Trợ lý Green House AI thinks */
 export function MascotThinkingWave({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
   const reduceMotion = useReduceMotion();
   const d1 = useRef(new Animated.Value(0)).current;
@@ -391,7 +391,9 @@ export function MascotThinkingWave({ lang = 'vi' }: { lang?: 'vi' | 'en' }) {
         ))}
       </View>
       <Text style={{ fontSize: 12.5, fontWeight: '600', color: PALETTE.inkSecondary }}>
-        {lang === 'en' ? 'Nha Xanh is thinking...' : 'Nhà Xanh đang suy nghĩ...'}
+        {lang === 'en'
+          ? 'Green House AI Assistant is thinking...'
+          : 'Trợ lý Green House AI đang suy nghĩ...'}
       </Text>
     </View>
   );
@@ -457,7 +459,7 @@ function buildShortcutsForIntent(
   return out.slice(0, 2);
 }
 
-/** Interactive Chat Modal with animated Nhà Xanh Mascot AI */
+/** Interactive Chat Modal with animated Trợ lý Green House AI */
 export function MascotAiModal({
   visible,
   onClose,
@@ -514,11 +516,11 @@ export function MascotAiModal({
       content:
         role === 'helper'
           ? lang === 'en'
-            ? "Hi! I'm Nha Xanh AI 🌿 Ask me about helper scores (/100), e-KYC verification, 30s batch matching, fees, or bank withdrawals!"
-            : 'Chào bạn! Mình là Nhà Xanh AI 🌿 Bạn cần hỏi về cách tính điểm thang 100, duyệt e-KYC, ghép đợt 30s hay rút tiền về ngân hàng cứ nhắn mình nhé!'
+            ? "Hi! I'm Green House AI Assistant 🌿 Ask me about helper scores (/100), e-KYC verification, 30s batch matching, fees, or bank withdrawals!"
+            : 'Chào bạn! Mình là Trợ lý Green House AI 🌿 Bạn cần hỏi về cách tính điểm thang 100, duyệt e-KYC, ghép đợt 30s hay rút tiền về ngân hàng cứ nhắn mình nhé!'
           : lang === 'en'
-            ? "Hi! I'm Nha Xanh AI 🌿 Ask me about service tiers (Standard/Plus/Premium), 30s matching, AI photo scan, payments, or SOS rescue!"
-            : 'Chào bạn! Mình là Nhà Xanh AI 🌿 Bạn cần tư vấn về 3 hạng thợ, ghép đợt 30s, chụp ảnh sự cố AI hay thanh toán ví cứ hỏi mình ngay nhé!',
+            ? "Hi! I'm Green House AI Assistant 🌿 Ask me about service tiers (Standard/Plus/Premium), 30s matching, AI photo scan, payments, or SOS rescue!"
+            : 'Chào bạn! Mình là Trợ lý Green House AI 🌿 Bạn cần tư vấn về 3 hạng thợ, ghép đợt 30s, chụp ảnh sự cố AI hay thanh toán ví cứ hỏi mình ngay nhé!',
       actions:
         role === 'helper'
           ? [{ label: lang === 'en' ? 'Open Jobs' : 'Xem Việc mới', route: '/(helper)/jobs' }]
@@ -623,7 +625,7 @@ export function MascotAiModal({
           content:
             lang === 'en'
               ? 'Network issue while contacting AI. You can chat directly with our support team anytime!'
-              : 'Mạng đang chậm nên Nhà Xanh chưa trả lời được. Bạn có thể bấm bên dưới để chat trực tiếp với đội hỗ trợ nhé!',
+              : 'Mạng đang chậm nên Trợ lý Green House AI chưa trả lời được. Bạn có thể bấm bên dưới để chat trực tiếp với đội hỗ trợ nhé!',
           intent: 'error',
           actions: [
             {
@@ -694,7 +696,7 @@ export function MascotAiModal({
                   style={{ fontSize: fs(16), fontWeight: '900', color: '#064E3B' }}
                   numberOfLines={1}
                 >
-                  {lang === 'en' ? 'Nha Xanh AI Mascot' : 'Trợ lý Nhà Xanh AI'}
+                  {lang === 'en' ? 'Green House AI Assistant' : 'Trợ lý Green House AI'}
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
@@ -960,8 +962,8 @@ export function MascotAiModal({
                 }}
                 placeholder={
                   lang === 'en'
-                    ? 'Ask Nha Xanh AI anything about GreenHouse...'
-                    : 'Nhập câu hỏi cho Nhà Xanh AI...'
+                    ? 'Ask Green House AI Assistant anything...'
+                    : 'Nhập câu hỏi cho Trợ lý Green House AI...'
                 }
                 placeholderTextColor={PALETTE.inkSubtle}
                 value={input}
@@ -1079,7 +1081,7 @@ export function MascotAiCompanion({
               }}
             >
               <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>
-                {lang === 'en' ? 'Need help? Ask AI!' : 'Hỏi Nhà Xanh AI nhé!'}
+                {lang === 'en' ? 'Need help? Ask AI!' : 'Hỏi Trợ lý Green House AI!'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -1099,7 +1101,7 @@ export function MascotAiCompanion({
             setOpen(true);
           }}
           accessibilityLabel={
-            lang === 'en' ? 'Open Nha Xanh AI Assistant' : 'Mở Trợ lý Nhà Xanh AI'
+            lang === 'en' ? 'Open Green House AI Assistant' : 'Mở Trợ lý Green House AI'
           }
           style={{ alignItems: 'center' }}
         >

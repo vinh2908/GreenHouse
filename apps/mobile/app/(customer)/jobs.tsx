@@ -18,6 +18,7 @@ import dayjs from 'dayjs';
 import { useAuthStore } from '@/stores/auth.store';
 import { useOfflineStore } from '@/stores/offline.store';
 import { useMyJobs, useMyProfile, useRebroadcastJob } from '@/hooks/use-api';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useTranslation } from '@/hooks/use-i18n';
 import { OverdueJobBanner } from '@/components/common/overdue-job-banner';
 import { FadeInView, JobStatusTimeline } from '@/components/common/motion';
@@ -89,6 +90,8 @@ export default function CustomerJobsScreen() {
     refetch,
     dataUpdatedAt,
   } = useMyJobs(TABS[activeTab].key, page, 10);
+
+  useRefreshOnFocus([refetch], { enabled: isAuth });
   const totalPages = jobs?.total_pages ?? 1;
 
   useEffect(() => {
