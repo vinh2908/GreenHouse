@@ -33,6 +33,7 @@ import {
   type RecurringPlanItem,
 } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import {
   Badge,
   Button,
@@ -98,6 +99,7 @@ export default function RecurringPlansScreen() {
   const { t, fs, lang, tService } = useTranslation();
   const tc = useThemeColors();
   const { data: plans, isLoading, isRefetching, refetch } = useRecurringPlans();
+  useRefreshOnFocus([refetch]);
   const pausePlan = usePauseRecurringPlan();
   const resumePlan = useResumeRecurringPlan();
   const skipNext = useSkipNextOccurrence();

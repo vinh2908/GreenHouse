@@ -62,6 +62,7 @@ import 'dayjs/locale/vi';
 import Toast from 'react-native-toast-message';
 import { Alert } from '@/components/common/app-alert';
 import { useAuthStore } from '@/stores/auth.store';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useJobDetail,
@@ -246,6 +247,7 @@ export default function JobDetailScreen() {
     error: jFetchError,
     refetch: refetchJob,
   } = useJobDetail(id);
+  useRefreshOnFocus([refetchJob], { enabled: !!id });
   // R12-26: never collapse a fetch failure into "not found" — a cancelled
   // job (410), a transient network failure and a real 404 are different
   // states with different actions (retry only helps the transient one).

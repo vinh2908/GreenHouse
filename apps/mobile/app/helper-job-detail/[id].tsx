@@ -43,6 +43,7 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
 import { useJobSocketUpdates } from '@/hooks/use-socket';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useLiveGpsStore } from '@/hooks/use-live-gps';
 import { Alert } from '@/components/common/app-alert';
 import { LiveTrackingMap, RouteMetrics } from '@/components/common/live-tracking-map';
@@ -182,6 +183,7 @@ export default function HelperJobDetailScreen() {
         }
       : undefined,
   );
+  useRefreshOnFocus([refetchJob], { enabled: !!id });
   const { data: jobReview } = useJobReview(job?.status === 'completed' ? id : undefined);
 
   const handleRouteMetrics = useCallback((metrics: RouteMetrics | null) => {

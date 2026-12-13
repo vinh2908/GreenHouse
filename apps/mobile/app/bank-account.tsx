@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
+  RefreshControl,
 } from 'react-native';
 import { Alert } from '@/components/common/app-alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,6 +37,7 @@ import {
   useTopupWallet,
 } from '@/hooks/use-api';
 import { useTranslation, fs } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
 import {
   Button,
@@ -141,6 +143,21 @@ export default function BankAccountScreen() {
     isError: isWalletError,
     refetch: refetchWallet,
   } = useWallet();
+  const isAuth = useAuthStore(s => s.isAuthenticated);
+  useRefreshOnFocus([refetchWallet, refetchTx, refetch], { enabled: isAuth });
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const handlePullRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.allSettled([
+        refetchWallet(),
+        refetchTx(),
+        isHelper ? refetch() : Promise.resolve(),
+      ]);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
   const topup = useTopupWallet();
   const updateBank = useUpdateBankAccount();
 
@@ -276,6 +293,13 @@ export default function BankAccountScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 60 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handlePullRefresh}
+              colors={[COLORS.primary]}
+            />
+          }
         >
           {/* Customer Wallet Balance Card */}
           <Card
@@ -540,6 +564,13 @@ export default function BankAccountScreen() {
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 60 }}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={handlePullRefresh}
+                colors={[COLORS.primary]}
+              />
+            }
           >
             <View
               style={{

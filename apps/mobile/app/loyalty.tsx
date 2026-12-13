@@ -21,6 +21,7 @@ import {
   useThemeColors,
 } from '@/components/ui';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { formatCurrency } from '@/services/i18n';
 
 export default function LoyaltyScreen() {
@@ -68,6 +69,7 @@ export default function LoyaltyScreen() {
     refetch: refetchHistory,
     isRefetching: isRefetchingHistory,
   } = useLoyaltyHistory(historyPage, 30);
+  useRefreshOnFocus([refetchAccount, refetchHistory]);
   // P2-20: accumulate loaded pages so entries beyond page 1 are reachable.
   const [allHistory, setAllHistory] = useState<any[]>([]);
   useEffect(() => {

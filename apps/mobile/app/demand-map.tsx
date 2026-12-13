@@ -26,6 +26,7 @@ import {
 } from '@/components/ui';
 import { DemandMapView } from '@/components/common/demand-map-view';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 
 export default function DemandMapScreen() {
   const router = useRouter();
@@ -36,6 +37,7 @@ export default function DemandMapScreen() {
   void insets;
   const { data: helperProfile } = useHelperProfile();
   const { data: areas, isLoading, isRefetching, refetch } = useDemandMap();
+  useRefreshOnFocus([refetch]);
   const [focus, setFocus] = useState<DemandArea | null>(null);
 
   const helperCoords = useMemo(() => {

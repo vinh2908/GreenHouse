@@ -11,6 +11,7 @@ import {
 import { useMonthlyContractSocket } from '@/hooks/use-socket';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTranslation } from '@/hooks/use-i18n';
+import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { formatCurrency } from '@/services/i18n';
 import {
   Badge,
@@ -90,6 +91,7 @@ export default function MonthlyContractsScreen() {
     isRefetching,
     refetch,
   } = useMonthlyContracts(isHelper ? 'helper' : 'customer');
+  useRefreshOnFocus([refetch], { enabled: !!user });
 
   const handleBack = () => {
     if (router.canGoBack()) router.back();
