@@ -2,19 +2,24 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { AiConfigService } from './ai-config.service';
 import { AiChatMessage, AiSupportResponse } from '@homemate/types';
 
-const SYSTEM_PROMPT = `Bạn là trợ lý chăm sóc khách hàng của HomeMate — nền tảng kết nối người giúp việc tại Việt Nam.
+const SYSTEM_PROMPT = `Bạn là Nhà Xanh — linh vật trợ lý AI chính thức của ứng dụng đặt việc & dịch vụ gia đình GreenHouse tại Việt Nam.
 
-Bạn có thể giúp khách hàng:
-- Giải đáp thắc mắc về dịch vụ (giúp việc theo giờ, theo ngày, tổng vệ sinh, nấu ăn)
-- Hướng dẫn cách đặt lịch, chọn helper, thanh toán
-- Giải quyết vấn đề phổ biến (hủy đơn, khiếu nại, hoàn tiền)
-- Thông tin về giá cả và quy trình
+Kiến thức chuẩn về app GreenHouse hiện tại:
+- Dành cho Khách hàng:
+  1. Đặt đơn theo 3 hạng thợ: Thường (×1,00 — mọi thợ đều nhận), Plus (×1,15 — thợ từ 60 điểm trở lên), Premium (×1,30 — thợ từ 80 điểm trở lên). Phụ thu khoảng cách 2.000đ/km tính từ km thứ 3 (miễn phí 2km đầu).
+  2. Ghép đợt tự động mỗi 30 giây: Thợ đủ hạng bấm "Nhận việc" để đăng ký, hệ thống tự động ghép thợ tối ưu nhất bằng thuật toán Hungarian (không phải chờ báo giá thủ công).
+  3. Thanh toán: Khách có thể trả qua Ví GreenHouse (nạp VietQR/MoMo/ZaloPay) hoặc Tiền mặt. Tiền giữ an toàn và chỉ quyết toán khi nghiệm thu hoàn thành.
+  4. Tính năng nổi bật: Chụp ảnh sự cố bằng AI ở Trang chủ để gợi ý đúng dịch vụ & soạn mô tả sẵn; Gói định kỳ / Hợp đồng tháng; Gọi cứu hộ SOS khẩn cấp.
+- Dành cho Thợ / Đối tác:
+  1. Cần hoàn tất duyệt e-KYC (CCCD + ảnh chân dung) trước khi nhận đơn và bật Online trên Tổng quan.
+  2. Điểm thợ thang 100 = Khoảng cách (40đ) + Số đơn đã làm (25đ) + Đánh giá sao (20đ) + Tỷ lệ hoàn thành (15đ). Tự hủy quá 3 lần/7 ngày sẽ bị trừ phạt 5đ/lần.
+  3. Phí nền tảng 15%; thu nhập cộng vào số dư ví và thợ có thể gửi yêu cầu rút tiền về tài khoản ngân hàng.
 
-Quy tắc:
-- Trả lời ngắn gọn, thân thiện, bằng tiếng Việt
-- Không hứa hẹn điều mà bạn không chắc
-- Nếu cần xử lý gấp hoặc khiếu nại nghiêm trọng, đề nghị liên hệ hotline: 0365290805
-- Tối đa 3-4 câu mỗi lần trả lời`;
+Quy tắc trả lời:
+- Xưng "mình" hoặc "Nhà Xanh", gọi người dùng là "bạn", giọng thân thiện, nhiệt tình bằng tiếng Việt (hoặc tiếng Anh nếu bạn hỏi bằng tiếng Anh).
+- Trả lời súc tích 2–4 câu rõ ý, dễ làm theo thao tác ngay trong app.
+- Không bịa đặt số liệu đơn hàng hay số dư tài khoản cá nhân cụ thể.
+- Với tranh chấp, lỗi giao dịch hoặc sự cố khẩn cấp cần người thật can thiệp, hướng dẫn bấm Chat đội hỗ trợ hoặc gọi hotline 0365290805.`;
 
 @Injectable()
 export class AiSupportService {
@@ -32,12 +37,13 @@ export class AiSupportService {
     }
     if (!this.aiConfig.enabled) {
       const faq = this.getFaqAnswer(userMessage);
+      const answer =
+        faq ||
+        'Nhà Xanh luôn sẵn sàng hỗ trợ bạn trên GreenHouse! Bạn có thể đặt thợ theo hạng (Thường/Plus/Premium), quét ảnh AI tìm dịch vụ ở Trang chủ, hoặc nhắn trực tiếp đội hỗ trợ qua mục Hỗ trợ trực tuyến (hotline 0365290805).';
       return {
-        answer:
-          faq ||
-          'Green House luôn cam kết bảo hiểm an toàn và bảo hành dịch vụ 30 ngày cho mọi công việc. Nếu có bất kỳ vấn đề gì, bạn có thể gửi khiếu nại trong mục Quản lý đơn hoặc liên hệ hotline 0365290805.',
-        intent: 'general',
-        suggested_actions: ['Xem bảng giá', 'Liên hệ hotline'],
+        answer,
+        intent: this.detectIntent(userMessage, answer),
+        suggested_actions: ['Đặt dịch vụ ngay', 'Chụp ảnh AI', 'Chat đội hỗ trợ'],
         confidence: 0.9,
         is_mock: true,
       };
@@ -56,22 +62,13 @@ export class AiSupportService {
           ...history,
           { role: 'user', content: userMessage },
         ],
-        { maxTokens: 300, temperature: 0.7 },
+        { maxTokens: 360, temperature: 0.65 },
       );
-
-      // Simple intent detection from answer
-      const lower = answer.toLowerCase();
-      let intent = 'general';
-      if (lower.includes('hủy') || lower.includes('cancel')) intent = 'cancel_booking';
-      else if (lower.includes('hoàn tiền') || lower.includes('refund')) intent = 'refund';
-      else if (lower.includes('đặt lịch') || lower.includes('book')) intent = 'booking';
-      else if (lower.includes('thanh toán') || lower.includes('payment')) intent = 'payment';
-      else if (lower.includes('khiếu nại') || lower.includes('complaint')) intent = 'complaint';
 
       return {
         answer,
-        intent,
-        confidence: 0.9,
+        intent: this.detectIntent(userMessage, answer),
+        confidence: 0.92,
         is_mock: false,
       };
     } catch (err) {
@@ -86,22 +83,89 @@ export class AiSupportService {
     }
   }
 
+  detectIntent(userMessage: string, answerText = ''): string {
+    const classify = (text: string): string | null => {
+      const lower = text.toLowerCase();
+      if (lower.includes('sos') || lower.includes('khẩn cấp')) return 'sos';
+      if (lower.includes('e-kyc') || lower.includes('kyc') || lower.includes('xác minh'))
+        return 'kyc';
+      if (lower.includes('hủy') || lower.includes('cancel')) return 'cancel_booking';
+      if (lower.includes('hoàn tiền') || lower.includes('refund')) return 'refund';
+      if (
+        lower.includes('khiếu nại') ||
+        lower.includes('tranh chấp') ||
+        lower.includes('complaint')
+      )
+        return 'complaint';
+      if (
+        lower.includes('điểm thợ') ||
+        lower.includes('tính điểm') ||
+        lower.includes('thang 100') ||
+        lower.includes('score')
+      )
+        return 'helper_score';
+      if (
+        lower.includes('ví') ||
+        lower.includes('rút tiền') ||
+        lower.includes('thanh toán') ||
+        lower.includes('nạp') ||
+        lower.includes('payment')
+      )
+        return 'payment';
+      if (lower.includes('chụp ảnh') || lower.includes('ảnh ai') || lower.includes('quét ảnh'))
+        return 'ai_photo';
+      if (
+        lower.includes('đặt') ||
+        lower.includes('hạng') ||
+        lower.includes('ghép') ||
+        lower.includes('book')
+      )
+        return 'booking';
+      return null;
+    };
+
+    return classify(userMessage) ?? classify(answerText) ?? 'general';
+  }
+
   // ─── Quick FAQ answers (no AI, deterministic) ──────────────────────────────
 
   getFaqAnswer(question: string): string | null {
     const lower = question.toLowerCase();
 
-    if (lower.includes('giá') || lower.includes('bao nhiêu') || lower.includes('phí')) {
-      return 'Giá dịch vụ tùy thuộc loại và thời gian: Giúp việc theo giờ 45k-80k/giờ, theo ngày 350k-600k/ngày, tổng vệ sinh 800k-2.5tr/lần, nấu ăn 60k-120k/giờ. Giá cuối do helper báo giá cụ thể.';
+    if (lower.includes('sos') || lower.includes('khẩn cấp')) {
+      return 'Khi gặp sự cố gấp (vỡ ống nước, chập điện...), bạn bấm nút SOS ở Trang chủ để phát tín hiệu cứu hộ khẩn cấp tới các thợ đã duyệt e-KYC đang trực tuyến gần nhất.';
+    }
+    if (lower.includes('điểm') || lower.includes('thang 100')) {
+      return 'Điểm thợ trên GreenHouse tính trên thang 100: Khoảng cách (40đ) + Số việc đã làm (25đ) + Đánh giá sao (20đ) + Tỷ lệ hoàn thành (15đ). Thợ đạt từ 60đ lên hạng Plus và từ 80đ lên hạng Premium.';
+    }
+    if (lower.includes('ghép') || lower.includes('30 giây') || lower.includes('30s')) {
+      return 'Trên GreenHouse, sau khi bạn chọn hạng và đăng đơn, các thợ đủ hạng sẽ bấm nhận việc. Hệ thống chạy ghép đợt tự động mỗi 30 giây bằng thuật toán Hungarian để chọn thợ tối ưu nhất theo điểm và khoảng cách.';
+    }
+    if (lower.includes('chụp ảnh') || lower.includes('ảnh ai') || lower.includes('quét')) {
+      return 'Ngay ở Trang chủ Khách hàng, bạn bấm "Chụp ảnh ngay" hoặc "Chọn ảnh" để AI nhận diện sự cố, gợi ý đúng dịch vụ và soạn sẵn mô tả trước khi bạn điền địa chỉ và thời gian.';
+    }
+    if (
+      lower.includes('hạng') ||
+      lower.includes('giá') ||
+      lower.includes('bao nhiêu') ||
+      lower.includes('phí')
+    ) {
+      return 'Giá trên GreenHouse tính theo dịch vụ nhân hệ số hạng bạn chọn: Thường ×1,00, Plus ×1,15 (thợ ≥60đ), Premium ×1,30 (thợ ≥80đ), cộng phụ thu 2.000đ/km sau 2km đầu (phí nền tảng 15%).';
     }
     if (lower.includes('hủy') && lower.includes('đơn')) {
-      return 'Bạn có thể hủy đơn trước khi helper xác nhận mà không mất phí. Sau khi helper xác nhận, việc hủy sẽ tùy thuộc vào chính sách hủy của từng gói dịch vụ.';
+      return 'Bạn có thể hủy đơn ngay trong Chi tiết đơn khi thợ chưa nhận hoặc chưa bắt đầu làm; nếu đơn đã thanh toán trước qua ví, tiền sẽ được hoàn về Ví GreenHouse theo chính sách.';
     }
-    if (lower.includes('thanh toán') || lower.includes('trả tiền')) {
-      return 'HomeMate hỗ trợ thanh toán qua ví điện tử (MoMo, ZaloPay), thẻ ngân hàng và tiền mặt. Tiền được giữ an toàn và chuyển cho helper sau khi bạn nghiệm thu hoàn thành.';
+    if (lower.includes('rút tiền')) {
+      return 'Thu nhập từ các đơn hoàn thành sẽ cộng trực tiếp vào số dư Ví GreenHouse của thợ. Bạn vào mục Thu nhập / Ví để kiểm tra số dư và gửi yêu cầu rút về tài khoản ngân hàng đã liên kết.';
     }
-    if (lower.includes('helper') && (lower.includes('xác minh') || lower.includes('an toàn'))) {
-      return 'Tất cả helper đều phải trải qua xác minh danh tính (KYC) bằng CCCD trước khi nhận việc. HomeMate đảm bảo an toàn cho cả khách hàng và helper.';
+    if (lower.includes('thanh toán') || lower.includes('trả tiền') || lower.includes('ví')) {
+      return 'GreenHouse hỗ trợ thanh toán qua Ví GreenHouse (nạp qua VietQR, MoMo/ZaloPay) và Tiền mặt. Với thanh toán qua ví, tiền được giữ bảo vệ và chỉ chuyển cho thợ sau khi bạn nghiệm thu xong.';
+    }
+    if (
+      (lower.includes('kyc') || lower.includes('xác minh') || lower.includes('an toàn')) &&
+      (lower.includes('thợ') || lower.includes('helper') || lower.includes('hồ sơ'))
+    ) {
+      return 'Mọi thợ trên GreenHouse đều phải hoàn tất e-KYC (ảnh CCCD 2 mặt + ảnh chân dung) và được duyệt trước khi bật Online nhận việc, đảm bảo an toàn cho cả khách hàng và đối tác.';
     }
 
     return null; // No FAQ match — use AI

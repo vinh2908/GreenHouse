@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   PhoneCall,
-  Sparkles,
   ChevronDown,
   ChevronUp,
   ShieldCheck,
@@ -12,6 +11,7 @@ import {
   Zap,
   MessageCircle,
 } from 'lucide-react-native';
+import { AnimatedMascotAvatar, MascotAiModal } from '@/components/common/mascot-ai-assistant';
 import {
   Card,
   COLORS,
@@ -85,6 +85,7 @@ export default function HelpCenterScreen() {
   const [aiAnswer, setAiAnswer] = useState<string | null>(null);
   const [aiIsMock, setAiIsMock] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [mascotModalOpen, setMascotModalOpen] = useState(false);
 
   const faqs = lang === 'en' ? FAQS_EN : FAQS_VI;
 
@@ -293,23 +294,12 @@ export default function HelpCenterScreen() {
         </TouchableOpacity>
 
         {/* ── 2. AI Support Assistant Card ─────────────────────────────── */}
-        <Card style={{ padding: 16, gap: 12, borderColor: '#FED7AA', borderWidth: 1.5 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 8,
-                backgroundColor: COLORS.primaryLight,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Sparkles size={18} color={COLORS.primary} />
-            </View>
+        <Card style={{ padding: 16, gap: 12, borderColor: '#BBF7D0', borderWidth: 1.5 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <AnimatedMascotAvatar mood={aiLoading ? 'thinking' : 'happy'} size={44} showHalo />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: fs(15), fontWeight: '800', color: tc.text }}>
-                {lang === 'en' ? 'Quick Q&A with AI Assistant' : 'Hỏi đáp nhanh cùng Trợ lý AI'}
+                {lang === 'en' ? 'Quick Q&A with Nha Xanh AI' : 'Hỏi đáp nhanh cùng Nhà Xanh AI'}
               </Text>
               <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
                 {lang === 'en'
@@ -318,6 +308,29 @@ export default function HelpCenterScreen() {
               </Text>
             </View>
           </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => setMascotModalOpen(true)}
+            style={{
+              backgroundColor: '#ECFDF5',
+              borderWidth: 1,
+              borderColor: '#86EFAC',
+              borderRadius: 12,
+              paddingVertical: 10,
+              paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#15803D' }}>
+              {lang === 'en'
+                ? 'Open full Mascot AI chat & quick tips'
+                : 'Mở khung chat cùng Linh vật Nhà Xanh'}
+            </Text>
+            <Text style={{ fontSize: fs(15), fontWeight: '800', color: '#15803D' }}>→</Text>
+          </TouchableOpacity>
 
           <View
             style={{
@@ -505,6 +518,12 @@ export default function HelpCenterScreen() {
           </Card>
         </View>
       </ScrollView>
+
+      <MascotAiModal
+        visible={mascotModalOpen}
+        onClose={() => setMascotModalOpen(false)}
+        role={user?.active_role === 'helper' ? 'helper' : 'customer'}
+      />
     </View>
   );
 }

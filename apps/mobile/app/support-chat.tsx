@@ -27,6 +27,7 @@ import {
 } from '@/hooks/use-api';
 import { useSupportSocket } from '@/hooks/use-socket';
 import { getSupportFaqs } from '@/components/common/support-faq';
+import { AnimatedMascotAvatar, MascotAiModal } from '@/components/common/mascot-ai-assistant';
 import { useTranslation } from '@/hooks/use-i18n';
 import { COLORS, PALETTE, ScreenHeader, LoadingSpinner, useThemeColors } from '@/components/ui';
 
@@ -50,6 +51,7 @@ export default function SupportChatScreen() {
   const currentUser = useAuthStore(s => s.user);
   const [text, setText] = useState('');
   const [localFaqs, setLocalFaqs] = useState<LocalBubble[]>([]);
+  const [mascotModalOpen, setMascotModalOpen] = useState(false);
   const listRef = useRef<FlatList>(null);
 
   useSupportSocket();
@@ -223,6 +225,37 @@ export default function SupportChatScreen() {
             onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
             ListHeaderComponent={
               <View style={{ gap: 8, marginBottom: 4 }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setMascotModalOpen(true)}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    backgroundColor: '#ECFDF5',
+                    borderWidth: 1.5,
+                    borderColor: '#86EFAC',
+                    borderRadius: 16,
+                    padding: 12,
+                    marginBottom: 4,
+                  }}
+                >
+                  <AnimatedMascotAvatar mood="happy" size={42} showHalo showSparkle />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: fs(14), fontWeight: '800', color: '#065F46' }}>
+                      {lang === 'en'
+                        ? 'Ask Nha Xanh AI Mascot first'
+                        : 'Hỏi ngay Linh vật Nhà Xanh AI'}
+                    </Text>
+                    <Text style={{ fontSize: fs(12), color: '#047857', marginTop: 2 }}>
+                      {lang === 'en'
+                        ? 'Instant 24/7 answers on booking, fees, e-KYC & SOS'
+                        : 'Giải đáp tức thì về đặt đơn, hạng thợ, ví, e-KYC & SOS'}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: fs(16), fontWeight: '800', color: '#15803D' }}>→</Text>
+                </TouchableOpacity>
+
                 <Text style={{ fontSize: fs(14), fontWeight: '800', color: tc.text }}>
                   {t('support_faq_heading')}
                 </Text>
@@ -430,6 +463,11 @@ export default function SupportChatScreen() {
           </View>
         </KeyboardAvoidingView>
       )}
+      <MascotAiModal
+        visible={mascotModalOpen}
+        onClose={() => setMascotModalOpen(false)}
+        role={currentUser?.active_role === 'helper' ? 'helper' : 'customer'}
+      />
     </View>
   );
 }

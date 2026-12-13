@@ -28,6 +28,7 @@ import {
   AlertCircle,
 } from 'lucide-react-native';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
+import { MascotAiCompanion } from '@/components/common/mascot-ai-assistant';
 import { formatRelativeTime } from '@/utils/date-format';
 import { formatCurrency } from '@/services/i18n';
 import { Alert } from '@/components/common/app-alert';
@@ -1634,6 +1635,9 @@ export default function HelperDashboardScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ── Linh vật Trợ lý Nhà Xanh AI cho Thợ ── */}
+      <MascotAiCompanion role="helper" />
     </View>
   );
 }

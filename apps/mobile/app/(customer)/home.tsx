@@ -111,6 +111,7 @@ import {
 } from '@/utils/ai-issue-photo';
 import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
 import { FadeInView } from '@/components/common/motion';
+import { MascotAiCompanion } from '@/components/common/mascot-ai-assistant';
 import { removeVietnameseDiacritics } from '@/utils/search';
 import { nearbyHelperStatusLabel } from '@/utils/nearby-helper-status';
 import dayjs from 'dayjs';
@@ -3540,6 +3541,9 @@ export default function CustomerHomeScreen() {
             </TouchableOpacity>
           );
         })()}
+
+      {/* ── Linh vật Trợ lý Nhà Xanh AI (Hoạt ảnh nổi + Modal Chat) ── */}
+      <MascotAiCompanion role="customer" extraBottomOffset={activeJobs.length > 0 ? 64 : 0} />
 
       {/* ── Sheet danh sách đơn đang làm (Item 7) ── */}
       <Modal
