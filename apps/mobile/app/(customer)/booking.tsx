@@ -26,7 +26,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import {
   ArrowLeft,
   ArrowRight,
@@ -115,6 +114,11 @@ import { isEmailNotVerifiedError } from '@/utils/booking-email-verified-error';
 import { buildServicePrefill } from '@/utils/service-prefill';
 import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
 import { StepSlideView, SuccessCheckBadge } from '@/components/common/motion';
+import {
+  formatAiPhotoUnavailableReason,
+  matchSuggestedServiceFromPhoto,
+  prepareIssuePhotoPayload,
+} from '@/utils/ai-issue-photo';
 
 const BOOKING_TIER_OPTIONS: Array<{
   key: 'standard' | 'plus' | 'premium';
@@ -224,6 +228,7 @@ export default function BookingScreen() {
     duration_hours?: string;
     attached_photo?: string;
     auto_analyze?: string;
+    ai_previewed?: string;
   }>();
   const {
     data: services,
@@ -442,11 +447,25 @@ export default function BookingScreen() {
     }
     if (params.attached_photo) {
       setPhotos([params.attached_photo]);
-      setStep(3); // Bước 3: Mô tả & Ảnh sự cố
+      if (params.auto_analyze === '1') {
+        setStep(3); // Legacy direct-analyze path: mở bước 3 để phân tích tại chỗ
+      } else if (params.service_id || params.custom_service_name) {
+        setStep(1); // Đã xem trước AI từ Trang chủ -> đi tuần tự từ Địa chỉ (2/5)
+      } else {
+        setStep(0); // Chưa nhận diện được dịch vụ -> bắt đầu từ Chọn dịch vụ (1/5)
+      }
     }
-    // Đặt lại / đặt từ thợ yêu thích: điền sẵn tiêu đề + mô tả của đơn cũ
-    if (params.prefill_title) setTitle(params.prefill_title);
-    if (params.prefill_description) setDescription(params.prefill_description);
+    // Đặt lại / đặt từ thợ yêu thích / AI preview: điền sẵn tiêu đề + mô tả
+    if (params.prefill_title) {
+      setTitle(params.prefill_title);
+    } else if (params.ai_previewed === '1') {
+      setTitle('');
+    }
+    if (params.prefill_description) {
+      setDescription(params.prefill_description);
+    } else if (params.ai_previewed === '1') {
+      setDescription('');
+    }
     if (params.package_mode === 'recurring') setIsRecurring(true);
   }, [
     params.service_id,
@@ -457,6 +476,8 @@ export default function BookingScreen() {
     params.preferred_time_start,
     params.duration_hours,
     params.attached_photo,
+    params.auto_analyze,
+    params.ai_previewed,
     params.prefill_title,
     params.prefill_description,
     params.package_mode,
@@ -704,118 +725,23 @@ export default function BookingScreen() {
         return;
       }
 
-      let base64: string | undefined = assetBase64;
-      let mimeType: string = assetMimeType || 'image/jpeg';
-
-      // 1. Kiểm tra nếu là Data URL
-      if (!base64 && targetUri.startsWith('data:')) {
-        const parts = targetUri.split(',');
-        base64 = parts[1];
-        const matchMime = parts[0].match(/:(.*?);/);
-        if (matchMime) mimeType = matchMime[1];
-      }
-
-      // 2. Thử đọc native FileSystem (kèm copy fallback cho Android content:// URI)
-      if (!base64 && Platform.OS !== 'web' && FileSystem.readAsStringAsync) {
-        try {
-          base64 = await FileSystem.readAsStringAsync(targetUri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-        } catch {
-          try {
-            if (FileSystem.copyAsync && FileSystem.cacheDirectory) {
-              const tmpPath = `${FileSystem.cacheDirectory}ai_issue_${Date.now()}.jpg`;
-              await FileSystem.copyAsync({ from: targetUri, to: tmpPath });
-              base64 = await FileSystem.readAsStringAsync(tmpPath, {
-                encoding: FileSystem.EncodingType.Base64,
-              });
-              mimeType = 'image/jpeg';
-            }
-          } catch {
-            /* ignore */
-          }
+      const prepared = await prepareIssuePhotoPayload(targetUri, assetBase64, assetMimeType);
+      if (!prepared.ok) {
+        if (prepared.error === 'too_large') {
+          unavailableToast(
+            lang === 'en'
+              ? 'Photo is too large for AI analysis. Please pick a smaller image.'
+              : 'Ảnh dung lượng quá lớn để phân tích AI. Bạn vui lòng chọn ảnh nhẹ hơn hoặc thử chụp lại nhé.',
+          );
+        } else {
+          unavailableToast(t('booking_ai_photo_read_error'));
         }
-      }
-
-      // 3. Dự phòng đọc base64 trên trình duyệt Web (blob URI / fetch) + tự động thu nhỏ ảnh lớn
-      if (!base64 && typeof fetch !== 'undefined') {
-        try {
-          const resp = await fetch(targetUri);
-          const blob = await resp.blob();
-          if (blob.type) mimeType = blob.type;
-          const doc = (globalThis as any).document;
-          const WinImage = (globalThis as any).Image;
-          if (Platform.OS === 'web' && doc && WinImage) {
-            base64 = await new Promise<string>((resolve, reject) => {
-              const url = URL.createObjectURL(blob);
-              const img = new WinImage();
-              img.onload = () => {
-                try {
-                  const maxDim = 1280;
-                  let w = img.width || 800;
-                  let h = img.height || 600;
-                  if (w > maxDim || h > maxDim) {
-                    const ratio = Math.min(maxDim / w, maxDim / h);
-                    w = Math.round(w * ratio);
-                    h = Math.round(h * ratio);
-                  }
-                  const canvas = doc.createElement('canvas');
-                  canvas.width = w;
-                  canvas.height = h;
-                  const ctx = canvas.getContext('2d');
-                  ctx.drawImage(img, 0, 0, w, h);
-                  const dataUrl: string = canvas.toDataURL('image/jpeg', 0.75);
-                  mimeType = 'image/jpeg';
-                  URL.revokeObjectURL(url);
-                  resolve(dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl);
-                } catch (e) {
-                  URL.revokeObjectURL(url);
-                  reject(e);
-                }
-              };
-              img.onerror = (e: unknown) => {
-                URL.revokeObjectURL(url);
-                reject(e);
-              };
-              img.src = url;
-            });
-          } else {
-            base64 = await new Promise<string>((resolve, reject) => {
-              const reader = new (globalThis as any).FileReader();
-              reader.onloadend = () => {
-                const resStr = (reader.result as string) || '';
-                resolve(resStr.includes(',') ? resStr.split(',')[1] : resStr);
-              };
-              reader.onerror = reject;
-              reader.readAsDataURL(blob);
-            });
-          }
-        } catch (fetchErr) {
-          console.warn('Web blob read error:', fetchErr);
-        }
-      }
-
-      if (!base64) {
-        unavailableToast(t('booking_ai_photo_read_error'));
         return;
-      }
-
-      if (base64.length > 7_500_000) {
-        unavailableToast(
-          lang === 'en'
-            ? 'Photo is too large for AI analysis. Please pick a smaller image.'
-            : 'Ảnh dung lượng quá lớn để phân tích AI. Bạn vui lòng chọn ảnh nhẹ hơn hoặc thử chụp lại nhé.',
-        );
-        return;
-      }
-
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
-        mimeType = 'image/jpeg';
       }
 
       const { data } = await analyzeIssuePhoto.mutateAsync({
-        image_base64: base64,
-        mime_type: mimeType,
+        image_base64: prepared.base64,
+        mime_type: prepared.mimeType,
       });
       const res = (data?.data ?? data) as IssuePhotoAnalysis;
       if (res?.available) {
@@ -825,18 +751,7 @@ export default function BookingScreen() {
         }
         if (res.description_draft) setDescription(res.description_draft);
         if (res.suggested_service_slug) {
-          const SLUG_ALIAS: Record<string, string[]> = {
-            plumbing: ['plumber', 'plumbing'],
-            plumber: ['plumber', 'plumbing'],
-            deep_cleaning: ['deep_cleaning', 'house_cleaning'],
-            house_cleaning: ['deep_cleaning', 'house_cleaning'],
-            housekeeping_daily: ['housekeeping_hourly'],
-            housekeeping_periodic: ['housekeeping_hourly'],
-            appliance: ['electrician', 'ac_repair'],
-            locksmith: ['handyman', 'electrician'],
-          };
-          const candidates = SLUG_ALIAS[res.suggested_service_slug] ?? [res.suggested_service_slug];
-          const svc = svcList.find(s => candidates.includes(s.slug));
+          const svc = matchSuggestedServiceFromPhoto(res.suggested_service_slug, svcList);
           if (svc) {
             if (selectedService && selectedService !== svc._id) {
               const currentSvc = svcList.find(s => s._id === selectedService);
@@ -884,20 +799,7 @@ export default function BookingScreen() {
         });
       } else {
         // B78: hiển thị lý do phù hợp theo reason từ server
-        const reasonMsg =
-          res?.reason === 'no_api_key'
-            ? lang === 'en'
-              ? 'AI analysis is not configured yet (no API key). The photo is attached; please describe the issue briefly.'
-              : 'Tính năng chưa khả dụng (chưa cấu hình AI). Ảnh đã được đính kèm, bạn vui lòng mô tả ngắn gọn giúp mình nhé!'
-            : res?.reason === 'invalid_image'
-              ? lang === 'en'
-                ? 'The issue photo is invalid. Please retake a clearer photo.'
-                : 'Ảnh sự cố không hợp lệ. Vui lòng chụp lại ảnh rõ hơn.'
-              : res?.reason === 'unsupported'
-                ? lang === 'en'
-                  ? 'This image format is not supported for AI analysis. Please use JPG, PNG or WEBP.'
-                  : 'Định dạng ảnh chưa được hỗ trợ phân tích. Vui lòng dùng ảnh JPG, PNG hoặc WEBP.'
-                : res?.message;
+        const reasonMsg = formatAiPhotoUnavailableReason(res?.reason, lang, res?.message);
         unavailableToast(reasonMsg);
       }
     } catch (err: any) {
@@ -2209,6 +2111,36 @@ export default function BookingScreen() {
             {/* ── STEP 1: Địa chỉ ──────────────────────────────────────── */}
             {step === 1 && (
               <View style={{ gap: 14 }}>
+                {params.ai_previewed === '1' && photos.length > 0 && (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      backgroundColor: '#ECFDF5',
+                      borderWidth: 1,
+                      borderColor: '#86EFAC',
+                      borderRadius: RADII.md,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                    }}
+                  >
+                    <Sparkles size={17} color={PALETTE.brandDeep} strokeWidth={2.2} />
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: fs(12.5),
+                        color: PALETTE.brandDeep,
+                        fontWeight: '600',
+                        lineHeight: 18,
+                      }}
+                    >
+                      {lang === 'en'
+                        ? 'AI selected the service and prefilled your issue photo & description for step 4/5.'
+                        : 'AI đã chọn sẵn dịch vụ, đính kèm ảnh và soạn mô tả ở bước 4/5. Bạn chọn địa chỉ và giờ nhé.'}
+                    </Text>
+                  </View>
+                )}
                 <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
                   {t('booking_step_address_title')}
                 </Text>

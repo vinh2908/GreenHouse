@@ -80,6 +80,8 @@ import {
   useNearbyHelpers,
   useMyVouchers,
   useRebroadcastJob,
+  useAnalyzeIssuePhoto,
+  type IssuePhotoAnalysis,
 } from '@/hooks/use-api';
 import { locationService } from '@/services/location.service';
 import { useMatchingSuggestionSocket } from '@/hooks/use-socket';
@@ -90,14 +92,23 @@ import { isOverdueUnassigned } from '@/utils/job-overdue';
 import { VerificationBanner } from '@/components/common/verification-banner';
 import {
   Avatar,
+  Badge,
+  Button,
   COLORS,
   ErrorState,
   ICON_STROKE,
   PALETTE,
+  RADII,
   SHADOWS,
   Skeleton,
+  TABULAR_NUMS,
   useThemeColors,
 } from '@/components/ui';
+import {
+  formatAiPhotoUnavailableReason,
+  matchSuggestedServiceFromPhoto,
+  prepareIssuePhotoPayload,
+} from '@/utils/ai-issue-photo';
 import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
 import { FadeInView } from '@/components/common/motion';
 import { removeVietnameseDiacritics } from '@/utils/search';
@@ -162,6 +173,7 @@ export default function CustomerHomeScreen() {
   } = useMyJobs();
   const { data: unread, refetch: refetchUnread } = useUnreadCount();
   const createJob = useCreateJob();
+  const analyzeIssuePhoto = useAnalyzeIssuePhoto();
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
   const { width: windowWidth } = useWindowDimensions();
@@ -324,6 +336,13 @@ export default function CustomerHomeScreen() {
   const [isScrolledDown, setIsScrolledDown] = useState(false);
   const [activePromoIdx, setActivePromoIdx] = useState(0);
   const [carouselViewportW, setCarouselViewportW] = useState(0);
+  // Popup xem trước kết quả AI sau khi chụp/chọn ảnh ở Trang chủ (Cách 1)
+  const [aiPreviewOpen, setAiPreviewOpen] = useState(false);
+  const [aiPreviewUri, setAiPreviewUri] = useState<string | null>(null);
+  const [aiPreviewLoading, setAiPreviewLoading] = useState(false);
+  const [aiPreviewResult, setAiPreviewResult] = useState<IssuePhotoAnalysis | null>(null);
+  const [aiPreviewError, setAiPreviewError] = useState<string | null>(null);
+  const aiPreviewSeqRef = useRef(0);
   // Tìm kiếm dịch vụ tương tác (Item 8 & Bug 5: không phân biệt dấu + tự cuộn)
   const [serviceSearchQuery, setServiceSearchQuery] = useState('');
   const servicesSectionYRef = useRef<number>(0);
@@ -813,20 +832,113 @@ export default function CustomerHomeScreen() {
       });
   }, []);
 
-  // Xử lý nút Chụp ảnh ngay (WOW 2) - hỗ trợ cả app và web
+  const closeAiPreview = () => {
+    aiPreviewSeqRef.current += 1;
+    setAiPreviewOpen(false);
+  };
+
+  const startHomeIssuePhotoAnalysis = async (asset: {
+    uri: string;
+    base64?: string | null;
+    mimeType?: string;
+  }) => {
+    const seq = ++aiPreviewSeqRef.current;
+    setAiPreviewUri(asset.uri);
+    setAiPreviewResult(null);
+    setAiPreviewError(null);
+    setAiPreviewLoading(true);
+    setAiPreviewOpen(true);
+
+    try {
+      const prepared = await prepareIssuePhotoPayload(asset.uri, asset.base64, asset.mimeType);
+      if (seq !== aiPreviewSeqRef.current) return;
+
+      if (!prepared.ok) {
+        setAiPreviewError(
+          prepared.error === 'too_large'
+            ? lang === 'en'
+              ? 'Photo is too large for AI analysis. Please pick a smaller image.'
+              : 'Ảnh dung lượng quá lớn để phân tích AI. Bạn vui lòng chọn ảnh nhẹ hơn hoặc thử chụp lại nhé.'
+            : t('booking_ai_photo_read_error'),
+        );
+        return;
+      }
+
+      const { data } = await analyzeIssuePhoto.mutateAsync({
+        image_base64: prepared.base64,
+        mime_type: prepared.mimeType,
+      });
+      if (seq !== aiPreviewSeqRef.current) return;
+
+      const res = (data?.data ?? data) as IssuePhotoAnalysis;
+      if (res?.available) {
+        setAiPreviewResult(res);
+      } else {
+        setAiPreviewError(
+          formatAiPhotoUnavailableReason(res?.reason, lang, res?.message) ||
+            t('booking_ai_photo_failed_desc'),
+        );
+      }
+    } catch (err: any) {
+      if (seq !== aiPreviewSeqRef.current) return;
+      setAiPreviewError(
+        err?.response?.data?.message || err?.message || t('booking_ai_photo_failed_desc'),
+      );
+    } finally {
+      if (seq === aiPreviewSeqRef.current) {
+        setAiPreviewLoading(false);
+      }
+    }
+  };
+
+  const handleContinueBookingFromAiPreview = () => {
+    const uri = aiPreviewUri;
+    const res = aiPreviewResult;
+    closeAiPreview();
+    if (!uri) return;
+
+    if (!res) {
+      router.push({
+        pathname: '/(customer)/booking',
+        params: { attached_photo: uri, ai_previewed: '1' },
+      });
+      return;
+    }
+
+    const matchedSvc = matchSuggestedServiceFromPhoto(res.suggested_service_slug, services);
+    const params: Record<string, string> = {
+      attached_photo: uri,
+      ai_previewed: '1',
+      prefill_title: res.detected_issue?.trim() || '',
+      prefill_description: res.description_draft?.trim() || '',
+    };
+
+    if (matchedSvc) {
+      params.service_id = matchedSvc._id;
+      params.service_slug = matchedSvc.slug;
+    } else {
+      params.custom_service_name =
+        res.suggested_service_name?.trim() ||
+        res.detected_issue?.trim() ||
+        res.suggested_service_slug?.trim() ||
+        (lang === 'en' ? 'Repair / Custom service' : 'Dịch vụ sửa chữa theo yêu cầu');
+    }
+
+    router.push({ pathname: '/(customer)/booking', params });
+  };
+
+  // Xử lý nút Chụp ảnh ngay (WOW 2) - phân tích và hiện popup kết quả ngay trên Trang chủ
   const handleTakeIssuePhoto = async () => {
     try {
       if (Platform.OS === 'web') {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: false,
-          quality: 0.5,
+          quality: 0.45,
+          base64: true,
         });
         if (!result.canceled && result.assets[0]?.uri) {
-          router.push({
-            pathname: '/(customer)/booking',
-            params: { attached_photo: result.assets[0].uri, auto_analyze: '1' },
-          });
+          void startHomeIssuePhotoAnalysis(result.assets[0]);
         }
         return;
       }
@@ -845,12 +957,10 @@ export default function CustomerHomeScreen() {
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: false,
         quality: 0.45,
+        base64: true,
       });
       if (!result.canceled && result.assets[0]?.uri) {
-        router.push({
-          pathname: '/(customer)/booking',
-          params: { attached_photo: result.assets[0].uri, auto_analyze: '1' },
-        });
+        void startHomeIssuePhotoAnalysis(result.assets[0]);
       }
     } catch {
       // Fallback mở thư viện ảnh nếu mở camera thất bại
@@ -859,12 +969,10 @@ export default function CustomerHomeScreen() {
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsEditing: false,
           quality: 0.45,
+          base64: true,
         });
         if (!result.canceled && result.assets[0]?.uri) {
-          router.push({
-            pathname: '/(customer)/booking',
-            params: { attached_photo: result.assets[0].uri, auto_analyze: '1' },
-          });
+          void startHomeIssuePhotoAnalysis(result.assets[0]);
         }
       } catch {
         Toast.show({
@@ -878,7 +986,7 @@ export default function CustomerHomeScreen() {
     }
   };
 
-  // Xử lý nút Chọn ảnh sự cố từ thư viện (WOW 2)
+  // Xử lý nút Chọn ảnh sự cố từ thư viện (WOW 2) - phân tích và hiện popup kết quả ngay trên Trang chủ
   const handlePickIssuePhoto = async () => {
     try {
       if (Platform.OS !== 'web') {
@@ -895,12 +1003,10 @@ export default function CustomerHomeScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: false,
         quality: 0.45,
+        base64: true,
       });
       if (!result.canceled && result.assets[0]?.uri) {
-        router.push({
-          pathname: '/(customer)/booking',
-          params: { attached_photo: result.assets[0].uri, auto_analyze: '1' },
-        });
+        void startHomeIssuePhotoAnalysis(result.assets[0]);
       }
     } catch {
       Toast.show({
@@ -4012,6 +4118,439 @@ export default function CustomerHomeScreen() {
               )}
             </View>
           )}
+        </View>
+      </Modal>
+
+      {/* ── Popup Xem trước Kết quả Phân tích Ảnh AI (Cách 1) ── */}
+      <Modal
+        visible={aiPreviewOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeAiPreview}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingHorizontal: 16,
+            paddingVertical: 24,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 460,
+              maxHeight: '88%',
+              backgroundColor: tc.surface,
+              borderRadius: 24,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: PALETTE.border,
+              ...SHADOWS.floating,
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 18,
+                paddingVertical: 14,
+                borderBottomWidth: 1,
+                borderBottomColor: PALETTE.border,
+                backgroundColor: '#ECFDF5',
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 10,
+                    backgroundColor: PALETTE.brand,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Sparkles size={17} color="#FFFFFF" strokeWidth={2.2} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: fs(15), fontWeight: '800', color: PALETTE.brandDeep }}>
+                    {lang === 'en' ? 'AI Issue Diagnosis' : 'Kết quả AI nhận diện sự cố'}
+                  </Text>
+                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkSecondary }}>
+                    {lang === 'en'
+                      ? 'Review details before starting your booking'
+                      : 'Xem trước gợi ý trước khi vào bước đặt đơn'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={closeAiPreview}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: '#FFFFFF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={18} color={PALETTE.inkMuted} strokeWidth={2.2} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 16, gap: 14 }}
+            >
+              {/* Photo thumbnail */}
+              {aiPreviewUri && (
+                <View
+                  style={{
+                    position: 'relative',
+                    borderRadius: 16,
+                    overflow: 'hidden',
+                    borderWidth: 1,
+                    borderColor: PALETTE.border,
+                    backgroundColor: PALETTE.canvas,
+                  }}
+                >
+                  <Image
+                    source={{ uri: aiPreviewUri }}
+                    style={{ width: '100%', height: 168 }}
+                    resizeMode="cover"
+                  />
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 10,
+                      left: 10,
+                      backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: 999,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                    }}
+                  >
+                    <Camera size={12} color="#86EFAC" />
+                    <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
+                      AI Vision
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {/* Loading State */}
+              {aiPreviewLoading && (
+                <View
+                  style={{
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingVertical: 22,
+                    paddingHorizontal: 16,
+                    backgroundColor: PALETTE.canvas,
+                    borderRadius: 16,
+                    gap: 10,
+                  }}
+                >
+                  <ActivityIndicator size="large" color={PALETTE.brand} />
+                  <Text
+                    style={{
+                      fontSize: fs(14.5),
+                      fontWeight: '700',
+                      color: PALETTE.ink,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {lang === 'en'
+                      ? 'AI is analyzing your issue photo...'
+                      : 'AI đang phân tích ảnh sự cố của bạn...'}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: fs(12.5),
+                      color: PALETTE.inkSecondary,
+                      textAlign: 'center',
+                      lineHeight: 18,
+                    }}
+                  >
+                    {lang === 'en'
+                      ? 'Identifying the matching service and drafting job description'
+                      : 'Hệ thống đang nhận diện đúng dịch vụ và soạn sẵn mô tả công việc'}
+                  </Text>
+                </View>
+              )}
+
+              {/* Success State */}
+              {!aiPreviewLoading &&
+                aiPreviewResult &&
+                (() => {
+                  const matchedSvc = matchSuggestedServiceFromPhoto(
+                    aiPreviewResult.suggested_service_slug,
+                    services,
+                  );
+                  const displaySlug =
+                    matchedSvc?.slug || aiPreviewResult.suggested_service_slug || 'custom';
+                  const tile = getServiceTileColors(displaySlug);
+                  const displaySvcName = matchedSvc
+                    ? tService(matchedSvc)
+                    : aiPreviewResult.suggested_service_name ||
+                      (lang === 'en' ? 'Custom service' : 'Dịch vụ theo yêu cầu');
+                  const svcBasePrice = matchedSvc?.fixed_price ?? matchedSvc?.base_price_min;
+
+                  return (
+                    <View style={{ gap: 12 }}>
+                      {/* Suggested service card */}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: 12,
+                          borderRadius: 16,
+                          backgroundColor: '#F0FDF4',
+                          borderWidth: 1.5,
+                          borderColor: '#86EFAC',
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 48,
+                            height: 48,
+                            borderRadius: 14,
+                            backgroundColor: tile.bg,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <ServiceIcon slug={displaySlug} size={24} color={tile.accent} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <Badge
+                              tone="brand"
+                              size="sm"
+                              label={lang === 'en' ? 'AI matched' : 'AI gợi ý dịch vụ'}
+                            />
+                          </View>
+                          <Text
+                            style={{
+                              fontSize: fs(15),
+                              fontWeight: '800',
+                              color: PALETTE.ink,
+                              marginTop: 4,
+                            }}
+                          >
+                            {displaySvcName}
+                          </Text>
+                          {svcBasePrice ? (
+                            <Text
+                              style={{
+                                fontSize: fs(12.5),
+                                fontWeight: '700',
+                                color: PALETTE.brandDeep,
+                                marginTop: 2,
+                                ...TABULAR_NUMS,
+                              }}
+                            >
+                              {lang === 'en'
+                                ? `From ${formatCurrency(svcBasePrice, 'en')}₫`
+                                : `Giá từ ${formatCurrency(svcBasePrice, 'vi')}₫`}
+                            </Text>
+                          ) : aiPreviewResult.price_min && aiPreviewResult.price_max ? (
+                            <Text
+                              style={{
+                                fontSize: fs(12.5),
+                                fontWeight: '700',
+                                color: PALETTE.brandDeep,
+                                marginTop: 2,
+                                ...TABULAR_NUMS,
+                              }}
+                            >
+                              {`${formatCurrency(aiPreviewResult.price_min, lang)}₫ – ${formatCurrency(aiPreviewResult.price_max, lang)}₫`}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <CheckCircle2 size={20} color="#16A34A" />
+                      </View>
+
+                      {/* Detected issue & drafted description */}
+                      <View
+                        style={{
+                          padding: 14,
+                          borderRadius: 16,
+                          backgroundColor: PALETTE.canvas,
+                          borderWidth: 1,
+                          borderColor: PALETTE.border,
+                          gap: 8,
+                        }}
+                      >
+                        <View>
+                          <Text
+                            style={{
+                              fontSize: fs(11.5),
+                              fontWeight: '700',
+                              color: PALETTE.inkMuted,
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {lang === 'en' ? 'Detected issue' : 'Sự cố phát hiện'}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(14),
+                              fontWeight: '700',
+                              color: PALETTE.ink,
+                              marginTop: 2,
+                            }}
+                          >
+                            {aiPreviewResult.detected_issue || displaySvcName}
+                          </Text>
+                        </View>
+
+                        {!!aiPreviewResult.description_draft && (
+                          <View
+                            style={{
+                              paddingTop: 8,
+                              borderTopWidth: 1,
+                              borderTopColor: PALETTE.border,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: fs(11.5),
+                                fontWeight: '700',
+                                color: PALETTE.inkMuted,
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              {lang === 'en' ? 'Drafted description' : 'Mô tả AI soạn sẵn'}
+                            </Text>
+                            <Text
+                              style={{
+                                fontSize: fs(13),
+                                color: PALETTE.inkSecondary,
+                                marginTop: 3,
+                                lineHeight: 19,
+                              }}
+                            >
+                              {aiPreviewResult.description_draft}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      <Text
+                        style={{
+                          fontSize: fs(12),
+                          color: PALETTE.inkSecondary,
+                          lineHeight: 17,
+                          textAlign: 'center',
+                        }}
+                      >
+                        {lang === 'en'
+                          ? 'Next, choose your address & time in order. Photo & description will be ready at step 4/5.'
+                          : 'Bấm tiếp tục để chọn địa chỉ & giờ theo đúng thứ tự. Ảnh và mô tả sẽ tự điền sẵn ở bước 4/5.'}
+                      </Text>
+
+                      <Button
+                        title={lang === 'en' ? 'Continue to book' : 'Tiếp tục đặt đơn'}
+                        onPress={handleContinueBookingFromAiPreview}
+                        icon={<ArrowRight size={17} color="#FFFFFF" />}
+                      />
+
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        {Platform.OS !== 'web' && (
+                          <Button
+                            title={lang === 'en' ? 'Retake' : 'Chụp lại'}
+                            variant="outline"
+                            size="sm"
+                            style={{ flex: 1 }}
+                            onPress={handleTakeIssuePhoto}
+                          />
+                        )}
+                        <Button
+                          title={lang === 'en' ? 'Pick another photo' : 'Chọn ảnh khác'}
+                          variant="outline"
+                          size="sm"
+                          style={{ flex: 1 }}
+                          onPress={handlePickIssuePhoto}
+                        />
+                      </View>
+                    </View>
+                  );
+                })()}
+
+              {/* Error / Unavailable State */}
+              {!aiPreviewLoading && aiPreviewError && (
+                <View style={{ gap: 12 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      padding: 12,
+                      borderRadius: 14,
+                      backgroundColor: '#FFFBEB',
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                    }}
+                  >
+                    <AlertTriangle size={18} color="#D97706" style={{ marginTop: 2 }} />
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: fs(13),
+                        color: '#92400E',
+                        lineHeight: 19,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {aiPreviewError}
+                    </Text>
+                  </View>
+
+                  <Button
+                    title={lang === 'en' ? 'Continue with this photo' : 'Vẫn đặt đơn với ảnh này'}
+                    onPress={handleContinueBookingFromAiPreview}
+                    icon={<ArrowRight size={17} color="#FFFFFF" />}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    {Platform.OS !== 'web' && (
+                      <Button
+                        title={lang === 'en' ? 'Retake' : 'Chụp lại'}
+                        variant="outline"
+                        size="sm"
+                        style={{ flex: 1 }}
+                        onPress={handleTakeIssuePhoto}
+                      />
+                    )}
+                    <Button
+                      title={lang === 'en' ? 'Try another photo' : 'Chọn ảnh khác'}
+                      variant="outline"
+                      size="sm"
+                      style={{ flex: 1 }}
+                      onPress={handlePickIssuePhoto}
+                    />
+                  </View>
+                </View>
+              )}
+            </ScrollView>
+          </View>
         </View>
       </Modal>
 
