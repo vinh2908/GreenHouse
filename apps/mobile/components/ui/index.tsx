@@ -1,6 +1,7 @@
 // apps/mobile/components/ui/index.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
+  Animated,
   TouchableOpacity,
   Text,
   View,
@@ -31,7 +32,8 @@ import { OFFICIAL_CONTACT_PHONE, OFFICIAL_CONTACT_PHONE_DISPLAY } from '@homemat
 import { useTranslation } from '@/hooks/use-i18n';
 import { formatCurrency } from '@/services/i18n';
 import { JOB_STATUS_CONFIG, jobStatusBadgeLabel } from '@/utils/job-status-badge';
-import { type AppTheme } from '@/stores/settings.store';
+import { type AppTheme, useSettingsStore } from '@/stores/settings.store';
+import { useReduceMotion } from '@/components/common/motion';
 import { lightImpact } from '@/services/haptics';
 import {
   PALETTE,
@@ -478,7 +480,13 @@ export function Card({
             : PALETTE.surface;
 
   const borderColor =
-    variant === 'accent' ? PALETTE.brandBorder : variant === 'dark' ? '#16A34A' : PALETTE.border;
+    variant === 'accent'
+      ? PALETTE.brandBorder
+      : variant === 'dark'
+        ? '#16A34A'
+        : variant === 'muted'
+          ? PALETTE.border
+          : 'rgba(15, 23, 42, 0.045)';
 
   const pad = { none: 0, sm: 12, md: 16, lg: 20 }[padding];
 
@@ -489,7 +497,7 @@ export function Card({
           backgroundColor: bg,
           borderRadius: RADII.lg,
           padding: pad,
-          borderWidth: 1,
+          borderWidth: variant === 'default' ? 0.5 : 1,
           borderColor,
           ...(shadow && variant !== 'muted' ? SHADOWS.card : {}),
         },
@@ -1034,25 +1042,44 @@ interface EmptyStateProps {
 export function EmptyState({ icon, title, subtitle, action, onAction }: EmptyStateProps) {
   const { fs } = useTranslation();
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 24 }}>
+    <View style={{ alignItems: 'center', paddingVertical: 32, paddingHorizontal: 24 }}>
       <View
         style={{
-          width: 68,
-          height: 68,
-          borderRadius: RADII.xl,
-          backgroundColor: PALETTE.surfaceMuted,
-          borderWidth: 1,
-          borderColor: PALETTE.border,
+          width: 108,
+          height: 108,
+          borderRadius: 54,
+          backgroundColor: '#FFFFFF',
           alignItems: 'center',
           justifyContent: 'center',
           marginBottom: 14,
+          position: 'relative',
+          ...SHADOWS.card,
         }}
       >
+        <Image
+          source={require('@/assets/images/mascots/mascot-thinking.jpg')}
+          style={{ width: 92, height: 92, borderRadius: 46 }}
+          resizeMode="contain"
+        />
         {icon ? (
-          icon
-        ) : (
-          <ClipboardList size={30} color={PALETTE.inkMuted} strokeWidth={ICON_STROKE} />
-        )}
+          <View
+            style={{
+              position: 'absolute',
+              bottom: -2,
+              right: -2,
+              width: 34,
+              height: 34,
+              borderRadius: 17,
+              backgroundColor: PALETTE.brandSoft,
+              borderWidth: 2,
+              borderColor: '#FFFFFF',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {icon}
+          </View>
+        ) : null}
       </View>
       <Text
         style={{
@@ -1193,14 +1220,41 @@ export function Skeleton({
   radius?: number;
   style?: object;
 }) {
+  const reduceMotion = useReduceMotion();
+  const pulse = useRef(new Animated.Value(0.55)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.75);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 750,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 750,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduceMotion]);
+
   return (
-    <View
+    <Animated.View
       style={[
         {
           width: width as never,
           height: height as never,
           borderRadius: radius,
-          backgroundColor: PALETTE.surfaceMuted,
+          backgroundColor: '#E5ECE8',
+          opacity: pulse,
         },
         style as object,
       ]}

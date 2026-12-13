@@ -94,10 +94,12 @@ import {
   ErrorState,
   ICON_STROKE,
   PALETTE,
+  SHADOWS,
   Skeleton,
   useThemeColors,
 } from '@/components/ui';
-import { ServiceIcon } from '@/components/common/service-icon';
+import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
+import { FadeInView } from '@/components/common/motion';
 import { removeVietnameseDiacritics } from '@/utils/search';
 import { nearbyHelperStatusLabel } from '@/utils/nearby-helper-status';
 import dayjs from 'dayjs';
@@ -125,6 +127,8 @@ interface NearbyHelperItem {
   lat: number;
   lon: number;
   status: string;
+  performanceScore?: number;
+  isVerified?: boolean;
 }
 
 function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -317,6 +321,8 @@ export default function CustomerHomeScreen() {
   // Active Jobs Sheet & Full Map Modal states (R19)
   const [activeJobsSheetOpen, setActiveJobsSheetOpen] = useState(false);
   const [isFullMapOpen, setIsFullMapOpen] = useState(false);
+  const [isScrolledDown, setIsScrolledDown] = useState(false);
+  const [activePromoIdx, setActivePromoIdx] = useState(0);
   // Tìm kiếm dịch vụ tương tác (Item 8 & Bug 5: không phân biệt dấu + tự cuộn)
   const [serviceSearchQuery, setServiceSearchQuery] = useState('');
   const servicesSectionYRef = useRef<number>(0);
@@ -384,6 +390,13 @@ export default function CustomerHomeScreen() {
           lat: coords[1],
           lon: coords[0],
           status,
+          performanceScore:
+            typeof h.performance_score === 'number'
+              ? h.performance_score
+              : typeof h.score === 'number'
+                ? h.score
+                : undefined,
+          isVerified: h.kyc_status === 'approved' || h.is_verified === true,
         };
       })
       .sort((a, b) => a.distKm - b.distKm);
@@ -944,9 +957,119 @@ export default function CustomerHomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: tc.background }}>
+      {/* Compact Sticky Header when scrolled past main greeting */}
+      {isScrolledDown && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 30,
+            backgroundColor: 'rgba(255,255,255,0.96)',
+            paddingTop: Math.max(insets.top + 6, 10),
+            paddingBottom: 10,
+            paddingHorizontal: 16,
+            borderBottomWidth: 0.5,
+            borderBottomColor: 'rgba(15,23,42,0.06)',
+            ...SHADOWS.card,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              maxWidth: 680,
+              width: '100%',
+              alignSelf: 'center',
+              gap: 10,
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setLocationPickerOpen(true)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                flex: 1,
+                backgroundColor: '#F0FDF4',
+                paddingVertical: 7,
+                paddingHorizontal: 11,
+                borderRadius: 9999,
+              }}
+            >
+              <MapPin size={14} color="#16A34A" />
+              <Text
+                style={{ fontSize: fs(12.5), fontWeight: '700', color: '#0F172A', flexShrink: 1 }}
+                numberOfLines={1}
+              >
+                {currentCoords &&
+                currentLocationName &&
+                currentLocationName !== 'Chưa xác định vị trí'
+                  ? currentLocationName
+                  : lang === 'en'
+                    ? 'Select location'
+                    : 'Chọn vị trí'}
+              </Text>
+            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/(customer)/services')}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: '#F5F7F6',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Search size={17} color="#15803D" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/notifications')}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: '#F5F7F6',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  position: 'relative',
+                }}
+              >
+                <Bell size={17} color="#334155" />
+                {!!unread && unread > 0 && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 7,
+                      right: 7,
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: '#EF4444',
+                    }}
+                  />
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
       <ScrollView
         ref={scrollViewRef}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={e => {
+          const y = e.nativeEvent.contentOffset.y;
+          if (y > 140 && !isScrolledDown) setIsScrolledDown(true);
+          else if (y <= 140 && isScrolledDown) setIsScrolledDown(false);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={isPullRefreshing}
@@ -1538,20 +1661,16 @@ export default function CustomerHomeScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* 4-Column Grid Card — unified GreenHouse outline SVG style */}
+          {/* 4-Column Grid Card — 3D Pastel Illustrated Tiles */}
           <View
             style={{
               backgroundColor: tc.surface,
-              borderRadius: 20,
-              borderWidth: 1,
-              borderColor: '#E2E8F0',
+              borderRadius: 22,
+              borderWidth: 0.5,
+              borderColor: 'rgba(15, 23, 42, 0.045)',
               paddingHorizontal: 12,
               paddingVertical: 16,
-              shadowColor: '#0F172A',
-              shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: 0.04,
-              shadowRadius: 8,
-              elevation: 2,
+              ...SHADOWS.card,
             }}
           >
             <View
@@ -1599,382 +1718,669 @@ export default function CustomerHomeScreen() {
                   name: 'Bốc hàng',
                   nameKey: 'svc_handyman',
                 },
-              ].map(item => {
+              ].map((item, idx) => {
                 const matched = services?.find(
                   s =>
                     s.slug === item.slug ||
                     (item.slug === 'plumber' && s.slug === 'plumbing') ||
                     (item.slug === 'deep_cleaning' && s.slug === 'house_cleaning'),
                 );
+                const tile = getServiceTileColors(item.slug);
                 return (
-                  <ScalePressable
+                  <FadeInView
                     key={item.slug}
-                    onPress={() => {
-                      const displayName = t(item.nameKey as any) || item.name;
-                      if (matched) {
-                        const prefill = buildServicePrefill({
-                          slug: matched.slug,
-                          name: matched.name || displayName,
-                          apiDescription: matched.description,
-                          lang,
-                        });
-                        router.push({
-                          pathname: '/(customer)/booking',
-                          params: {
-                            service_id: matched._id,
-                            service_slug: matched.slug,
-                            prefill_title: prefill.title,
-                            prefill_description: prefill.description,
-                          },
-                        });
-                      } else {
-                        const prefill = buildServicePrefill({
-                          slug: item.slug,
-                          customServiceName: displayName,
-                          lang,
-                        });
-                        router.push({
-                          pathname: '/(customer)/booking',
-                          params: {
-                            custom_service_name: displayName,
-                            prefill_title: prefill.title,
-                            prefill_description: prefill.description,
-                          },
-                        });
-                      }
-                    }}
-                    style={{
-                      width: '23.5%',
-                      alignItems: 'center',
-                    }}
+                    delay={idx * 40}
+                    distance={10}
+                    style={{ width: '23.5%', alignItems: 'center' }}
                   >
-                    <View
+                    <ScalePressable
+                      onPress={() => {
+                        const displayName = t(item.nameKey as any) || item.name;
+                        if (matched) {
+                          const prefill = buildServicePrefill({
+                            slug: matched.slug,
+                            name: matched.name || displayName,
+                            apiDescription: matched.description,
+                            lang,
+                          });
+                          router.push({
+                            pathname: '/(customer)/booking',
+                            params: {
+                              service_id: matched._id,
+                              service_slug: matched.slug,
+                              prefill_title: prefill.title,
+                              prefill_description: prefill.description,
+                            },
+                          });
+                        } else {
+                          const prefill = buildServicePrefill({
+                            slug: item.slug,
+                            customServiceName: displayName,
+                            lang,
+                          });
+                          router.push({
+                            pathname: '/(customer)/booking',
+                            params: {
+                              custom_service_name: displayName,
+                              prefill_title: prefill.title,
+                              prefill_description: prefill.description,
+                            },
+                          });
+                        }
+                      }}
                       style={{
-                        width: 50,
-                        height: 50,
-                        borderRadius: 16,
-                        backgroundColor: '#F0FDF4',
-                        borderWidth: 1,
-                        borderColor: '#BBF7D0',
+                        width: '100%',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        marginBottom: 7,
                       }}
                     >
-                      <ServiceIcon
-                        slug={item.slug}
-                        size={22}
-                        color="#15803D"
-                        strokeWidth={ICON_STROKE}
-                      />
-                    </View>
-                    <Text
-                      style={{
-                        fontSize: fs(12),
-                        fontWeight: '600',
-                        color: '#1E293B',
-                        textAlign: 'center',
-                        lineHeight: 16,
-                        minHeight: 32,
-                      }}
-                      numberOfLines={2}
-                    >
-                      {t(item.nameKey as any) || item.name}
-                    </Text>
-                  </ScalePressable>
+                      <View
+                        style={{
+                          width: 58,
+                          height: 58,
+                          borderRadius: 18,
+                          backgroundColor: tile.bg,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginBottom: 7,
+                        }}
+                      >
+                        <ServiceIcon
+                          slug={item.slug}
+                          size={24}
+                          color={tile.accent}
+                          strokeWidth={ICON_STROKE}
+                        />
+                      </View>
+                      <Text
+                        style={{
+                          fontSize: fs(12),
+                          fontWeight: '600',
+                          color: '#1E293B',
+                          textAlign: 'center',
+                          lineHeight: 16,
+                          minHeight: 32,
+                        }}
+                        numberOfLines={2}
+                      >
+                        {t(item.nameKey as any) || item.name}
+                      </Text>
+                    </ScalePressable>
+                  </FadeInView>
                 );
               })}
 
               {/* Ô thứ 8: Tất cả */}
-              <ScalePressable
-                onPress={() => router.push('/(customer)/services')}
-                style={{
-                  width: '23.5%',
-                  alignItems: 'center',
-                }}
+              <FadeInView
+                delay={280}
+                distance={10}
+                style={{ width: '23.5%', alignItems: 'center' }}
               >
-                <View
+                <ScalePressable
+                  onPress={() => router.push('/(customer)/services')}
                   style={{
-                    width: 50,
-                    height: 50,
-                    borderRadius: 16,
-                    backgroundColor: '#DCFCE7',
-                    borderWidth: 1,
-                    borderColor: '#86EFAC',
+                    width: '100%',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: 7,
-                    position: 'relative',
                   }}
                 >
-                  <ServiceIcon slug="all" size={22} color="#15803D" strokeWidth={ICON_STROKE} />
-                  {/* Badge +5 */}
                   <View
                     style={{
-                      position: 'absolute',
-                      top: -5,
-                      right: -5,
-                      backgroundColor: '#22C55E',
-                      borderWidth: 1.5,
-                      borderColor: '#FFFFFF',
-                      borderRadius: 9,
-                      paddingHorizontal: 5,
-                      paddingVertical: 1,
+                      width: 58,
+                      height: 58,
+                      borderRadius: 18,
+                      backgroundColor: '#DCFCE7',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginBottom: 7,
+                      position: 'relative',
                     }}
                   >
-                    <Text
+                    <ServiceIcon slug="all" size={24} color="#15803D" strokeWidth={ICON_STROKE} />
+                    {/* Badge +5 */}
+                    <View
                       style={{
-                        fontSize: 10,
-                        fontWeight: '800',
-                        color: '#FFFFFF',
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        backgroundColor: '#22C55E',
+                        borderWidth: 1.5,
+                        borderColor: '#FFFFFF',
+                        borderRadius: 9,
+                        paddingHorizontal: 5,
+                        paddingVertical: 1,
                       }}
                     >
-                      +5
-                    </Text>
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: '800',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        +5
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <Text
-                  style={{
-                    fontSize: fs(12),
-                    fontWeight: '600',
-                    color: '#1E293B',
-                    textAlign: 'center',
-                    lineHeight: 16,
-                    minHeight: 32,
-                  }}
-                  numberOfLines={2}
-                >
-                  {lang === 'en' ? 'All' : 'Tất cả'}
-                </Text>
-              </ScalePressable>
+                  <Text
+                    style={{
+                      fontSize: fs(12),
+                      fontWeight: '600',
+                      color: '#1E293B',
+                      textAlign: 'center',
+                      lineHeight: 16,
+                      minHeight: 32,
+                    }}
+                    numberOfLines={2}
+                  >
+                    {lang === 'en' ? 'All' : 'Tất cả'}
+                  </Text>
+                </ScalePressable>
+              </FadeInView>
             </View>
           </View>
         </View>
 
-        {/* ── 4. AI QUÉT ẢNH SỰ CỐ + SOS ──────────────────────────────────── */}
-        <View style={{ paddingHorizontal: 16, marginTop: 22 }}>
-          {/* Vibrant AI Scanner Card */}
-          <View
-            style={{
-              backgroundColor: '#16A34A',
-              borderRadius: 20,
-              paddingHorizontal: 18,
-              paddingTop: 18,
-              paddingBottom: 18,
-              position: 'relative',
-              overflow: 'hidden',
-              shadowColor: '#15803D',
-              shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.24,
-              shadowRadius: 12,
-              elevation: 4,
-            }}
-          >
-            {/* Vibrant SVG Gradient Background */}
-            <Svg height="100%" width="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Defs>
-                <SvgLinearGradient id="aiCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <Stop offset="0%" stopColor="#16A34A" />
-                  <Stop offset="55%" stopColor="#22C55E" />
-                  <Stop offset="100%" stopColor="#22C55E" />
-                </SvgLinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" rx={20} fill="url(#aiCardGrad)" />
-            </Svg>
+        {/* ── 4. HIGHLIGHT CAROUSEL (3 SLIDES) + SOFTENED SOS ─────────────── */}
+        <View style={{ marginTop: 22 }}>
+          {(() => {
+            const slideW = Math.min(windowWidth, 680) - 32;
+            const snapInterval = slideW + 12;
+            return (
+              <>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  decelerationRate="fast"
+                  snapToInterval={snapInterval}
+                  snapToAlignment="start"
+                  contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
+                  onMomentumScrollEnd={e => {
+                    const idx = Math.round(e.nativeEvent.contentOffset.x / snapInterval);
+                    setActivePromoIdx(Math.max(0, Math.min(2, idx)));
+                  }}
+                >
+                  {/* SLIDE 1: AI Quét ảnh sự cố + Mascot */}
+                  <View
+                    style={{
+                      width: slideW,
+                      backgroundColor: '#16A34A',
+                      borderRadius: 22,
+                      paddingHorizontal: 18,
+                      paddingTop: 18,
+                      paddingBottom: 16,
+                      position: 'relative',
+                      overflow: 'hidden',
+                      shadowColor: '#15803D',
+                      shadowOffset: { width: 0, height: 6 },
+                      shadowOpacity: 0.2,
+                      shadowRadius: 12,
+                      elevation: 4,
+                    }}
+                  >
+                    <Svg
+                      height="100%"
+                      width="100%"
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                    >
+                      <Defs>
+                        <SvgLinearGradient id="aiCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <Stop offset="0%" stopColor="#0F766E" />
+                          <Stop offset="50%" stopColor="#16A34A" />
+                          <Stop offset="100%" stopColor="#22C55E" />
+                        </SvgLinearGradient>
+                      </Defs>
+                      <Rect width="100%" height="100%" rx={22} fill="url(#aiCardGrad)" />
+                    </Svg>
 
-            {/* Shimmer light sweep */}
-            {!reduceMotion &&
-              (Platform.OS === 'web' ? (
+                    {/* Shimmer light sweep */}
+                    {!reduceMotion &&
+                      (Platform.OS === 'web' ? (
+                        <View
+                          pointerEvents="none"
+                          style={{
+                            position: 'absolute',
+                            top: -60,
+                            bottom: -60,
+                            width: 70,
+                            backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                            // @ts-ignore
+                            animation: 'aiSweep 3.8s ease-in-out infinite',
+                            transform: [{ rotate: '25deg' }],
+                          }}
+                        />
+                      ) : (
+                        <Animated.View
+                          pointerEvents="none"
+                          style={{
+                            position: 'absolute',
+                            top: -60,
+                            bottom: -60,
+                            width: 70,
+                            backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                            transform: [{ translateX: shineAnim }, { rotate: '25deg' }],
+                          }}
+                        />
+                      ))}
+
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 6,
+                            alignSelf: 'flex-start',
+                            backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                            borderWidth: 1,
+                            borderColor: 'rgba(255, 255, 255, 0.35)',
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            borderRadius: 9999,
+                          }}
+                        >
+                          <Camera size={13} color="#FFFFFF" strokeWidth={2} />
+                          <Text
+                            style={{
+                              fontSize: fs(10.5),
+                              fontWeight: '800',
+                              color: '#FFFFFF',
+                              letterSpacing: 0.5,
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {t('home_ai_scan_badge')}
+                          </Text>
+                        </View>
+
+                        <Text
+                          style={{
+                            fontSize: fs(17.5),
+                            fontWeight: '800',
+                            color: '#FFFFFF',
+                            marginTop: 10,
+                            lineHeight: Math.round(fs(23)),
+                          }}
+                        >
+                          {t('home_ai_scan_title')}
+                        </Text>
+
+                        <Text
+                          style={{
+                            fontSize: fs(12.5),
+                            color: '#ECFDF5',
+                            marginTop: 5,
+                            lineHeight: Math.round(fs(18)),
+                            fontWeight: '500',
+                          }}
+                        >
+                          {t('home_ai_scan_desc')}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={{
+                          width: 68,
+                          height: 68,
+                          borderRadius: 20,
+                          backgroundColor: 'rgba(255,255,255,0.94)',
+                          padding: 3,
+                          overflow: 'hidden',
+                          shadowColor: '#064E3B',
+                          shadowOffset: { width: 0, height: 4 },
+                          shadowOpacity: 0.2,
+                          shadowRadius: 8,
+                        }}
+                      >
+                        <Image
+                          source={require('@/assets/images/mascots/mascot-happy.jpg')}
+                          style={{ width: '100%', height: '100%', borderRadius: 17 }}
+                          resizeMode="cover"
+                        />
+                      </View>
+                    </View>
+
+                    {/* 3 Steps indicator */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 6,
+                        marginTop: 12,
+                        marginBottom: 14,
+                        backgroundColor: 'rgba(0, 0, 0, 0.14)',
+                        borderRadius: 12,
+                        paddingHorizontal: 10,
+                        paddingVertical: 7,
+                      }}
+                    >
+                      <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
+                        {t('home_ai_scan_step1')}
+                      </Text>
+                      <ChevronRight size={12} color="#86EFAC" />
+                      <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
+                        {t('home_ai_scan_step2')}
+                      </Text>
+                      <ChevronRight size={12} color="#86EFAC" />
+                      <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
+                        {t('home_ai_scan_step3')}
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <ScalePressable
+                        onPress={handleTakeIssuePhoto}
+                        style={{
+                          flex: 1,
+                          backgroundColor: tc.surface,
+                          borderRadius: 14,
+                          paddingVertical: 12,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 7,
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 3 },
+                          shadowOpacity: 0.12,
+                          shadowRadius: 6,
+                          elevation: 3,
+                        }}
+                      >
+                        <Camera size={17} color="#15803D" />
+                        <Text style={{ fontSize: fs(13.5), fontWeight: '800', color: '#15803D' }}>
+                          {t('home_ai_scan_btn')}
+                        </Text>
+                      </ScalePressable>
+
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={handlePickIssuePhoto}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        style={{
+                          paddingVertical: 12,
+                          paddingHorizontal: 12,
+                          borderRadius: 14,
+                          backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(255, 255, 255, 0.28)',
+                        }}
+                      >
+                        <Text
+                          style={{ fontSize: fs(12), fontWeight: '700', color: '#FFFFFF' }}
+                          numberOfLines={1}
+                        >
+                          {lang === 'en' ? 'Gallery' : 'Chọn ảnh'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* SLIDE 2: Chọn hạng thợ & Ghép đợt 30s Hungarian */}
+                  <View
+                    style={{
+                      width: slideW,
+                      backgroundColor: '#065F46',
+                      borderRadius: 22,
+                      paddingHorizontal: 18,
+                      paddingVertical: 18,
+                      position: 'relative',
+                      overflow: 'hidden',
+                      justifyContent: 'space-between',
+                      ...SHADOWS.floating,
+                    }}
+                  >
+                    <Svg
+                      height="100%"
+                      width="100%"
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                    >
+                      <Defs>
+                        <SvgLinearGradient id="tierSlideGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <Stop offset="0%" stopColor="#064E3B" />
+                          <Stop offset="100%" stopColor="#0F766E" />
+                        </SvgLinearGradient>
+                      </Defs>
+                      <Rect width="100%" height="100%" rx={22} fill="url(#tierSlideGrad)" />
+                    </Svg>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View style={{ flex: 1 }}>
+                        <View
+                          style={{
+                            alignSelf: 'flex-start',
+                            backgroundColor: 'rgba(134,239,172,0.2)',
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            borderRadius: 9999,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                          }}
+                        >
+                          <Sparkles size={12} color="#86EFAC" />
+                          <Text
+                            style={{
+                              fontSize: fs(10.5),
+                              fontWeight: '800',
+                              color: '#DCFCE7',
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {lang === 'en' ? 'SMART MATCHING 30S' : 'GHÉP THỢ TỐI ƯU 30 GIÂY'}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: fs(17.5),
+                            fontWeight: '800',
+                            color: '#FFFFFF',
+                            marginTop: 10,
+                            lineHeight: Math.round(fs(23)),
+                          }}
+                        >
+                          {lang === 'en'
+                            ? 'Pick Your Tier, Transparent Pricing'
+                            : 'Chọn hạng thợ trước — giá chốt minh bạch'}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: fs(12.5),
+                            color: '#D1FAE5',
+                            marginTop: 6,
+                            lineHeight: Math.round(fs(18)),
+                          }}
+                        >
+                          {lang === 'en'
+                            ? 'Standard ×1.00 · Plus ×1.15 · Premium ×1.30. Pay only after inspection.'
+                            : 'Thường ×1,00 · Plus ×1,15 · Premium ×1,30. Nghiệm thu xong mới thanh toán.'}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          width: 74,
+                          height: 92,
+                          borderRadius: 18,
+                          backgroundColor: '#FFFFFF',
+                          padding: 3,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <Image
+                          source={require('@/assets/images/mascots/mascot-hero.jpg')}
+                          style={{ width: '100%', height: '100%', borderRadius: 15 }}
+                          resizeMode="cover"
+                        />
+                      </View>
+                    </View>
+
+                    <ScalePressable
+                      onPress={() => router.push('/(customer)/booking')}
+                      style={{
+                        marginTop: 14,
+                        backgroundColor: '#4ADE80',
+                        borderRadius: 14,
+                        paddingVertical: 12,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <Text style={{ fontSize: fs(13.5), fontWeight: '800', color: '#064E3B' }}>
+                        {lang === 'en' ? 'Book with Tier Selection' : 'Đặt việc chọn hạng ngay'}
+                      </Text>
+                      <ArrowRight size={16} color="#064E3B" />
+                    </ScalePressable>
+                  </View>
+
+                  {/* SLIDE 3: 12 Dịch vụ gia đình chuẩn hoá */}
+                  <View
+                    style={{
+                      width: slideW,
+                      backgroundColor: '#F0FDF4',
+                      borderRadius: 22,
+                      paddingHorizontal: 18,
+                      paddingVertical: 18,
+                      borderWidth: 1,
+                      borderColor: '#BBF7D0',
+                      justifyContent: 'space-between',
+                      ...SHADOWS.card,
+                    }}
+                  >
+                    <View>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <View
+                          style={{
+                            backgroundColor: '#DCFCE7',
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            borderRadius: 9999,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(10.5), fontWeight: '800', color: '#15803D' }}>
+                            {lang === 'en' ? '12 HOME SERVICES' : '12 DỊCH VỤ GIA ĐÌNH'}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          {(['housekeeping_hourly', 'ac_repair', 'cooking'] as const).map(s => (
+                            <View
+                              key={s}
+                              style={{
+                                width: 34,
+                                height: 34,
+                                borderRadius: 11,
+                                backgroundColor: '#FFFFFF',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                ...SHADOWS.card,
+                              }}
+                            >
+                              <ServiceIcon slug={s} size={15} />
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                      <Text
+                        style={{
+                          fontSize: fs(17.5),
+                          fontWeight: '800',
+                          color: '#0F172A',
+                          marginTop: 12,
+                          lineHeight: Math.round(fs(23)),
+                        }}
+                      >
+                        {lang === 'en'
+                          ? 'Every Home Task, Verified Helpers'
+                          : 'Từ dọn nhà, sửa điện đến chăm sóc gia đình'}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: fs(12.5),
+                          color: '#475569',
+                          marginTop: 6,
+                          lineHeight: Math.round(fs(18)),
+                        }}
+                      >
+                        {lang === 'en'
+                          ? '100% e-KYC verified helpers, clear pricing, and loyalty rewards.'
+                          : '100% thợ xác minh e-KYC, hỗ trợ đặt định kỳ & tích điểm đổi ưu đãi.'}
+                      </Text>
+                    </View>
+
+                    <ScalePressable
+                      onPress={() => router.push('/(customer)/services')}
+                      style={{
+                        marginTop: 14,
+                        backgroundColor: '#15803D',
+                        borderRadius: 14,
+                        paddingVertical: 12,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <Text style={{ fontSize: fs(13.5), fontWeight: '800', color: '#FFFFFF' }}>
+                        {lang === 'en' ? 'Explore 12 Services' : 'Khám phá 12 dịch vụ'}
+                      </Text>
+                      <ArrowRight size={16} color="#FFFFFF" />
+                    </ScalePressable>
+                  </View>
+                </ScrollView>
+
+                {/* Carousel dot indicators */}
                 <View
-                  pointerEvents="none"
                   style={{
-                    position: 'absolute',
-                    top: -60,
-                    bottom: -60,
-                    width: 70,
-                    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-                    // @ts-ignore
-                    animation: 'aiSweep 3.6s ease-in-out infinite',
-                    transform: [{ rotate: '25deg' }],
+                    flexDirection: 'row',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 10,
                   }}
-                />
-              ) : (
-                <Animated.View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    top: -60,
-                    bottom: -60,
-                    width: 70,
-                    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-                    transform: [{ translateX: shineAnim }, { rotate: '25deg' }],
-                  }}
-                />
-              ))}
+                >
+                  {[0, 1, 2].map(idx => (
+                    <View
+                      key={idx}
+                      style={{
+                        width: activePromoIdx === idx ? 20 : 6,
+                        height: 6,
+                        borderRadius: 3,
+                        backgroundColor: activePromoIdx === idx ? '#22C55E' : '#CBD5E1',
+                      }}
+                    />
+                  ))}
+                </View>
+              </>
+            );
+          })()}
 
-            {/* Badge */}
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                alignSelf: 'flex-start',
-                backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.35)',
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 9999,
-              }}
-            >
-              <Camera size={13} color="#FFFFFF" strokeWidth={2} />
-              <Text
-                style={{
-                  fontSize: fs(11),
-                  fontWeight: '800',
-                  color: '#FFFFFF',
-                  letterSpacing: 0.5,
-                  textTransform: 'uppercase',
-                }}
-              >
-                {t('home_ai_scan_badge')}
-              </Text>
-            </View>
-
-            <Text
-              style={{
-                fontSize: fs(18.5),
-                fontWeight: '800',
-                color: '#FFFFFF',
-                marginTop: 12,
-                lineHeight: Math.round(fs(24)),
-                flexShrink: 1,
-              }}
-            >
-              {t('home_ai_scan_title')}
-            </Text>
-
-            <Text
-              style={{
-                fontSize: fs(13),
-                color: '#ECFDF5',
-                marginTop: 6,
-                lineHeight: Math.round(fs(19)),
-                fontWeight: '500',
-                flexShrink: 1,
-              }}
-            >
-              {t('home_ai_scan_desc')}
-            </Text>
-
-            {/* 3 Steps indicator */}
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 6,
-                marginTop: 14,
-                marginBottom: 16,
-                backgroundColor: 'rgba(0, 0, 0, 0.14)',
-                borderRadius: 12,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-              }}
-            >
-              <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
-                {t('home_ai_scan_step1')}
-              </Text>
-              <ChevronRight size={12} color="#86EFAC" />
-              <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
-                {t('home_ai_scan_step2')}
-              </Text>
-              <ChevronRight size={12} color="#86EFAC" />
-              <Text style={{ fontSize: fs(11), fontWeight: '700', color: '#FFFFFF' }}>
-                {t('home_ai_scan_step3')}
-              </Text>
-            </View>
-
-            {/* Button: Chụp ảnh ngay */}
-            <ScalePressable
-              onPress={handleTakeIssuePhoto}
-              style={{
-                backgroundColor: tc.surface,
-                borderRadius: 14,
-                paddingVertical: 13,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.14,
-                shadowRadius: 6,
-                elevation: 3,
-              }}
-            >
-              <Camera size={18} color="#15803D" />
-              <Text style={{ fontSize: fs(14.5), fontWeight: '800', color: '#15803D' }}>
-                {t('home_ai_scan_btn')}
-              </Text>
-            </ScalePressable>
-
-            {/* Sub-link pill: hoặc chọn ảnh sự cố của bạn */}
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={handlePickIssuePhoto}
-              hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-              style={{
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginTop: 10,
-                paddingVertical: 7,
-                paddingHorizontal: 14,
-                borderRadius: 10,
-                backgroundColor: 'rgba(255, 255, 255, 0.14)',
-                alignSelf: 'center',
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: fs(12.5),
-                  fontWeight: '700',
-                  color: '#FFFFFF',
-                  letterSpacing: 0.1,
-                }}
-              >
-                {t('home_ai_scan_pick')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* SOS Callout */}
-          <View style={{ marginTop: 12 }}>
+          {/* Softened Pastel Rose SOS Callout */}
+          <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
             <ScalePressable
               onPress={() => router.push('/sos')}
               style={{
-                backgroundColor: '#DC2626',
+                backgroundColor: '#FEF2F2',
                 borderRadius: 18,
-                padding: 16,
-                position: 'relative',
-                overflow: 'hidden',
-                shadowColor: '#B91C1C',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.24,
-                shadowRadius: 8,
-                elevation: 3,
+                borderWidth: 1,
+                borderColor: '#FECACA',
+                padding: 14,
+                ...SHADOWS.card,
               }}
             >
-              <Svg height="100%" width="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Defs>
-                  <SvgLinearGradient id="sosCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <Stop offset="0%" stopColor="#B91C1C" />
-                    <Stop offset="60%" stopColor="#DC2626" />
-                    <Stop offset="100%" stopColor="#EF4444" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width="100%" height="100%" rx={18} fill="url(#sosCardGrad)" />
-              </Svg>
               <View
                 style={{
                   flexDirection: 'row',
@@ -1982,52 +2388,74 @@ export default function CustomerHomeScreen() {
                   justifyContent: 'space-between',
                 }}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                   <View
                     style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 14,
-                      backgroundColor: 'rgba(255,255,255,0.22)',
+                      width: 34,
+                      height: 34,
+                      borderRadius: 12,
+                      backgroundColor: '#DC2626',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <AlertTriangle size={15} color="#FFFFFF" />
+                    <AlertTriangle size={17} color="#FFFFFF" />
                   </View>
-                  <Text
-                    style={{ fontSize: fs(15), fontWeight: '800', color: '#FFFFFF', flexShrink: 1 }}
-                    numberOfLines={1}
-                  >
-                    {t('home_sos_callout_title')}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View
-                    style={{
-                      backgroundColor: '#FFFFFF',
-                      paddingHorizontal: 8,
-                      paddingVertical: 3,
-                      borderRadius: 9999,
-                    }}
-                  >
-                    <Text style={{ fontSize: fs(10.5), fontWeight: '800', color: '#B91C1C' }}>
-                      {t('home_sos_callout_urgent')}
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text
+                        style={{
+                          fontSize: fs(14.5),
+                          fontWeight: '800',
+                          color: '#991B1B',
+                          flexShrink: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {t('home_sos_callout_title')}
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: '#FEE2E2',
+                          borderWidth: 1,
+                          borderColor: '#FCA5A5',
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 9999,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(10), fontWeight: '800', color: '#B91C1C' }}>
+                          {t('home_sos_callout_urgent')}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: fs(12),
+                        color: '#7F1D1D',
+                        marginTop: 2,
+                        lineHeight: Math.round(fs(17)),
+                      }}
+                      numberOfLines={2}
+                    >
+                      {t('home_sos_callout_desc')}
                     </Text>
                   </View>
-                  <ArrowRight size={15} color="#FFFFFF" />
+                </View>
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    backgroundColor: '#FFFFFF',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginLeft: 8,
+                  }}
+                >
+                  <ArrowRight size={14} color="#DC2626" />
                 </View>
               </View>
-              <Text
-                style={{
-                  fontSize: fs(12.5),
-                  color: '#FEF2F2',
-                  marginTop: 7,
-                  lineHeight: Math.round(fs(18)),
-                }}
-              >
-                {t('home_sos_callout_desc')}
-              </Text>
             </ScalePressable>
           </View>
         </View>
@@ -2289,7 +2717,20 @@ export default function CustomerHomeScreen() {
             >
               {nearbyHelpers.map(helper => {
                 const isSelected = helper.id === selectedHelperId;
-                const cardW = windowWidth >= 600 ? 200 : 258;
+                const cardW = windowWidth >= 600 ? 220 : 264;
+                const score = helper.performanceScore;
+                const tierInfo =
+                  typeof score === 'number' && score > 0
+                    ? score >= 80
+                      ? { label: 'Premium', bg: '#FEF3C7', color: '#B45309' }
+                      : score >= 60
+                        ? { label: 'Plus', bg: '#DCFCE7', color: '#15803D' }
+                        : {
+                            label: lang === 'en' ? 'Standard' : 'Thường',
+                            bg: '#F1F5F9',
+                            color: '#475569',
+                          }
+                    : null;
                 return (
                   <TouchableOpacity
                     key={helper.id}
@@ -2304,50 +2745,78 @@ export default function CustomerHomeScreen() {
                     style={{
                       width: cardW,
                       backgroundColor: tc.surface,
-                      borderRadius: 16,
+                      borderRadius: 18,
                       padding: 14,
-                      borderWidth: 1.5,
-                      borderColor: isSelected ? '#22C55E' : '#E2E8F0',
-                      shadowColor: '#0F172A',
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.05,
-                      shadowRadius: 6,
-                      elevation: 2,
+                      borderWidth: isSelected ? 1.5 : 0.5,
+                      borderColor: isSelected ? '#22C55E' : 'rgba(15,23,42,0.05)',
+                      ...SHADOWS.card,
                       justifyContent: 'space-between',
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Avatar name={helper.name} uri={helper.avatar} size={40} />
+                      <Avatar name={helper.name} uri={helper.avatar} size={44} />
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text
-                          style={{
-                            fontSize: fs(14),
-                            fontWeight: '700',
-                            color: '#0F172A',
-                          }}
-                          numberOfLines={1}
-                        >
-                          {helper.name}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Text
+                            style={{
+                              fontSize: fs(14),
+                              fontWeight: '700',
+                              color: '#0F172A',
+                              flexShrink: 1,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {helper.name}
+                          </Text>
+                          {helper.isVerified && (
+                            <ShieldCheck size={14} color="#16A34A" strokeWidth={2.2} />
+                          )}
+                        </View>
                         <View
                           style={{
                             flexDirection: 'row',
                             alignItems: 'center',
-                            gap: 4,
-                            marginTop: 3,
+                            flexWrap: 'wrap',
+                            gap: 5,
+                            marginTop: 4,
                           }}
                         >
+                          {tierInfo && (
+                            <View
+                              style={{
+                                backgroundColor: tierInfo.bg,
+                                paddingHorizontal: 7,
+                                paddingVertical: 2,
+                                borderRadius: 9999,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: fs(10),
+                                  fontWeight: '800',
+                                  color: tierInfo.color,
+                                }}
+                              >
+                                {tierInfo.label}
+                              </Text>
+                            </View>
+                          )}
                           {helper.rating > 0 ? (
-                            <>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
                               <Star size={12} color="#F59E0B" fill="#F59E0B" />
                               <Text
-                                style={{ fontSize: fs(12), fontWeight: '600', color: '#475569' }}
+                                style={{ fontSize: fs(11.5), fontWeight: '700', color: '#334155' }}
                               >
-                                {helper.rating.toFixed(1)} ({helper.completedJobs})
+                                {helper.rating.toFixed(1)}
                               </Text>
-                            </>
+                              <Text style={{ fontSize: fs(11), color: '#64748B' }}>
+                                ({helper.completedJobs})
+                              </Text>
+                            </View>
                           ) : (
-                            <Text style={{ fontSize: fs(12), fontWeight: '500', color: '#475569' }}>
+                            <Text
+                              style={{ fontSize: fs(11.5), fontWeight: '500', color: '#475569' }}
+                            >
                               {helper.completedJobs > 0
                                 ? t('home_jobs_count', { count: helper.completedJobs })
                                 : t('home_new_helper')}

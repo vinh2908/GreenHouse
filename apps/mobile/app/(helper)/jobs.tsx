@@ -33,6 +33,7 @@ import { formatCurrency } from '@/services/i18n';
 import { useAuthStore } from '@/stores/auth.store';
 import { useOfflineStore } from '@/stores/offline.store';
 import { locationService } from '@/services/location.service';
+import { FadeInView, JobStatusTimeline } from '@/components/common/motion';
 import {
   useAvailableJobs,
   useHelperJobs,
@@ -707,431 +708,450 @@ export default function HelperJobsScreen() {
           </Card>
         ) : (
           (ds.data ?? []).map(
-            (job: {
-              _id: string;
-              title: string;
-              status: string;
-              service_id: { name: string } | null;
-              address: { district: string; city: string };
-              total_quotes_count: number;
-              created_at: string;
-              preferred_time_start?: string;
-              distance_km?: number;
-              estimated_minutes?: number;
-              estimated_travel_minutes?: number;
-              routing_error?: boolean;
-              recurring_plan_id?: string;
-              is_recurring?: boolean;
-              is_private_offer?: boolean;
-              is_fixed_price?: boolean;
-              fixed_price?: number;
-              is_warranty?: boolean;
-              is_sos?: boolean;
-            }) => (
-              <TouchableOpacity
-                key={job._id}
-                activeOpacity={0.85}
-                onPress={() =>
-                  router.push({ pathname: '/helper-job-detail/[id]', params: { id: job._id } })
-                }
-              >
-                <Card style={{ gap: 10, padding: 16 }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      gap: 8,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontWeight: '800',
-                        fontSize: fs(15),
-                        color: PALETTE.ink,
-                        flex: 1,
-                        minWidth: 0,
-                        lineHeight: Math.round(fs(21)),
-                      }}
-                      numberOfLines={2}
-                    >
-                      {job.title}
-                    </Text>
+            (
+              job: {
+                _id: string;
+                title: string;
+                status: string;
+                service_id: { name: string } | null;
+                address: { district: string; city: string };
+                total_quotes_count: number;
+                created_at: string;
+                preferred_time_start?: string;
+                distance_km?: number;
+                estimated_minutes?: number;
+                estimated_travel_minutes?: number;
+                routing_error?: boolean;
+                recurring_plan_id?: string;
+                is_recurring?: boolean;
+                is_private_offer?: boolean;
+                is_fixed_price?: boolean;
+                fixed_price?: number;
+                is_warranty?: boolean;
+                is_sos?: boolean;
+              },
+              idx: number,
+            ) => (
+              <FadeInView key={job._id} delay={Math.min(idx, 6) * 40} distance={8}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    router.push({ pathname: '/helper-job-detail/[id]', params: { id: job._id } })
+                  }
+                >
+                  <Card style={{ gap: 10, padding: 16 }}>
                     <View
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}
-                    >
-                      {/* B109: badge SOS đỏ cho đơn SOS */}
-                      {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
-                      <JobStatusBadge status={job.status} role="helper" lang={lang} />
-                    </View>
-                  </View>
-                  <View
-                    style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
-                  >
-                    <Badge tone="neutral" label={getJobServiceLabel(job)} size="sm" />
-                    {!job.is_fixed_price &&
-                      !job.is_warranty &&
-                      (() => {
-                        const tierKey =
-                          (job as any).requested_tier === 'premium' ||
-                          (job as any).requested_tier === 'plus'
-                            ? ((job as any).requested_tier as 'plus' | 'premium')
-                            : ('standard' as const);
-                        const tierLbl =
-                          (job as any).requested_tier_label ||
-                          (tierKey === 'premium'
-                            ? 'Premium'
-                            : tierKey === 'plus'
-                              ? 'Plus'
-                              : 'Thường');
-                        return (
-                          <Badge
-                            label={lang === 'en' ? `Tier ${tierLbl}` : `Hạng ${tierLbl}`}
-                            size="sm"
-                            color={
-                              tierKey === 'premium'
-                                ? '#FEF3C7'
-                                : tierKey === 'plus'
-                                  ? '#EFF6FF'
-                                  : '#F1F5F9'
-                            }
-                            textColor={
-                              tierKey === 'premium'
-                                ? '#B45309'
-                                : tierKey === 'plus'
-                                  ? '#1D4ED8'
-                                  : '#334155'
-                            }
-                          />
-                        );
-                      })()}
-                    {!job.is_fixed_price &&
-                      !job.is_warranty &&
-                      (job as any).helper_price_preview?.total_price > 0 && (
-                        <Badge
-                          label={`${formatCurrency((job as any).helper_price_preview.total_price, lang)}₫`}
-                          size="sm"
-                          color="#ECFDF5"
-                          textColor="#065F46"
-                        />
-                      )}
-                    {job.is_private_offer ? (
-                      <Badge
-                        label={t('jobs_badge_private_for_you')}
-                        size="sm"
-                        color="#FDF2F8"
-                        textColor="#9D174D"
-                      />
-                    ) : null}
-                    {job.is_recurring || job.recurring_plan_id ? (
-                      <Badge
-                        label={t('jobs_badge_recurring')}
-                        size="sm"
-                        color="#EFF6FF"
-                        textColor="#1D4ED8"
-                      />
-                    ) : null}
-                    {job.is_fixed_price ? (
-                      <Badge
-                        label={t('jobs_badge_fixed_price', {
-                          price: formatCurrency(job.fixed_price ?? 0, lang),
-                        })}
-                        size="sm"
-                        color="#ECFDF5"
-                        textColor="#065F46"
-                      />
-                    ) : null}
-                    {job.is_warranty ? (
-                      <Badge
-                        label={t('jobs_badge_warranty')}
-                        size="sm"
-                        color="#FFFBEB"
-                        textColor="#92400E"
-                      />
-                    ) : null}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                      <MapPin size={13} color={COLORS.gray[500]} />
-                      <Text
-                        style={{ fontSize: fs(12), color: tc.textSecondary, fontWeight: '500' }}
-                      >
-                        {job.address?.district || job.address?.city || t('jobs_unspecified')}
-                      </Text>
-                    </View>
-                    {job.distance_km != null ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Navigation size={13} color={PALETTE.brandDeep} />
-                        <Text
-                          style={{
-                            fontSize: fs(12.5),
-                            color: PALETTE.brandDeep,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {`${job.distance_km === 0 ? '< 100m' : `${job.distance_km} km`}${
-                            (job.estimated_minutes ?? (job as any).estimated_travel_minutes)
-                              ? ` · ${job.estimated_minutes ?? (job as any).estimated_travel_minutes} ${t('jobs_minutes_unit')}`
-                              : ''
-                          }`}
-                        </Text>
-                      </View>
-                    ) : (job as any).routing_error ? (
-                      <TouchableOpacity
-                        onPress={() => ra()}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
-                      >
-                        <AlertCircle size={13} color={COLORS.error || '#ef4444'} />
-                        <Text
-                          style={{
-                            fontSize: fs(12),
-                            color: COLORS.error || '#ef4444',
-                            fontWeight: '600',
-                            textDecorationLine: 'underline',
-                          }}
-                        >
-                          {lang === 'en'
-                            ? 'Route error · Tap to retry'
-                            : 'Lỗi tuyến đường · Thử lại'}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Navigation size={13} color={PALETTE.inkMuted} />
-                        <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
-                          {lang === 'en' ? 'Location not specified' : 'Chưa xác định vị trí'}
-                        </Text>
-                      </View>
-                    )}
-                    {job.preferred_time_start && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Clock size={13} color={PALETTE.inkMuted} />
-                        <Text
-                          style={{
-                            fontSize: fs(12.5),
-                            color: PALETTE.inkSecondary,
-                            ...TABULAR_NUMS,
-                          }}
-                        >
-                          {job.preferred_time_start}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 8,
-                      paddingTop: 10,
-                      borderTopWidth: 1,
-                      borderTopColor: tc.border,
-                    }}
-                  >
-                    <Text
                       style={{
-                        fontSize: fs(12.5),
-                        color: PALETTE.inkSecondary,
-                        fontWeight: '500',
-                        flexShrink: 1,
-                        minWidth: 0,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: 8,
                       }}
                     >
-                      {formatRelativeTime(job.created_at, lang)}
-                    </Text>
-                    {tabIndex === 0 && (job.is_fixed_price || job.is_warranty) ? (
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        disabled={acceptFixed.isPending}
-                        onPress={() =>
-                          acceptFixed.mutate(job._id, {
-                            onSuccess: () =>
-                              router.push({
-                                pathname: '/helper-job-detail/[id]',
-                                params: { id: job._id },
-                              }),
-                            onError: (err: any) => {
-                              const msg =
-                                err?.response?.data?.message ||
-                                (lang === 'en'
-                                  ? 'Failed to accept job. Try again later.'
-                                  : 'Nhận việc thất bại. Thử lại sau.');
-                              Toast.show({ type: 'error', text1: msg });
-                            },
-                          })
-                        }
+                      <Text
                         style={{
-                          backgroundColor: COLORS.primary,
-                          paddingHorizontal: 14,
-                          paddingVertical: 8,
-                          borderRadius: 8,
+                          fontWeight: '800',
+                          fontSize: fs(15),
+                          color: PALETTE.ink,
+                          flex: 1,
+                          minWidth: 0,
+                          lineHeight: Math.round(fs(21)),
                         }}
+                        numberOfLines={2}
                       >
-                        <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
-                          {job.is_warranty
-                            ? lang === 'en'
-                              ? 'Accept warranty job'
-                              : 'Nhận việc bảo hành'
-                            : lang === 'en'
-                              ? `Accept now • ${formatCurrency(job.fixed_price ?? 0, 'en')}₫`
-                              : `Nhận việc ngay • ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : tabIndex === 0 && (job as any).has_registered_interest ? (
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        disabled={unregisterInterest.isPending}
-                        onPress={() =>
-                          unregisterInterest.mutate(job._id, {
-                            onSuccess: () => {
-                              Toast.show({
-                                type: 'info',
-                                text1:
-                                  lang === 'en'
-                                    ? 'Registration cancelled'
-                                    : 'Đã hủy đăng ký nhận việc',
-                              });
-                            },
-                            onError: (err: any) => {
-                              const msg =
-                                err?.response?.data?.message ||
-                                (lang === 'en'
-                                  ? 'Could not cancel registration.'
-                                  : 'Không thể hủy đăng ký lúc này.');
-                              Toast.show({ type: 'error', text1: msg });
-                            },
-                          })
-                        }
-                        style={{
-                          backgroundColor: '#ECFDF5',
-                          borderColor: '#10B981',
-                          borderWidth: 1,
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
-                          borderRadius: 8,
-                        }}
-                      >
-                        <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
-                          {lang === 'en'
-                            ? 'Registered — matching soon...'
-                            : 'Đã đăng ký — đang chờ ghép...'}
-                        </Text>
-                      </TouchableOpacity>
-                    ) : tabIndex === 0 && (job as any).has_accepted ? (
-                      <View
-                        style={{
-                          backgroundColor: '#ECFDF5',
-                          borderColor: '#A7F3D0',
-                          borderWidth: 1,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                        }}
-                      >
-                        <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
-                          {lang === 'en' ? 'Accepted · Waiting' : 'Đã nhận · Chờ khách chọn'}
-                        </Text>
-                      </View>
-                    ) : tabIndex === 0 && (job as any).matching_mode !== 'legacy_top3' ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          disabled={registerInterest.isPending}
-                          onPress={() =>
-                            registerInterest.mutate(job._id, {
-                              onSuccess: () => {
-                                Toast.show({
-                                  type: 'success',
-                                  text1:
-                                    lang === 'en'
-                                      ? 'Registered — matching soon...'
-                                      : 'Đã đăng ký — đang chờ ghép...',
-                                });
-                              },
-                              onError: (err: any) => {
-                                const msg =
-                                  err?.response?.data?.message ||
-                                  (lang === 'en'
-                                    ? 'Could not register for this job.'
-                                    : 'Không thể đăng ký nhận việc lúc này.');
-                                Toast.show({ type: 'error', text1: msg });
-                                if (err?.response?.status === 409) {
-                                  qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
-                                  void ra();
-                                }
-                              },
-                            })
-                          }
-                          style={{
-                            backgroundColor: COLORS.primary,
-                            paddingHorizontal: 14,
-                            paddingVertical: 8,
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
-                            {lang === 'en' ? 'Accept job' : 'Nhận việc'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    ) : tabIndex === 0 ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          disabled={acceptJob.isPending}
-                          onPress={() =>
-                            acceptJob.mutate(job._id, {
-                              onSuccess: () => {
-                                Toast.show({
-                                  type: 'success',
-                                  text1:
-                                    lang === 'en'
-                                      ? 'Accepted job — waiting for customer selection'
-                                      : 'Đã nhận đơn — chờ khách chọn',
-                                });
-                              },
-                              onError: (err: any) => {
-                                const msg =
-                                  err?.response?.data?.message ||
-                                  (lang === 'en'
-                                    ? 'Could not accept this job.'
-                                    : 'Không thể nhận đơn lúc này.');
-                                Toast.show({ type: 'error', text1: msg });
-                              },
-                            })
-                          }
-                          style={{
-                            backgroundColor: COLORS.primary,
-                            paddingHorizontal: 14,
-                            paddingVertical: 8,
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
-                            {lang === 'en' ? 'Accept job' : 'Nhận đơn'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    ) : (
+                        {job.title}
+                      </Text>
                       <View
                         style={{
                           flexDirection: 'row',
                           alignItems: 'center',
-                          gap: 2,
+                          gap: 6,
                           flexShrink: 0,
                         }}
                       >
-                        <Text
-                          style={{ fontSize: fs(13), fontWeight: '800', color: PALETTE.brandDeep }}
-                        >
-                          {t('helper_jobs_view_detail')}
-                        </Text>
-                        <ChevronRight size={14} color={PALETTE.brandDeep} />
+                        {/* B109: badge SOS đỏ cho đơn SOS */}
+                        {job.is_sos ? <Badge tone="error" size="sm" label="SOS" /> : null}
+                        <JobStatusBadge status={job.status} role="helper" lang={lang} />
                       </View>
-                    )}
-                  </View>
-                </Card>
-              </TouchableOpacity>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        gap: 8,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Badge tone="neutral" label={getJobServiceLabel(job)} size="sm" />
+                      {!job.is_fixed_price &&
+                        !job.is_warranty &&
+                        (() => {
+                          const tierKey =
+                            (job as any).requested_tier === 'premium' ||
+                            (job as any).requested_tier === 'plus'
+                              ? ((job as any).requested_tier as 'plus' | 'premium')
+                              : ('standard' as const);
+                          const tierLbl =
+                            (job as any).requested_tier_label ||
+                            (tierKey === 'premium'
+                              ? 'Premium'
+                              : tierKey === 'plus'
+                                ? 'Plus'
+                                : 'Thường');
+                          return (
+                            <Badge
+                              label={lang === 'en' ? `Tier ${tierLbl}` : `Hạng ${tierLbl}`}
+                              size="sm"
+                              color={
+                                tierKey === 'premium'
+                                  ? '#FEF3C7'
+                                  : tierKey === 'plus'
+                                    ? '#EFF6FF'
+                                    : '#F1F5F9'
+                              }
+                              textColor={
+                                tierKey === 'premium'
+                                  ? '#B45309'
+                                  : tierKey === 'plus'
+                                    ? '#1D4ED8'
+                                    : '#334155'
+                              }
+                            />
+                          );
+                        })()}
+                      {!job.is_fixed_price &&
+                        !job.is_warranty &&
+                        (job as any).helper_price_preview?.total_price > 0 && (
+                          <Badge
+                            label={`${formatCurrency((job as any).helper_price_preview.total_price, lang)}₫`}
+                            size="sm"
+                            color="#ECFDF5"
+                            textColor="#065F46"
+                          />
+                        )}
+                      {job.is_private_offer ? (
+                        <Badge
+                          label={t('jobs_badge_private_for_you')}
+                          size="sm"
+                          color="#FDF2F8"
+                          textColor="#9D174D"
+                        />
+                      ) : null}
+                      {job.is_recurring || job.recurring_plan_id ? (
+                        <Badge
+                          label={t('jobs_badge_recurring')}
+                          size="sm"
+                          color="#EFF6FF"
+                          textColor="#1D4ED8"
+                        />
+                      ) : null}
+                      {job.is_fixed_price ? (
+                        <Badge
+                          label={t('jobs_badge_fixed_price', {
+                            price: formatCurrency(job.fixed_price ?? 0, lang),
+                          })}
+                          size="sm"
+                          color="#ECFDF5"
+                          textColor="#065F46"
+                        />
+                      ) : null}
+                      {job.is_warranty ? (
+                        <Badge
+                          label={t('jobs_badge_warranty')}
+                          size="sm"
+                          color="#FFFBEB"
+                          textColor="#92400E"
+                        />
+                      ) : null}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <MapPin size={13} color={COLORS.gray[500]} />
+                        <Text
+                          style={{ fontSize: fs(12), color: tc.textSecondary, fontWeight: '500' }}
+                        >
+                          {job.address?.district || job.address?.city || t('jobs_unspecified')}
+                        </Text>
+                      </View>
+                      {job.distance_km != null ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Navigation size={13} color={PALETTE.brandDeep} />
+                          <Text
+                            style={{
+                              fontSize: fs(12.5),
+                              color: PALETTE.brandDeep,
+                              fontWeight: '700',
+                            }}
+                          >
+                            {`${job.distance_km === 0 ? '< 100m' : `${job.distance_km} km`}${
+                              (job.estimated_minutes ?? (job as any).estimated_travel_minutes)
+                                ? ` · ${job.estimated_minutes ?? (job as any).estimated_travel_minutes} ${t('jobs_minutes_unit')}`
+                                : ''
+                            }`}
+                          </Text>
+                        </View>
+                      ) : (job as any).routing_error ? (
+                        <TouchableOpacity
+                          onPress={() => ra()}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+                        >
+                          <AlertCircle size={13} color={COLORS.error || '#ef4444'} />
+                          <Text
+                            style={{
+                              fontSize: fs(12),
+                              color: COLORS.error || '#ef4444',
+                              fontWeight: '600',
+                              textDecorationLine: 'underline',
+                            }}
+                          >
+                            {lang === 'en'
+                              ? 'Route error · Tap to retry'
+                              : 'Lỗi tuyến đường · Thử lại'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Navigation size={13} color={PALETTE.inkMuted} />
+                          <Text style={{ fontSize: fs(12.5), color: PALETTE.inkSecondary }}>
+                            {lang === 'en' ? 'Location not specified' : 'Chưa xác định vị trí'}
+                          </Text>
+                        </View>
+                      )}
+                      {job.preferred_time_start && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Clock size={13} color={PALETTE.inkMuted} />
+                          <Text
+                            style={{
+                              fontSize: fs(12.5),
+                              color: PALETTE.inkSecondary,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {job.preferred_time_start}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    {tabIndex !== 0 && <JobStatusTimeline status={job.status} lang={lang} />}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        paddingTop: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: tc.border,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: fs(12.5),
+                          color: PALETTE.inkSecondary,
+                          fontWeight: '500',
+                          flexShrink: 1,
+                          minWidth: 0,
+                        }}
+                      >
+                        {formatRelativeTime(job.created_at, lang)}
+                      </Text>
+                      {tabIndex === 0 && (job.is_fixed_price || job.is_warranty) ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={acceptFixed.isPending}
+                          onPress={() =>
+                            acceptFixed.mutate(job._id, {
+                              onSuccess: () =>
+                                router.push({
+                                  pathname: '/helper-job-detail/[id]',
+                                  params: { id: job._id },
+                                }),
+                              onError: (err: any) => {
+                                const msg =
+                                  err?.response?.data?.message ||
+                                  (lang === 'en'
+                                    ? 'Failed to accept job. Try again later.'
+                                    : 'Nhận việc thất bại. Thử lại sau.');
+                                Toast.show({ type: 'error', text1: msg });
+                              },
+                            })
+                          }
+                          style={{
+                            backgroundColor: COLORS.primary,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                            {job.is_warranty
+                              ? lang === 'en'
+                                ? 'Accept warranty job'
+                                : 'Nhận việc bảo hành'
+                              : lang === 'en'
+                                ? `Accept now • ${formatCurrency(job.fixed_price ?? 0, 'en')}₫`
+                                : `Nhận việc ngay • ${formatCurrency(job.fixed_price ?? 0, 'vi')}₫`}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : tabIndex === 0 && (job as any).has_registered_interest ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={unregisterInterest.isPending}
+                          onPress={() =>
+                            unregisterInterest.mutate(job._id, {
+                              onSuccess: () => {
+                                Toast.show({
+                                  type: 'info',
+                                  text1:
+                                    lang === 'en'
+                                      ? 'Registration cancelled'
+                                      : 'Đã hủy đăng ký nhận việc',
+                                });
+                              },
+                              onError: (err: any) => {
+                                const msg =
+                                  err?.response?.data?.message ||
+                                  (lang === 'en'
+                                    ? 'Could not cancel registration.'
+                                    : 'Không thể hủy đăng ký lúc này.');
+                                Toast.show({ type: 'error', text1: msg });
+                              },
+                            })
+                          }
+                          style={{
+                            backgroundColor: '#ECFDF5',
+                            borderColor: '#10B981',
+                            borderWidth: 1,
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
+                            {lang === 'en'
+                              ? 'Registered — matching soon...'
+                              : 'Đã đăng ký — đang chờ ghép...'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : tabIndex === 0 && (job as any).has_accepted ? (
+                        <View
+                          style={{
+                            backgroundColor: '#ECFDF5',
+                            borderColor: '#A7F3D0',
+                            borderWidth: 1,
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(12), fontWeight: '700', color: '#065F46' }}>
+                            {lang === 'en' ? 'Accepted · Waiting' : 'Đã nhận · Chờ khách chọn'}
+                          </Text>
+                        </View>
+                      ) : tabIndex === 0 && (job as any).matching_mode !== 'legacy_top3' ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            disabled={registerInterest.isPending}
+                            onPress={() =>
+                              registerInterest.mutate(job._id, {
+                                onSuccess: () => {
+                                  Toast.show({
+                                    type: 'success',
+                                    text1:
+                                      lang === 'en'
+                                        ? 'Registered — matching soon...'
+                                        : 'Đã đăng ký — đang chờ ghép...',
+                                  });
+                                },
+                                onError: (err: any) => {
+                                  const msg =
+                                    err?.response?.data?.message ||
+                                    (lang === 'en'
+                                      ? 'Could not register for this job.'
+                                      : 'Không thể đăng ký nhận việc lúc này.');
+                                  Toast.show({ type: 'error', text1: msg });
+                                  if (err?.response?.status === 409) {
+                                    qc.invalidateQueries({ queryKey: ['jobs', 'available'] });
+                                    void ra();
+                                  }
+                                },
+                              })
+                            }
+                            style={{
+                              backgroundColor: COLORS.primary,
+                              paddingHorizontal: 14,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                              {lang === 'en' ? 'Accept job' : 'Nhận việc'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : tabIndex === 0 ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            disabled={acceptJob.isPending}
+                            onPress={() =>
+                              acceptJob.mutate(job._id, {
+                                onSuccess: () => {
+                                  Toast.show({
+                                    type: 'success',
+                                    text1:
+                                      lang === 'en'
+                                        ? 'Accepted job — waiting for customer selection'
+                                        : 'Đã nhận đơn — chờ khách chọn',
+                                  });
+                                },
+                                onError: (err: any) => {
+                                  const msg =
+                                    err?.response?.data?.message ||
+                                    (lang === 'en'
+                                      ? 'Could not accept this job.'
+                                      : 'Không thể nhận đơn lúc này.');
+                                  Toast.show({ type: 'error', text1: msg });
+                                },
+                              })
+                            }
+                            style={{
+                              backgroundColor: COLORS.primary,
+                              paddingHorizontal: 14,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#fff' }}>
+                              {lang === 'en' ? 'Accept job' : 'Nhận đơn'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 2,
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: fs(13),
+                              fontWeight: '800',
+                              color: PALETTE.brandDeep,
+                            }}
+                          >
+                            {t('helper_jobs_view_detail')}
+                          </Text>
+                          <ChevronRight size={14} color={PALETTE.brandDeep} />
+                        </View>
+                      )}
+                    </View>
+                  </Card>
+                </TouchableOpacity>
+              </FadeInView>
             ),
           )
         )}

@@ -20,6 +20,7 @@ import { useOfflineStore } from '@/stores/offline.store';
 import { useMyJobs, useMyProfile, useRebroadcastJob } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { OverdueJobBanner } from '@/components/common/overdue-job-banner';
+import { FadeInView, JobStatusTimeline } from '@/components/common/motion';
 import { isOverdueUnassigned } from '@/utils/job-overdue';
 import {
   Card,
@@ -349,23 +350,31 @@ export default function CustomerJobsScreen() {
           </Card>
         ) : (
           jobList.map(
-            (job: {
-              _id: string;
-              title: string;
-              status: string;
-              service_id: { name: string } | null;
-              address: { district: string; city: string };
-              total_quotes_count: number;
-              created_at: string;
-              helper_id?: { full_name: string } | null;
-              recurring_plan_id?: string;
-              private_offer_helper_id?: string;
-              is_warranty?: boolean;
-              is_sos?: boolean;
-              preferred_date?: string;
-              preferred_time_start?: string;
-            }) => (
-              <View key={job._id} style={{ gap: 10 }}>
+            (
+              job: {
+                _id: string;
+                title: string;
+                status: string;
+                service_id: { name: string } | null;
+                address: { district: string; city: string };
+                total_quotes_count: number;
+                created_at: string;
+                helper_id?: { full_name: string } | null;
+                recurring_plan_id?: string;
+                private_offer_helper_id?: string;
+                is_warranty?: boolean;
+                is_sos?: boolean;
+                preferred_date?: string;
+                preferred_time_start?: string;
+              },
+              idx: number,
+            ) => (
+              <FadeInView
+                key={job._id}
+                delay={Math.min(idx, 6) * 40}
+                distance={8}
+                style={{ gap: 10 }}
+              >
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={() =>
@@ -447,6 +456,8 @@ export default function CustomerJobsScreen() {
                         </Text>
                       </View>
                     </View>
+
+                    <JobStatusTimeline status={job.status} lang={lang} />
 
                     <View
                       style={{
@@ -576,7 +587,7 @@ export default function CustomerJobsScreen() {
                     rebroadcasting={rebroadcastingId === job._id}
                   />
                 )}
-              </View>
+              </FadeInView>
             ),
           )
         )}

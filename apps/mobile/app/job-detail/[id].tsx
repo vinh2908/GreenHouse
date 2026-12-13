@@ -118,6 +118,7 @@ import {
   type ScheduleValidationError,
 } from '@/utils/job-schedule-edit';
 import { TeamCard } from '@/components/common/team-card';
+import { MatchingRadar, SuccessCheckBadge } from '@/components/common/motion';
 import { SosBackupCustomerBanner } from '@/components/common/sos-backup-customer-banner';
 import { LoyaltyPointsInput } from '@/components/common/loyalty-points-input';
 import { LocationPicker } from '@/components/common/location-picker';
@@ -1785,16 +1786,27 @@ export default function JobDetailScreen() {
             no entry for them, so it rendered every step as "Upcoming". */}
         {!['cancelled', 'expired', 'disputed', 'refunded'].includes(job.status) && (
           <Card style={{ gap: 4, padding: 16 }}>
-            <Text
+            <View
               style={{
-                fontWeight: '800',
-                fontSize: fs(15.5),
-                color: PALETTE.ink,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
                 marginBottom: 10,
               }}
             >
-              {lang === 'en' ? 'Job Progress' : 'Tiến trình thực hiện'}
-            </Text>
+              <Text
+                style={{
+                  fontWeight: '800',
+                  fontSize: fs(15.5),
+                  color: PALETTE.ink,
+                }}
+              >
+                {lang === 'en' ? 'Job Progress' : 'Tiến trình thực hiện'}
+              </Text>
+              {(job.status === 'confirmed' || job.status === 'completed') && (
+                <SuccessCheckBadge size={30} />
+              )}
+            </View>
             {(() => {
               const visibleSteps = STATUS_STEPS.filter(s => s.key !== 'cancelled');
               return visibleSteps.map((s, i) => {
@@ -2195,45 +2207,23 @@ export default function JobDetailScreen() {
                 (job.helpers_needed ?? 1) <= 1 &&
                 topHelpers.length === 0 &&
                 (topHelpersData?.total_active_acceptances ?? 0) === 0) ? (
-              <Card
-                style={{
-                  gap: 8,
-                  padding: 16,
-                  backgroundColor: '#EFF6FF',
-                  borderColor: '#BFDBFE',
-                  borderWidth: 1.5,
-                }}
-              >
-                {(() => {
-                  const tierKey =
-                    (job as any).requested_tier === 'premium' ||
-                    (job as any).requested_tier === 'plus'
-                      ? (job as any).requested_tier
-                      : 'standard';
-                  const tierLabel =
-                    (job as any).requested_tier_label ||
-                    (tierKey === 'premium' ? 'Premium' : tierKey === 'plus' ? 'Plus' : 'Thường');
-                  return (
-                    <>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <ActivityIndicator size="small" color={COLORS.primary} />
-                        <Text
-                          style={{ fontWeight: '800', fontSize: fs(16), color: COLORS.primaryDark }}
-                        >
-                          {lang === 'en'
-                            ? `Finding a ${tierLabel} helper...`
-                            : `Đang tìm thợ ${tierLabel}...`}
-                        </Text>
-                      </View>
-                      <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, lineHeight: 20 }}>
-                        {lang === 'en'
-                          ? 'Eligible nearby helpers can register to take this job. Every 30 seconds the system automatically selects and confirms the best helper for you.'
-                          : `Thợ hạng ${tierLabel} trở lên xung quanh đang xem đơn. Hệ thống ghép mỗi 30 giây sẽ tự động chọn thợ phù hợp nhất và xác nhận đơn cho bạn.`}
-                      </Text>
-                    </>
-                  );
-                })()}
-              </Card>
+              (() => {
+                const tierKey =
+                  (job as any).requested_tier === 'premium' ||
+                  (job as any).requested_tier === 'plus'
+                    ? (job as any).requested_tier
+                    : 'standard';
+                const tierLabel =
+                  (job as any).requested_tier_label ||
+                  (tierKey === 'premium' ? 'Premium' : tierKey === 'plus' ? 'Plus' : 'Thường');
+                return (
+                  <MatchingRadar
+                    applicantCount={topHelpersData?.total_active_acceptances ?? 0}
+                    tierLabel={tierLabel}
+                    lang={lang}
+                  />
+                );
+              })()
             ) : (
               <Card style={{ gap: 12, padding: 16 }}>
                 <View

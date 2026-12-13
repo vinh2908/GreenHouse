@@ -195,6 +195,7 @@ export default function HelperDashboardScreen() {
   const effectiveOnline = isWorking ? true : (localOnline ?? isOnline);
 
   const [sosBroadcast, setSosBroadcast] = useState<any>(null);
+  const [isScrolledDown, setIsScrolledDown] = useState(false);
 
   // ── Lắng nghe tín hiệu cứu hộ SOS khẩn cấp qua WebSocket ─────────────────
   useEffect(() => {
@@ -305,8 +306,123 @@ export default function HelperDashboardScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: PALETTE.canvas }}>
+      {/* Compact Sticky Header on scroll */}
+      {isScrolledDown && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 30,
+            backgroundColor: 'rgba(255,255,255,0.96)',
+            paddingTop: Math.max(insets.top + 6, 10),
+            paddingBottom: 10,
+            paddingHorizontal: 16,
+            borderBottomWidth: 0.5,
+            borderBottomColor: 'rgba(15,23,42,0.06)',
+            ...SHADOWS.card,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push('/(helper)/profile')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}
+            >
+              <Avatar name={user?.full_name} uri={user?.avatar} size={32} />
+              <Text
+                style={{ fontSize: fs(14), fontWeight: '800', color: PALETTE.ink, flexShrink: 1 }}
+                numberOfLines={1}
+              >
+                {user?.full_name}
+              </Text>
+            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => handleToggleOnline(!effectiveOnline)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 9999,
+                  backgroundColor: effectiveOnline ? '#DCFCE7' : '#F1F5F9',
+                }}
+              >
+                <View
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 4,
+                    backgroundColor: effectiveOnline ? '#16A34A' : '#94A3B8',
+                  }}
+                />
+                <Text
+                  style={{
+                    fontSize: fs(11.5),
+                    fontWeight: '800',
+                    color: effectiveOnline ? '#15803D' : '#475569',
+                  }}
+                >
+                  {effectiveOnline
+                    ? lang === 'en'
+                      ? 'Online'
+                      : 'Trực tuyến'
+                    : lang === 'en'
+                      ? 'Offline'
+                      : 'Ngoại tuyến'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => router.push('/notifications')}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  backgroundColor: '#F5F7F6',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  position: 'relative',
+                }}
+              >
+                <Bell size={16} color="#334155" />
+                {!!unread && unread > 0 && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 6,
+                      right: 6,
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: '#EF4444',
+                    }}
+                  />
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
       <ScrollView
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={e => {
+          const y = e.nativeEvent.contentOffset.y;
+          if (y > 120 && !isScrolledDown) setIsScrolledDown(true);
+          else if (y <= 120 && isScrolledDown) setIsScrolledDown(false);
+        }}
         refreshControl={
           <RefreshControl
             refreshing={pLoading}

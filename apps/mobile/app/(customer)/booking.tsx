@@ -19,6 +19,7 @@ import {
   Platform,
   ActivityIndicator,
   Image,
+  Modal,
   Switch,
   findNodeHandle,
 } from 'react-native';
@@ -112,7 +113,8 @@ import type { VoucherPreview } from '@/hooks/use-api';
 import { useTranslation } from '@/hooks/use-i18n';
 import { isEmailNotVerifiedError } from '@/utils/booking-email-verified-error';
 import { buildServicePrefill } from '@/utils/service-prefill';
-import { ServiceIcon } from '@/components/common/service-icon';
+import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
+import { StepSlideView, SuccessCheckBadge } from '@/components/common/motion';
 
 const BOOKING_TIER_OPTIONS: Array<{
   key: 'standard' | 'plus' | 'premium';
@@ -199,7 +201,7 @@ type BookingServiceOption = {
   fixed_price?: number;
 };
 
-function renderServiceIcon(slug: string, size = 22, color = PALETTE.brandDeep) {
+function renderServiceIcon(slug: string, size = 22, color: string = PALETTE.brandDeep) {
   return <ServiceIcon slug={slug} size={size} color={color} />;
 }
 
@@ -251,6 +253,12 @@ export default function BookingScreen() {
   const [requestedTier, setRequestedTier] = useState<'standard' | 'plus' | 'premium'>('standard');
 
   const [step, setStep] = useState(params.service_id || params.custom_service_name ? 1 : 0);
+  const [stepDir, setStepDir] = useState<1 | -1>(1);
+  const [createdJobInfo, setCreatedJobInfo] = useState<{
+    id?: string;
+    title: string;
+    tierLabel: string;
+  } | null>(null);
   const [selectedService, setSelectedService] = useState<string>(
     params.custom_service_name ? 'custom' : (params.service_id ?? ''),
   );
@@ -1356,11 +1364,17 @@ export default function BookingScreen() {
         }
       }
 
-      await createJob.mutateAsync({
+      const submittedTitle = title.trim() || customServiceName.trim() || t('booking_default_title');
+      const submittedTierLabel =
+        BOOKING_TIER_OPTIONS.find(o => o.key === requestedTier)?.[
+          lang === 'en' ? 'label_en' : 'label'
+        ] || (lang === 'en' ? 'Standard' : 'Thường');
+
+      const createdRes: any = await createJob.mutateAsync({
         service_id: currentServiceId === 'custom' ? undefined : currentServiceId,
         custom_service_name: customServiceName.trim() || undefined,
         target_price: cleanNum && cleanNum > 0 ? cleanNum : undefined,
-        title: title.trim() || customServiceName.trim() || t('booking_default_title'),
+        title: submittedTitle,
         description: description.trim(),
         photos: photos.length > 0 ? photos : undefined,
         address: jobAddress,
@@ -1374,8 +1388,20 @@ export default function BookingScreen() {
           offerToFavorite && params.favorite_helper_id ? params.favorite_helper_id : undefined,
         voucher_code: voucherPreview ? voucherCode : undefined,
       });
+      const createdId =
+        typeof createdRes?._id === 'string'
+          ? createdRes._id
+          : typeof createdRes?.id === 'string'
+            ? createdRes.id
+            : typeof createdRes?.data?._id === 'string'
+              ? createdRes.data._id
+              : undefined;
       resetForm();
-      router.replace('/(customer)/jobs');
+      setCreatedJobInfo({
+        id: createdId,
+        title: submittedTitle,
+        tierLabel: submittedTierLabel,
+      });
     } catch (err: any) {
       const rawMsg = err?.response?.data?.message;
       const msgStr = Array.isArray(rawMsg) ? rawMsg[0] : rawMsg;
@@ -1495,6 +1521,7 @@ export default function BookingScreen() {
       if (selectedService === 'custom' && customServiceName.trim() && !title.trim()) {
         setTitle(customServiceName.trim());
       }
+      setStepDir(1);
       setStep(3);
     } else if (step === 3) {
       if (!title.trim()) {
@@ -1511,6 +1538,7 @@ export default function BookingScreen() {
         return;
       }
       setFieldErrors({});
+      setStepDir(1);
       setStep(4);
     } else {
       handleSubmit();
@@ -1519,6 +1547,7 @@ export default function BookingScreen() {
 
   const handleBack = () => {
     if (step > 0) {
+      setStepDir(-1);
       setStep(s => s - 1);
     } else {
       if (router.canGoBack()) {
@@ -1577,1795 +1606,1813 @@ export default function BookingScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: 240 }}
           keyboardShouldPersistTaps="handled"
         >
-          {/* ── STEP 0: Chọn dịch vụ ─────────────────────────────────── */}
-          {step === 0 && (
-            <View style={{ gap: 16 }}>
-              {/* AI Assistant */}
-              <Card
-                variant="accent"
-                style={{
-                  gap: 12,
-                  padding: 16,
-                  borderColor: PALETTE.brandBorder,
-                  borderWidth: 1,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: RADII.sm,
-                      backgroundColor: PALETTE.surface,
-                      borderWidth: 1,
-                      borderColor: PALETTE.brandBorder,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Sparkles size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
-                  </View>
-                  <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(15.5) }}>
-                    {t('booking_ai_desc_title')}
-                  </Text>
-                </View>
-                <TextInput
+          <StepSlideView stepKey={step} direction={stepDir}>
+            {/* ── STEP 0: Chọn dịch vụ ─────────────────────────────────── */}
+            {step === 0 && (
+              <View style={{ gap: 16 }}>
+                {/* AI Assistant */}
+                <Card
+                  variant="accent"
                   style={{
-                    backgroundColor: PALETTE.surface,
-                    borderWidth: 1,
+                    gap: 12,
+                    padding: 16,
                     borderColor: PALETTE.brandBorder,
-                    borderRadius: RADII.md,
-                    padding: 12,
-                    color: PALETTE.ink,
-                    fontSize: fs(14),
-                    minHeight: 78,
-                    textAlignVertical: 'top',
-                  }}
-                  placeholder=""
-                  placeholderTextColor={PALETTE.inkSubtle}
-                  value={aiInput}
-                  onChangeText={setAiInput}
-                  multiline
-                />
-                <Button
-                  title={t('booking_ai_analyze_btn')}
-                  loading={analyzeAI.isPending}
-                  onPress={handleAiAnalyze}
-                  size="sm"
-                />
-                {aiSuggestion && (
-                  <View
-                    style={{
-                      gap: 8,
-                      backgroundColor: PALETTE.surface,
-                      padding: 14,
-                      borderRadius: RADII.md,
-                      borderWidth: 1,
-                      borderColor: PALETTE.brandBorder,
-                      borderLeftWidth: 4,
-                      borderLeftColor: PALETTE.brand,
-                      marginTop: 2,
-                    }}
-                  >
-                    {aiSuggestion.note && (
-                      <Text
-                        style={{
-                          color: PALETTE.warningText,
-                          fontSize: fs(12),
-                          fontWeight: '600',
-                        }}
-                      >
-                        {aiSuggestion.note}
-                      </Text>
-                    )}
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Check size={15} color={PALETTE.brand} strokeWidth={2.2} />
-                        <Text
-                          style={{
-                            color: PALETTE.brandDeep,
-                            fontWeight: '800',
-                            fontSize: fs(14),
-                          }}
-                        >
-                          {aiSuggestion.service_name || t('booking_ai_done')}
-                        </Text>
-                      </View>
-                      {aiSuggestion.estimated_duration_hours && (
-                        <Text
-                          style={{
-                            color: PALETTE.inkMuted,
-                            fontSize: fs(12),
-                            fontWeight: '600',
-                            ...TABULAR_NUMS,
-                          }}
-                        >
-                          {t('booking_ai_est_duration', {
-                            hours: aiSuggestion.estimated_duration_hours,
-                          })}
-                        </Text>
-                      )}
-                    </View>
-
-                    {aiSuggestion.tasks && aiSuggestion.tasks.length > 0 && (
-                      <View style={{ gap: 3 }}>
-                        <Text
-                          style={{
-                            color: PALETTE.inkMuted,
-                            fontSize: fs(11.5),
-                            fontWeight: '700',
-                          }}
-                        >
-                          {t('booking_ai_tasks_needed')}
-                        </Text>
-                        {aiSuggestion.tasks.map((t, i) => (
-                          <Text key={i} style={{ color: PALETTE.inkSecondary, fontSize: fs(12.5) }}>
-                            • {t}
-                          </Text>
-                        ))}
-                      </View>
-                    )}
-
-                    {aiSuggestion.price_min && (
-                      <Text
-                        style={{
-                          color: PALETTE.brand,
-                          fontWeight: '800',
-                          fontSize: fs(14),
-                          marginTop: 2,
-                          ...TABULAR_NUMS,
-                        }}
-                      >
-                        {t('booking_ai_est_price')} {formatCurrency(aiSuggestion.price_min, lang)}₫
-                        – {formatCurrency(aiSuggestion.price_max ?? 0, lang)}₫
-                      </Text>
-                    )}
-
-                    {aiSuggestion.notes && (
-                      <Text
-                        style={{
-                          color: PALETTE.inkMuted,
-                          fontSize: fs(11.5),
-                          fontStyle: 'italic',
-                        }}
-                      >
-                        {aiSuggestion.notes}
-                      </Text>
-                    )}
-
-                    <Button
-                      size="sm"
-                      title={t('booking_use_suggestion')}
-                      onPress={() => {
-                        if (!selectedService) {
-                          setSelectedService(svcList[0]._id);
-                        }
-                        clearFieldError('service');
-                        setStep(1);
-                      }}
-                      style={{ marginTop: 4 }}
-                    />
-                  </View>
-                )}
-              </Card>
-
-              <Text style={{ fontSize: fs(16), fontWeight: '800', color: PALETTE.ink }}>
-                {t('booking_or_choose_below')}
-              </Text>
-
-              <View
-                style={{ gap: 10 }}
-                ref={el => {
-                  fieldRefs.current.service = el;
-                }}
-              >
-                {isLoadingServices ? (
-                  // B28: skeleton hàng dịch vụ giữ khung thay spinner trắng
-                  <View style={{ gap: 10 }}>
-                    {[1, 2, 3].map(i => (
-                      <Skeleton key={i} width="100%" height={76} radius={16} />
-                    ))}
-                    <Text
-                      style={{
-                        fontSize: fs(13),
-                        color: PALETTE.inkMuted,
-                        fontWeight: '600',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {t('booking_loading_services')}
-                    </Text>
-                  </View>
-                ) : isErrorServices || svcList.length === 0 ? (
-                  <View
-                    style={{
-                      padding: 24,
-                      backgroundColor: PALETTE.errorBg,
-                      borderRadius: RADII.lg,
-                      borderWidth: 1,
-                      borderColor: PALETTE.errorBorder,
-                      alignItems: 'center',
-                      gap: 12,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: fs(14),
-                        color: PALETTE.errorText,
-                        fontWeight: '700',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {t('booking_services_load_error')}
-                    </Text>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      fullWidth={false}
-                      onPress={() => refetchServices()}
-                      title={t('booking_services_reload')}
-                    />
-                  </View>
-                ) : (
-                  svcList.map(svc => (
-                    <TouchableOpacity
-                      key={svc._id}
-                      activeOpacity={0.85}
-                      onPress={() => {
-                        setSelectedService(svc._id);
-                        clearFieldError('service');
-                        const prefill = buildServicePrefill({
-                          slug: svc.slug,
-                          name: tService(svc) || svc.name,
-                          apiDescription: svc.description,
-                          lang,
-                        });
-                        if (!title.trim()) setTitle(prefill.title);
-                        if (!description.trim()) setDescription(prefill.description);
-                        setStep(1);
-                      }}
-                      style={{
-                        borderWidth: selectedService === svc._id ? 2 : 1,
-                        borderColor: selectedService === svc._id ? PALETTE.brand : PALETTE.border,
-                        borderRadius: RADII.lg,
-                        padding: 15,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 14,
-                        backgroundColor:
-                          selectedService === svc._id ? PALETTE.brandTint : PALETTE.surface,
-                        ...SHADOWS.card,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 46,
-                          height: 46,
-                          borderRadius: RADII.md,
-                          backgroundColor:
-                            selectedService === svc._id ? PALETTE.brandSoft : PALETTE.surfaceMuted,
-                          borderWidth: 1,
-                          borderColor:
-                            selectedService === svc._id ? PALETTE.brandBorder : PALETTE.border,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        {renderServiceIcon(svc.slug, 22, PALETTE.brandDeep)}
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
-                        <Text style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink }}>
-                          {tService(svc)}
-                        </Text>
-                        {svc.description && (
-                          <Text
-                            style={{
-                              fontSize: fs(13),
-                              color: PALETTE.inkSecondary,
-                              marginTop: 3,
-                              lineHeight: 19,
-                            }}
-                          >
-                            {tServiceDesc(svc)}
-                          </Text>
-                        )}
-                        {svc.pricing_model === 'fixed' && svc.fixed_price ? (
-                          <Text
-                            style={{
-                              fontSize: fs(14.5),
-                              color: PALETTE.brandDeep,
-                              marginTop: 6,
-                              fontWeight: '800',
-                              ...TABULAR_NUMS,
-                            }}
-                          >
-                            {t('booking_fixed_price')} {formatCurrency(svc.fixed_price, lang)}₫ —{' '}
-                            {t('booking_fixed_price_sub')}
-                          </Text>
-                        ) : svc.base_price_min ? (
-                          <Text
-                            style={{
-                              fontSize: fs(14.5),
-                              color: PALETTE.brandDeep,
-                              marginTop: 6,
-                              fontWeight: '800',
-                              ...TABULAR_NUMS,
-                            }}
-                          >
-                            {lang === 'en'
-                              ? `From ${formatCurrency(svc.base_price_min, 'en')}₫`
-                              : `Từ ${formatCurrency(svc.base_price_min, 'vi')}₫`}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {selectedService === svc._id ? (
-                        <View
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: RADII.pill,
-                            backgroundColor: PALETTE.brand,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Check size={15} color="#fff" strokeWidth={2.5} />
-                        </View>
-                      ) : (
-                        <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} />
-                      )}
-                    </TouchableOpacity>
-                  ))
-                )}
-
-                {/* 12th Service: Dịch vụ khác — tự ghi việc, tự set giá */}
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setSelectedService('custom');
-                    clearFieldError('service');
-                  }}
-                  style={{
-                    padding: 15,
-                    borderRadius: RADII.lg,
-                    borderWidth: selectedService === 'custom' ? 2 : 1.5,
-                    borderStyle: selectedService === 'custom' ? 'solid' : 'dashed',
-                    borderColor: selectedService === 'custom' ? PALETTE.brand : PALETTE.brandVivid,
-                    backgroundColor:
-                      selectedService === 'custom' ? PALETTE.brandSoft : PALETTE.surfaceWarm,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 14,
+                    borderWidth: 1,
                   }}
                 >
-                  <View
-                    style={{
-                      width: 46,
-                      height: 46,
-                      borderRadius: RADII.md,
-                      backgroundColor: PALETTE.brandTint,
-                      borderWidth: 1,
-                      borderColor: PALETTE.brandBorder,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Lightbulb size={22} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
-                  </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View
                       style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
-                        {t('booking_other_service_title')}
-                      </Text>
-                      <Badge tone="brand" size="sm" label={t('booking_new_badge')} />
-                    </View>
-                    <Text
-                      style={{
-                        fontSize: fs(12.5),
-                        color: PALETTE.inkSecondary,
-                        marginTop: 3,
-                        lineHeight: 17,
-                      }}
-                    >
-                      {t('booking_other_service_desc')}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: fs(12.5),
-                        color: PALETTE.brand,
-                        marginTop: 5,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {t('booking_other_service_sub')}
-                    </Text>
-                  </View>
-                  {selectedService === 'custom' && (
-                    <View
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: RADII.pill,
-                        backgroundColor: PALETTE.brand,
+                        width: 34,
+                        height: 34,
+                        borderRadius: RADII.sm,
+                        backgroundColor: PALETTE.surface,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
                     >
-                      <Check size={15} color="#fff" strokeWidth={2.5} />
+                      <Sparkles size={18} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
                     </View>
-                  )}
-                </TouchableOpacity>
-
-                {selectedService === 'custom' && (
-                  <View
-                    ref={el => {
-                      fieldRefs.current.customServiceName = el;
-                    }}
-                    style={{
-                      backgroundColor: tc.surface,
-                      borderRadius: 14,
-                      padding: 16,
-                      borderWidth: 1.5,
-                      borderColor: COLORS.primary,
-                      gap: 12,
-                      marginTop: 4,
-                    }}
-                  >
-                    <Input
-                      label={t('booking_other_service_name_label')}
-                      placeholder=""
-                      value={customServiceName}
-                      error={fieldErrors.customServiceName}
-                      onChangeText={v => {
-                        setCustomServiceName(v);
-                        clearFieldError('customServiceName');
-                        if (!title.trim() || title === customServiceName) {
-                          setTitle(v);
-                        }
-                      }}
-                    />
-                    {/* G15: ô giá có ref riêng để scrollToField('targetPrice')
-                        đo đúng vị trí ô giá thay vì đầu hộp dịch vụ khác. */}
-                    <View
-                      ref={el => {
-                        fieldRefs.current.targetPrice = el;
-                      }}
+                    <Text
+                      style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(15.5) }}
                     >
-                      <Input
-                        label={t('booking_other_service_price_label')}
-                        placeholder=""
-                        value={targetPrice}
-                        error={fieldErrors.targetPrice}
-                        onChangeText={v => {
-                          setTargetPrice(v.replace(/[^0-9]/g, ''));
-                          clearFieldError('targetPrice');
-                        }}
-                        keyboardType="numeric"
-                      />
-                    </View>
+                      {t('booking_ai_desc_title')}
+                    </Text>
                   </View>
-                )}
-                {fieldErrors.service && (
-                  <Text style={{ fontSize: fs(12), color: COLORS.error }}>
-                    {fieldErrors.service}
-                  </Text>
-                )}
-              </View>
-            </View>
-          )}
-
-          {/* ── STEP 1: Địa chỉ ──────────────────────────────────────── */}
-          {step === 1 && (
-            <View style={{ gap: 14 }}>
-              <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
-                {t('booking_step_address_title')}
-              </Text>
-
-              {/* Nút GPS Goong Maps */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                disabled={isLocating}
-                onPress={handleGetLiveLocation}
-                style={{
-                  borderWidth: 2,
-                  borderColor: COLORS.primary,
-                  borderRadius: 14,
-                  padding: 14,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  backgroundColor: COLORS.primaryLight,
-                }}
-              >
-                {isLocating ? (
-                  <ActivityIndicator size="small" color={PALETTE.brandDeep} />
-                ) : (
-                  <Navigation size={18} color={PALETTE.brandDeep} />
-                )}
-                <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
-                  {isLocating ? t('booking_locating_gps') : t('booking_get_gps')}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Ô Tìm kiếm địa điểm Goong Maps */}
-              <View style={{ gap: 6, position: 'relative', zIndex: 10 }}>
-                <Text style={{ fontSize: fs(13), fontWeight: '700', color: tc.textSecondary }}>
-                  {t('booking_search_map_title')}
-                </Text>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    borderWidth: 1.5,
-                    borderColor: tc.border,
-                    borderRadius: 14,
-                    paddingHorizontal: 14,
-                    backgroundColor: tc.surface,
-                    gap: 10,
-                  }}
-                >
-                  <Search size={18} color={COLORS.gray[400]} />
                   <TextInput
                     style={{
-                      flex: 1,
-                      paddingVertical: 12,
-                      fontSize: fs(14),
-                      color: tc.text,
-                    }}
-                    placeholder={t('booking_search_address_placeholder')}
-                    value={searchQuery}
-                    onChangeText={handleSearchAddress}
-                    placeholderTextColor={COLORS.gray[400]}
-                  />
-                  {isSearching && <ActivityIndicator size="small" color={COLORS.primary} />}
-                </View>
-
-                {searchResults.length > 0 && (
-                  <Card
-                    style={{
-                      padding: 6,
-                      gap: 0,
-                      marginTop: 4,
-                      maxHeight: 200,
-                      borderColor: COLORS.primaryLight,
-                      borderWidth: 1.5,
-                    }}
-                  >
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
-                      {searchResults.map((place, idx) => (
-                        <TouchableOpacity
-                          key={place.place_id || idx}
-                          onPress={() => handleSelectOsmPlace(place)}
-                          style={{
-                            padding: 10,
-                            borderBottomWidth: idx < searchResults.length - 1 ? 1 : 0,
-                            borderBottomColor: tc.border,
-                            flexDirection: 'row',
-                            alignItems: 'flex-start',
-                            gap: 8,
-                          }}
-                        >
-                          <MapPin size={16} color={COLORS.primary} style={{ marginTop: 2 }} />
-                          <Text
-                            style={{
-                              fontSize: fs(13),
-                              color: tc.text,
-                              flex: 1,
-                              lineHeight: 18,
-                            }}
-                          >
-                            {place.display_name}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </Card>
-                )}
-
-                {!isSearching &&
-                  hasSearched &&
-                  searchResults.length === 0 &&
-                  searchQuery.trim().length >= 2 && (
-                    <View
-                      style={{
-                        padding: 10,
-                        marginTop: 4,
-                        backgroundColor: tc.background,
-                        borderRadius: 8,
-                        borderWidth: 1,
-                        borderColor: tc.border,
-                      }}
-                    >
-                      <Text style={{ fontSize: fs(13), color: tc.textMuted, lineHeight: 18 }}>
-                        {t('booking_no_location_found')}
-                      </Text>
-                    </View>
-                  )}
-              </View>
-
-              <View
-                ref={el => {
-                  fieldRefs.current.full_address = el;
-                }}
-              >
-                <Input
-                  label={t('booking_detail_address_label')}
-                  placeholder=""
-                  value={address.full_address}
-                  error={fieldErrors.full_address}
-                  onChangeText={v => {
-                    setAddress(a => ({ ...a, full_address: v }));
-                    setCoordsDerived(false);
-                    clearFieldError('full_address');
-                  }}
-                  leftIcon={<MapPin size={16} color={COLORS.gray[400]} />}
-                />
-              </View>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    label={t('booking_ward_label')}
-                    placeholder=""
-                    value={address.ward}
-                    onChangeText={v => {
-                      setAddress(a => ({ ...a, ward: v }));
-                      setCoordsDerived(false);
-                    }}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    label={t('booking_district_label')}
-                    placeholder=""
-                    value={address.district}
-                    onChangeText={v => {
-                      setAddress(a => ({ ...a, district: v }));
-                      setCoordsDerived(false);
-                    }}
-                  />
-                </View>
-              </View>
-              <Input
-                label={t('booking_city_label')}
-                placeholder=""
-                value={address.city}
-                onChangeText={v => {
-                  setAddress(a => ({ ...a, city: v }));
-                  setCoordsDerived(false);
-                }}
-              />
-              <Input
-                label={t('booking_address_notes_guide')}
-                placeholder=""
-                value={address.notes}
-                onChangeText={v => setAddress(a => ({ ...a, notes: v }))}
-              />
-            </View>
-          )}
-
-          {/* ── STEP 2: Lịch hẹn ─────────────────────────────────────── */}
-          {step === 2 && (
-            <View style={{ gap: 20 }}>
-              <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
-                {t('booking_step_schedule_title')}
-              </Text>
-
-              {/* 1. Lịch làm việc: Ngày & Giờ (Trigger mở Bottom Sheet Item 1) */}
-              <View
-                style={{ gap: 10 }}
-                ref={el => {
-                  fieldRefs.current.timeSlot = el;
-                }}
-              >
-                <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
-                  {t('booking_start_time_title')}
-                </Text>
-
-                {/* Ngày làm việc trigger card - Chuẩn Demo */}
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    setBottomSheetInitialTab('date');
-                    setDateTimePickerOpen(true);
-                  }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                    paddingVertical: 12,
-                    paddingHorizontal: 14,
-                    borderRadius: 14,
-                    backgroundColor: '#F0FDF4',
-                    borderWidth: 1.5,
-                    borderColor: '#16A34A',
-                  }}
-                >
-                  <Calendar size={18} color="#16A34A" />
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{ fontSize: fs(15), fontWeight: '700', color: tc.text }}
-                      numberOfLines={1}
-                    >
-                      {formatDateWithWeekday(date, lang)}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: fs(11),
-                        color: '#64748B',
-                        fontWeight: '500',
-                        marginTop: 1,
-                      }}
-                    >
-                      {t('booking_tap_to_open_calendar')}
-                    </Text>
-                  </View>
-                  <ChevronRight size={18} color="#16A34A" />
-                </TouchableOpacity>
-
-                {/* Day suggestion chips: Hôm nay / Ngày mai / Thứ 7 / Chủ nhật */}
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {[
-                    { key: 'today', labelKey: 'chip_today' },
-                    { key: 'tomorrow', labelKey: 'chip_tomorrow' },
-                    { key: 'sat', labelKey: 'chip_saturday' },
-                    { key: 'sun', labelKey: 'chip_sunday' },
-                  ].map(c => {
-                    const isSel = dateChip === c.key;
-                    return (
-                      <ScalePressable
-                        key={c.key}
-                        onPress={() => {
-                          setDateChip(c.key as any);
-                          clearFieldError('timeSlot');
-                          const now = vnNow();
-                          if (c.key === 'today') {
-                            const todayStr = vnDateKey();
-                            setDate(todayStr);
-                            const [th, tm] = timeSlot.split(':').map(Number);
-                            const nowVn = getNowVietnam();
-                            if (th * 60 + tm <= nowVn.totalMinutes) {
-                              // B6: sau 22:00 không còn slot tương lai hôm nay —
-                              // dời sang ngày mai thay vì gán '22:00' đã qua
-                              if (hasFutureTimeSlot(todayStr)) {
-                                setTimeSlot(getDefaultFutureTimeSlot(todayStr));
-                              } else {
-                                setDate(vnDateKey(1));
-                                setDateChip('tomorrow');
-                                setTimeSlot('09:00');
-                              }
-                            }
-                          } else if (c.key === 'tomorrow') setDate(vnDateKey(1));
-                          else if (c.key === 'sat') {
-                            const nextSat = now.day() <= 6 ? now.day(6) : now.add(1, 'week').day(6);
-                            setDate(formatDateKey(nextSat));
-                          } else if (c.key === 'sun') {
-                            const nextSun = now.day() === 0 ? now : now.day(7);
-                            setDate(formatDateKey(nextSun));
-                          }
-                        }}
-                        style={{
-                          flex: 1,
-                          paddingVertical: 7,
-                          borderRadius: 8,
-                          backgroundColor: isSel ? '#DCFCE7' : '#FFFFFF',
-                          borderWidth: 1.5,
-                          borderColor: isSel ? '#16A34A' : '#E2E8F0',
-                          alignItems: 'center',
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: fs(11.5),
-                            fontWeight: '700',
-                            color: isSel ? '#047857' : COLORS.gray[700],
-                          }}
-                        >
-                          {t(c.labelKey)}
-                        </Text>
-                      </ScalePressable>
-                    );
-                  })}
-                </View>
-
-                {/* Giờ bắt đầu — Dropdown Type 12 */}
-                <TimeDropdownPicker
-                  value={timeSlot}
-                  onChange={v => {
-                    setTimeSlot(v);
-                    clearFieldError('timeSlot');
-                  }}
-                  selectedDate={date}
-                  label={t('booking_time_label')}
-                  showChips={true}
-                />
-                {fieldErrors.timeSlot && (
-                  <Text style={{ fontSize: fs(12), color: COLORS.error }}>
-                    {fieldErrors.timeSlot}
-                  </Text>
-                )}
-
-                {/* Thời lượng ước tính — Dropdown Type 12 */}
-                <DurationDropdownPicker
-                  valueMinutes={Math.round(duration * 60)}
-                  onChangeMinutes={mins => {
-                    setDuration(mins / 60);
-                  }}
-                />
-
-                {selectedServiceData?.slug === 'laundry' && (
-                  <View
-                    style={{
-                      backgroundColor: tc.surface,
-                      borderRadius: 14,
-                      borderWidth: 1,
-                      borderColor: tc.border,
-                      padding: 14,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
-                        {lang === 'en' ? 'Laundry weight (kg)' : 'Khối lượng giặt (kg)'}
-                      </Text>
-                      <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
-                        {lang === 'en' ? 'Min 1 kg · Max 50 kg' : 'Từ 1 kg đến 50 kg'}
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <TouchableOpacity
-                        testID="laundry-kg-minus"
-                        disabled={unitQuantity <= 1}
-                        onPress={() => setUnitQuantity(q => Math.max(1, q - 1))}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: tc.border,
-                          backgroundColor: unitQuantity <= 1 ? tc.subtle : tc.surface,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          opacity: unitQuantity <= 1 ? 0.5 : 1,
-                        }}
-                      >
-                        <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text }}>
-                          −
-                        </Text>
-                      </TouchableOpacity>
-                      <Text
-                        testID="laundry-kg-value"
-                        style={{
-                          minWidth: 52,
-                          textAlign: 'center',
-                          fontSize: fs(15),
-                          fontWeight: '800',
-                          color: tc.text,
-                        }}
-                      >
-                        {unitQuantity} kg
-                      </Text>
-                      <TouchableOpacity
-                        testID="laundry-kg-plus"
-                        disabled={unitQuantity >= 50}
-                        onPress={() => setUnitQuantity(q => Math.min(50, q + 1))}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: COLORS.primary,
-                          backgroundColor: unitQuantity >= 50 ? tc.subtle : COLORS.primaryLight,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          opacity: unitQuantity >= 50 ? 0.5 : 1,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: fs(18),
-                            fontWeight: '700',
-                            color: COLORS.primaryDark,
-                          }}
-                        >
-                          +
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-
-                {/* Lịch dự kiến — Tóm tắt */}
-                <ScheduledTimePreview
-                  startDate={date}
-                  startTime={timeSlot}
-                  durationMinutes={Math.round(duration * 60)}
-                  price={
-                    targetPrice ? Number(String(targetPrice).replace(/[^0-9]/g, '')) : undefined
-                  }
-                />
-              </View>
-            </View>
-          )}
-
-          {/* ── STEP 3: Mô tả & Ảnh hiện trạng ───────────────────────── */}
-          {step === 3 && (
-            <View style={{ gap: 16 }}>
-              <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
-                {t('booking_step_details_title')}
-              </Text>
-
-              {/* Banner thông báo khi đã có ảnh sự cố được đính kèm */}
-              {photos.length > 0 && !photoAnalysis && (
-                <View
-                  style={{
-                    backgroundColor: '#F0FDF4',
-                    borderColor: '#86EFAC',
-                    borderWidth: 1.5,
-                    borderRadius: 14,
-                    padding: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <Sparkles size={20} color="#16A34A" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#166534' }}>
-                      {t('booking_photos_attached', { count: photos.length })}
-                    </Text>
-                    <Text style={{ fontSize: fs(12), color: '#15803D', marginTop: 2 }}>
-                      {t('booking_photos_attached_hint')}
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              <View
-                ref={el => {
-                  fieldRefs.current.title = el;
-                }}
-              >
-                <Input
-                  label={t('booking_title_label')}
-                  placeholder=""
-                  value={title}
-                  error={fieldErrors.title}
-                  onChangeText={v => {
-                    setTitle(v);
-                    clearFieldError('title');
-                  }}
-                />
-              </View>
-
-              <View
-                style={{ gap: 6 }}
-                ref={el => {
-                  fieldRefs.current.description = el;
-                }}
-              >
-                <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textSecondary }}>
-                  {t('booking_description_label')}
-                </Text>
-                <TextInput
-                  style={{
-                    borderWidth: 1.5,
-                    borderColor: fieldErrors.description ? COLORS.error : COLORS.gray[200],
-                    borderRadius: 14,
-                    padding: 14,
-                    fontSize: fs(15),
-                    color: tc.text,
-                    backgroundColor: tc.background,
-                    minHeight: 120,
-                    textAlignVertical: 'top',
-                  }}
-                  placeholder=""
-                  value={description}
-                  onChangeText={v => {
-                    setDescription(v);
-                    clearFieldError('description');
-                  }}
-                  multiline
-                  placeholderTextColor={COLORS.gray[400]}
-                />
-                {fieldErrors.description && (
-                  <Text style={{ fontSize: fs(12), color: COLORS.error, marginTop: -2 }}>
-                    {fieldErrors.description}
-                  </Text>
-                )}
-              </View>
-
-              {/* Đính kèm ảnh hiện trạng */}
-              <View style={{ gap: 10 }}>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textSecondary }}>
-                    {t('booking_photos_label', { count: photos.length })}
-                  </Text>
-                  <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-                    {t('booking_optional')}
-                  </Text>
-                </View>
-
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={handleTakeJobPhoto}
-                    style={{
-                      flex: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      backgroundColor: COLORS.primaryLight,
-                      borderWidth: 1.5,
-                      borderColor: COLORS.primary,
-                      borderRadius: 14,
-                      paddingVertical: 11,
-                    }}
-                  >
-                    <Camera size={18} color={COLORS.primary} />
-                    <Text style={{ fontWeight: '700', fontSize: fs(13), color: COLORS.primary }}>
-                      {t('booking_take_photo')}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={handlePickJobPhoto}
-                    style={{
-                      flex: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      backgroundColor: tc.subtle,
-                      borderRadius: 14,
-                      paddingVertical: 11,
-                    }}
-                  >
-                    <ImagePlus size={18} color={COLORS.gray[700]} />
-                    <Text style={{ fontWeight: '700', fontSize: fs(13), color: tc.text }}>
-                      {t('booking_pick_gallery')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {photos.length > 0 && (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    {photos.map((uri, idx) => (
-                      <View
-                        key={`job-photo-${idx}`}
-                        style={{
-                          width: '30%',
-                          aspectRatio: 1,
-                          borderRadius: 14,
-                          overflow: 'hidden',
-                          position: 'relative',
-                          borderWidth: 1,
-                          borderColor: tc.border,
-                        }}
-                      >
-                        <Image
-                          source={{ uri }}
-                          style={{ width: '100%', height: '100%' }}
-                          resizeMode="cover"
-                        />
-                        <TouchableOpacity
-                          onPress={() => setPhotos(prev => prev.filter((_, i) => i !== idx))}
-                          style={{
-                            position: 'absolute',
-                            top: 4,
-                            right: 4,
-                            backgroundColor: 'rgba(0,0,0,0.65)',
-                            width: 24,
-                            height: 24,
-                            borderRadius: 14,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Trash2 size={13} color="#FFF" />
-                        </TouchableOpacity>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-
-              {/* Feature 17: Phân tích ảnh sự cố bằng AI */}
-              <ScalePressable
-                onPress={handleAnalyzeIssuePhoto}
-                disabled={analyzeIssuePhoto.isPending || isAnalyzingPhoto}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  backgroundColor: COLORS.primary,
-                  borderRadius: 14,
-                  padding: 14,
-                  opacity: analyzeIssuePhoto.isPending || isAnalyzingPhoto ? 0.7 : 1,
-                  shadowColor: COLORS.primary,
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.25,
-                  shadowRadius: 8,
-                  elevation: 3,
-                }}
-              >
-                <Sparkles size={20} color="#fff" />
-                <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(15), flex: 1 }}>
-                  {analyzeIssuePhoto.isPending || isAnalyzingPhoto
-                    ? t('booking_ai_analyzing_photo')
-                    : t('booking_ai_analyze_photo')}
-                </Text>
-                {analyzeIssuePhoto.isPending || isAnalyzingPhoto ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <ChevronRight size={18} color="rgba(255,255,255,0.7)" />
-                )}
-              </ScalePressable>
-
-              {photoAnalysis?.available && (
-                <Card style={{ backgroundColor: COLORS.primaryLight, gap: 6 }}>
-                  <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
-                    {t('booking_ai_detected_title')}
-                  </Text>
-                  <Text style={{ fontSize: fs(15), fontWeight: '700', color: tc.text }}>
-                    {t('booking_ai_issue_label')} {photoAnalysis.detected_issue ?? '—'}
-                  </Text>
-                  {photoAnalysis.price_min != null && photoAnalysis.price_max != null && (
-                    <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
-                      {t('booking_ai_price_range')} {formatCurrency(photoAnalysis.price_min, lang)}₫
-                      – {formatCurrency(photoAnalysis.price_max, lang)}₫
-                      {photoAnalysis.confidence != null
-                        ? ` · ${t('booking_ai_confidence')} ${Math.round(photoAnalysis.confidence * 100)}%`
-                        : ''}
-                    </Text>
-                  )}
-                  <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-                    {t('booking_ai_desc_hint')}
-                  </Text>
-                </Card>
-              )}
-
-              {/* AI Price estimate */}
-              {description.length > 20 && (
-                <ScalePressable
-                  onPress={handleEstimatePrice}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 8,
-                    backgroundColor: '#0F766E',
-                    borderRadius: 14,
-                    padding: 14,
-                  }}
-                >
-                  <Sparkles size={18} color="#5EEAD4" />
-                  <Text style={{ color: '#fff', fontWeight: '700', flex: 1 }}>
-                    {estimatePrice.isPending
-                      ? t('booking_ai_estimating')
-                      : t('booking_ai_estimate_market')}
-                  </Text>
-                  {!estimatePrice.isPending && (
-                    <ChevronRight size={16} color="rgba(255,255,255,0.7)" />
-                  )}
-                </ScalePressable>
-              )}
-
-              {priceEstimate && (
-                <Card style={{ backgroundColor: COLORS.primaryLight, gap: 6 }}>
-                  <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
-                    {t('booking_ai_estimate_title')}
-                  </Text>
-                  <Text style={{ fontSize: fs(22), fontWeight: '800', color: tc.text }}>
-                    {formatCurrency(priceEstimate.price_min, lang)}₫ –{' '}
-                    {formatCurrency(priceEstimate.price_max, lang)}₫
-                  </Text>
-                  <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
-                    {t('booking_ai_market_note')}
-                  </Text>
-                </Card>
-              )}
-            </View>
-          )}
-
-          {/* ── STEP 4: Xác nhận ─────────────────────────────────────── */}
-          {step === 4 && (
-            <View style={{ gap: 16 }}>
-              <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
-                {t('booking_confirm_title')}
-              </Text>
-
-              <Card style={{ gap: 14 }}>
-                <Row
-                  icon={<Briefcase size={16} color={COLORS.primary} />}
-                  label={t('common_service')}
-                  value={
-                    selectedService === 'custom' || !selectedServiceData
-                      ? customServiceName.trim() || t('svc_custom')
-                      : tService(selectedServiceData) || customServiceName.trim() || '—'
-                  }
-                />
-                <Row
-                  icon={<MapPin size={16} color={COLORS.primary} />}
-                  label={t('booking_step_address')}
-                  value={
-                    [address.full_address, address.ward, address.district, address.city]
-                      .filter(Boolean)
-                      .join(', ') || t('booking_address_unknown')
-                  }
-                />
-                {address.notes ? (
-                  <Row
-                    icon={<FileText size={16} color={COLORS.primary} />}
-                    label={t('booking_address_notes_label')}
-                    value={address.notes}
-                  />
-                ) : null}
-                <Row
-                  icon={<Calendar size={16} color={COLORS.primary} />}
-                  label={t('booking_date_label')}
-                  value={formatDateWithWeekday(date, lang)}
-                />
-                <Row
-                  icon={<Clock size={16} color={COLORS.primary} />}
-                  label={t('booking_time_label')}
-                  value={`${timeSlot} • ${formatDurationVi(Math.round(duration * 60), lang)}`}
-                />
-                {photos.length > 0 && (
-                  <Row
-                    icon={<Camera size={16} color={COLORS.primary} />}
-                    label={t('booking_attached_photos_label')}
-                    value={`${photos.length} ${t('common_photos')}`}
-                  />
-                )}
-                <View style={{ height: 1, backgroundColor: tc.subtle }} />
-                <Text style={{ fontWeight: '800', fontSize: fs(16), color: tc.text }}>{title}</Text>
-                <Text style={{ color: tc.textSecondary, fontSize: fs(14), lineHeight: 20 }}>
-                  {description}
-                </Text>
-              </Card>
-
-              {/* ── Giá cam kết (Feature 7) ─────────────────────────────── */}
-              {isFixedPriceService && (
-                <Card
-                  style={{
-                    backgroundColor: '#ECFDF5',
-                    borderColor: '#A7F3D0',
-                    borderWidth: 1.5,
-                    gap: 6,
-                  }}
-                >
-                  <Text style={{ fontWeight: '800', fontSize: fs(16), color: '#065F46' }}>
-                    {t('booking_fixed_price')}{' '}
-                    {formatCurrency(selectedServiceData?.fixed_price ?? 0, lang)}₫
-                  </Text>
-                  <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
-                    {t('booking_fixed_price_desc')}
-                  </Text>
-                </Card>
-              )}
-
-              <Card
-                style={{
-                  backgroundColor: '#FFF7ED',
-                  flexDirection: 'row',
-                  gap: 10,
-                  alignItems: 'flex-start',
-                }}
-              >
-                <Lightbulb size={20} color="#EA580C" style={{ marginTop: 2 }} />
-                <Text
-                  style={{ flex: 1, fontSize: fs(13), color: tc.textSecondary, lineHeight: 18 }}
-                >
-                  {isFixedPriceService
-                    ? t('booking_quote_tip_fixed')
-                    : t('booking_quote_tip_regular')}
-                </Text>
-              </Card>
-
-              {/* ── Ưu tiên gửi riêng cho thợ yêu thích ─────────────────── */}
-              {params.favorite_helper_id && (
-                <Card style={{ gap: 8 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Star size={20} color="#F59E0B" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
-                        {t('booking_send_private_to', {
-                          name:
-                            params.favorite_helper_name ??
-                            (lang === 'en' ? 'favorite helper' : 'thợ yêu thích'),
-                        })}
-                      </Text>
-                      <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 17 }}>
-                        {t('booking_private_offer_desc')}
-                      </Text>
-                    </View>
-                    <Switch
-                      value={offerToFavorite}
-                      onValueChange={setOfferToFavorite}
-                      trackColor={{ true: COLORS.primary, false: COLORS.gray[300] }}
-                    />
-                  </View>
-                </Card>
-              )}
-
-              {/* ── Gói định kỳ ─────────────────────────────────────────── */}
-              <Card style={{ gap: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Repeat size={20} color={COLORS.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
-                      {t('booking_set_recurring')}
-                    </Text>
-                    <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 17 }}>
-                      {t('booking_recurring_desc')}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={isRecurring}
-                    onValueChange={setIsRecurring}
-                    trackColor={{ true: COLORS.primary, false: COLORS.gray[300] }}
-                  />
-                </View>
-
-                {isRecurring && (
-                  <View style={{ gap: 10 }}>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      {(
-                        [
-                          { key: 'weekly', label: t('booking_weekly') },
-                          { key: 'monthly', label: t('booking_monthly') },
-                        ] as const
-                      ).map(opt => (
-                        <TouchableOpacity
-                          key={opt.key}
-                          activeOpacity={0.8}
-                          onPress={() => setRecurringFreq(opt.key)}
-                          style={{
-                            paddingHorizontal: 14,
-                            paddingVertical: 8,
-                            borderRadius: 999,
-                            backgroundColor:
-                              recurringFreq === opt.key ? COLORS.primary : COLORS.gray[100],
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontWeight: '700',
-                              fontSize: fs(13),
-                              color: recurringFreq === opt.key ? '#fff' : COLORS.gray[700],
-                            }}
-                          >
-                            {opt.label}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    {recurringFreq === 'weekly' ? (
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        {(lang === 'en'
-                          ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-                          : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
-                        ).map((label, idx) => {
-                          const active = recurringWeekdays.includes(idx);
-                          return (
-                            <TouchableOpacity
-                              key={label}
-                              activeOpacity={0.8}
-                              onPress={() =>
-                                setRecurringWeekdays(prev =>
-                                  prev.includes(idx)
-                                    ? prev.filter(d => d !== idx)
-                                    : [...prev, idx].sort(),
-                                )
-                              }
-                              style={{
-                                width: 42,
-                                height: 42,
-                                borderRadius: 14,
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                backgroundColor: active ? COLORS.primary : COLORS.gray[100],
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontWeight: '700',
-                                  fontSize: fs(13),
-                                  color: active ? '#fff' : COLORS.gray[700],
-                                }}
-                              >
-                                {label}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
-                          {t('booking_on_day')}
-                        </Text>
-                        <TextInput
-                          value={String(recurringMonthDay)}
-                          onChangeText={v => {
-                            const n = parseInt(v.replace(/\D/g, ''), 10);
-                            setRecurringMonthDay(
-                              Number.isFinite(n) ? Math.min(31, Math.max(1, n)) : 1,
-                            );
-                          }}
-                          keyboardType="number-pad"
-                          style={{
-                            width: 56,
-                            borderWidth: 1,
-                            borderColor: tc.border,
-                            borderRadius: 8,
-                            paddingHorizontal: 10,
-                            paddingVertical: 8,
-                            fontSize: fs(14),
-                            fontWeight: '700',
-                            textAlign: 'center',
-                          }}
-                        />
-                        <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
-                          {t('booking_every_month')}
-                        </Text>
-                      </View>
-                    )}
-                    <Text style={{ fontSize: fs(12), color: tc.textMuted, lineHeight: 17 }}>
-                      {t('booking_recurring_preview', {
-                        date: formatDate(date, lang),
-                        time: timeSlot,
-                        duration,
-                      })}
-                    </Text>
-                  </View>
-                )}
-              </Card>
-
-              {/* ── Chọn hạng thợ (R44) ──────────────────────────────────── */}
-              <Card
-                variant="accent"
-                style={{
-                  gap: 14,
-                  padding: 16,
-                  backgroundColor: PALETTE.brandTint,
-                  borderColor: PALETTE.brandVivid,
-                  borderWidth: 1.5,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: RADII.md,
-                      backgroundColor: PALETTE.brandSoft,
+                      backgroundColor: PALETTE.surface,
                       borderWidth: 1,
                       borderColor: PALETTE.brandBorder,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
+                      borderRadius: RADII.md,
+                      padding: 12,
+                      color: PALETTE.ink,
+                      fontSize: fs(14),
+                      minHeight: 78,
+                      textAlignVertical: 'top',
                     }}
-                  >
-                    <Award size={21} color={PALETTE.brandDeep} strokeWidth={2} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ fontWeight: '800', fontSize: fs(17), color: PALETTE.ink }}>
-                      {lang === 'en' ? 'Choose helper tier' : 'Chọn hạng thợ'}
-                    </Text>
-                    <Text
+                    placeholder=""
+                    placeholderTextColor={PALETTE.inkSubtle}
+                    value={aiInput}
+                    onChangeText={setAiInput}
+                    multiline
+                  />
+                  <Button
+                    title={t('booking_ai_analyze_btn')}
+                    loading={analyzeAI.isPending}
+                    onPress={handleAiAnalyze}
+                    size="sm"
+                  />
+                  {aiSuggestion && (
+                    <View
                       style={{
-                        fontSize: fs(13),
-                        fontWeight: '600',
-                        color: PALETTE.brandDeep,
+                        gap: 8,
+                        backgroundColor: PALETTE.surface,
+                        padding: 14,
+                        borderRadius: RADII.md,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
+                        borderLeftWidth: 4,
+                        borderLeftColor: PALETTE.brand,
                         marginTop: 2,
-                        lineHeight: 18,
                       }}
                     >
-                      {lang === 'en'
-                        ? 'Higher tier, top-rated helpers — price follows your selected tier'
-                        : 'Hạng càng cao, thợ càng giỏi — giá theo hạng bạn chọn'}
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {BOOKING_TIER_OPTIONS.map(opt => {
-                    const active = requestedTier === opt.key;
-                    return (
-                      <TouchableOpacity
-                        key={opt.key}
-                        activeOpacity={0.82}
-                        onPress={() => setRequestedTier(opt.key)}
+                      {aiSuggestion.note && (
+                        <Text
+                          style={{
+                            color: PALETTE.warningText,
+                            fontSize: fs(12),
+                            fontWeight: '600',
+                          }}
+                        >
+                          {aiSuggestion.note}
+                        </Text>
+                      )}
+                      <View
                         style={{
-                          flex: 1,
-                          position: 'relative',
-                          minHeight: 118,
-                          paddingTop: 26,
-                          paddingBottom: 12,
-                          paddingHorizontal: 6,
-                          borderRadius: RADII.md,
-                          borderWidth: active ? 2 : 1,
-                          borderColor: active ? PALETTE.brandDeep : PALETTE.borderStrong,
-                          backgroundColor: active ? PALETTE.brandSoft : PALETTE.surface,
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
                           alignItems: 'center',
-                          justifyContent: 'flex-start',
-                          gap: 3,
                         }}
                       >
-                        {active && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Check size={15} color={PALETTE.brand} strokeWidth={2.2} />
+                          <Text
+                            style={{
+                              color: PALETTE.brandDeep,
+                              fontWeight: '800',
+                              fontSize: fs(14),
+                            }}
+                          >
+                            {aiSuggestion.service_name || t('booking_ai_done')}
+                          </Text>
+                        </View>
+                        {aiSuggestion.estimated_duration_hours && (
+                          <Text
+                            style={{
+                              color: PALETTE.inkMuted,
+                              fontSize: fs(12),
+                              fontWeight: '600',
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {t('booking_ai_est_duration', {
+                              hours: aiSuggestion.estimated_duration_hours,
+                            })}
+                          </Text>
+                        )}
+                      </View>
+
+                      {aiSuggestion.tasks && aiSuggestion.tasks.length > 0 && (
+                        <View style={{ gap: 3 }}>
+                          <Text
+                            style={{
+                              color: PALETTE.inkMuted,
+                              fontSize: fs(11.5),
+                              fontWeight: '700',
+                            }}
+                          >
+                            {t('booking_ai_tasks_needed')}
+                          </Text>
+                          {aiSuggestion.tasks.map((t, i) => (
+                            <Text
+                              key={i}
+                              style={{ color: PALETTE.inkSecondary, fontSize: fs(12.5) }}
+                            >
+                              • {t}
+                            </Text>
+                          ))}
+                        </View>
+                      )}
+
+                      {aiSuggestion.price_min && (
+                        <Text
+                          style={{
+                            color: PALETTE.brand,
+                            fontWeight: '800',
+                            fontSize: fs(14),
+                            marginTop: 2,
+                            ...TABULAR_NUMS,
+                          }}
+                        >
+                          {t('booking_ai_est_price')} {formatCurrency(aiSuggestion.price_min, lang)}
+                          ₫ – {formatCurrency(aiSuggestion.price_max ?? 0, lang)}₫
+                        </Text>
+                      )}
+
+                      {aiSuggestion.notes && (
+                        <Text
+                          style={{
+                            color: PALETTE.inkMuted,
+                            fontSize: fs(11.5),
+                            fontStyle: 'italic',
+                          }}
+                        >
+                          {aiSuggestion.notes}
+                        </Text>
+                      )}
+
+                      <Button
+                        size="sm"
+                        title={t('booking_use_suggestion')}
+                        onPress={() => {
+                          if (!selectedService) {
+                            setSelectedService(svcList[0]._id);
+                          }
+                          clearFieldError('service');
+                          setStep(1);
+                        }}
+                        style={{ marginTop: 4 }}
+                      />
+                    </View>
+                  )}
+                </Card>
+
+                <Text style={{ fontSize: fs(16), fontWeight: '800', color: PALETTE.ink }}>
+                  {t('booking_or_choose_below')}
+                </Text>
+
+                <View
+                  style={{ gap: 10 }}
+                  ref={el => {
+                    fieldRefs.current.service = el;
+                  }}
+                >
+                  {isLoadingServices ? (
+                    // B28: skeleton hàng dịch vụ giữ khung thay spinner trắng
+                    <View style={{ gap: 10 }}>
+                      {[1, 2, 3].map(i => (
+                        <Skeleton key={i} width="100%" height={76} radius={16} />
+                      ))}
+                      <Text
+                        style={{
+                          fontSize: fs(13),
+                          color: PALETTE.inkMuted,
+                          fontWeight: '600',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {t('booking_loading_services')}
+                      </Text>
+                    </View>
+                  ) : isErrorServices || svcList.length === 0 ? (
+                    <View
+                      style={{
+                        padding: 24,
+                        backgroundColor: PALETTE.errorBg,
+                        borderRadius: RADII.lg,
+                        borderWidth: 1,
+                        borderColor: PALETTE.errorBorder,
+                        alignItems: 'center',
+                        gap: 12,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: fs(14),
+                          color: PALETTE.errorText,
+                          fontWeight: '700',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {t('booking_services_load_error')}
+                      </Text>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        fullWidth={false}
+                        onPress={() => refetchServices()}
+                        title={t('booking_services_reload')}
+                      />
+                    </View>
+                  ) : (
+                    svcList.map(svc => {
+                      const tile = getServiceTileColors(svc.slug);
+                      const isSelected = selectedService === svc._id;
+                      return (
+                        <TouchableOpacity
+                          key={svc._id}
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            setSelectedService(svc._id);
+                            clearFieldError('service');
+                            const prefill = buildServicePrefill({
+                              slug: svc.slug,
+                              name: tService(svc) || svc.name,
+                              apiDescription: svc.description,
+                              lang,
+                            });
+                            if (!title.trim()) setTitle(prefill.title);
+                            if (!description.trim()) setDescription(prefill.description);
+                            setStepDir(1);
+                            setStep(1);
+                          }}
+                          style={{
+                            borderWidth: isSelected ? 2 : 0.5,
+                            borderColor: isSelected ? PALETTE.brand : 'rgba(15, 23, 42, 0.05)',
+                            borderRadius: RADII.lg,
+                            padding: 15,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 14,
+                            backgroundColor: isSelected ? PALETTE.brandTint : PALETTE.surface,
+                            ...SHADOWS.card,
+                          }}
+                        >
                           <View
                             style={{
-                              position: 'absolute',
-                              top: 5,
-                              right: 5,
-                              width: 18,
-                              height: 18,
-                              borderRadius: 9,
-                              backgroundColor: PALETTE.brand,
+                              width: 54,
+                              height: 54,
+                              borderRadius: 16,
+                              backgroundColor: tile.bg,
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
                           >
-                            <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                            {renderServiceIcon(svc.slug, 24, tile.accent)}
                           </View>
-                        )}
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            fontWeight: '800',
-                            fontSize: fs(15.5),
-                            color: active ? PALETTE.brandDeep : PALETTE.ink,
-                            textAlign: 'center',
-                          }}
-                        >
-                          {lang === 'en' ? opt.label_en : opt.label}
-                        </Text>
-                        <Text
-                          style={{
-                            fontSize: fs(14.5),
-                            fontWeight: '800',
-                            color: PALETTE.brandDeep,
-                            marginTop: 1,
-                            ...TABULAR_NUMS,
-                          }}
-                        >
-                          {opt.multText}
-                        </Text>
-                        <Text
-                          style={{
-                            fontSize: fs(11.5),
-                            fontWeight: active ? '700' : '600',
-                            color: active ? PALETTE.ink : PALETTE.inkSecondary,
-                            textAlign: 'center',
-                            lineHeight: 15,
-                            marginTop: 3,
-                          }}
-                        >
-                          {lang === 'en' ? opt.desc_en : opt.desc}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </Card>
-
-              {/* ── Bảng tóm tắt giá (Tạm tính − Tiền giảm = Còn phải trả) ── */}
-              {(() => {
-                const fmtNum = (n: number) => formatCurrency(n, lang);
-
-                let subtotalText = '';
-                if (currentEstimateAmount > 0 && selectedServiceData) {
-                  subtotalText =
-                    lang === 'en'
-                      ? `From ${fmtNum(currentEstimateAmount)}₫`
-                      : `Từ ${fmtNum(currentEstimateAmount)}₫`;
-                } else if (priceEstimate) {
-                  subtotalText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
-                } else if (currentEstimateAmount > 0) {
-                  subtotalText = `${fmtNum(currentEstimateAmount)}₫`;
-                } else {
-                  subtotalText =
-                    lang === 'en' ? 'Formula-based upon selection' : 'Tính theo công thức hạng thợ';
-                }
-
-                const calcDiscount = voucherPreview
-                  ? voucherPreview.discount_amount > 0
-                    ? voucherPreview.discount_amount
-                    : currentEstimateAmount > 0
-                      ? voucherPreview.discount_type === 'percent'
-                        ? Math.min(
-                            Math.round(
-                              (currentEstimateAmount * voucherPreview.discount_value) / 100,
-                            ),
-                            voucherPreview.max_discount_amount ?? Infinity,
-                          )
-                        : voucherPreview.discount_value
-                      : 0
-                  : 0;
-
-                let discountText = '0₫';
-                if (voucherPreview) {
-                  if (calcDiscount > 0) {
-                    discountText = `−${fmtNum(calcDiscount)}₫`;
-                  } else if (voucherPreview.discount_type === 'percent') {
-                    discountText = `−${voucherPreview.discount_value}%${voucherPreview.max_discount_amount ? ` (${lang === 'en' ? 'max' : 'tối đa'} ${fmtNum(voucherPreview.max_discount_amount)}₫)` : ''}`;
-                  } else {
-                    discountText = `−${fmtNum(voucherPreview.discount_value)}₫`;
-                  }
-                }
-
-                let netToPayText = '';
-                if (currentEstimateAmount > 0 && selectedServiceData) {
-                  netToPayText =
-                    lang === 'en'
-                      ? `From ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`
-                      : `Từ ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`;
-                } else if (priceEstimate) {
-                  if (calcDiscount > 0) {
-                    netToPayText = `${fmtNum(Math.max(0, priceEstimate.price_min - calcDiscount))}₫ – ${fmtNum(Math.max(0, priceEstimate.price_max - calcDiscount))}₫`;
-                  } else if (voucherPreview?.discount_type === 'percent') {
-                    // S16: áp cả max_discount_amount vào khoảng giá
-                    const discFor = (price: number) =>
-                      Math.min(
-                        Math.round((price * voucherPreview.discount_value) / 100),
-                        voucherPreview.max_discount_amount ?? Infinity,
+                          <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                            <Text
+                              style={{ fontWeight: '800', fontSize: fs(15.5), color: PALETTE.ink }}
+                            >
+                              {tService(svc)}
+                            </Text>
+                            {svc.description && (
+                              <Text
+                                style={{
+                                  fontSize: fs(13),
+                                  color: PALETTE.inkSecondary,
+                                  marginTop: 3,
+                                  lineHeight: 19,
+                                }}
+                              >
+                                {tServiceDesc(svc)}
+                              </Text>
+                            )}
+                            {svc.pricing_model === 'fixed' && svc.fixed_price ? (
+                              <Text
+                                style={{
+                                  fontSize: fs(14.5),
+                                  color: PALETTE.brandDeep,
+                                  marginTop: 6,
+                                  fontWeight: '800',
+                                  ...TABULAR_NUMS,
+                                }}
+                              >
+                                {t('booking_fixed_price')} {formatCurrency(svc.fixed_price, lang)}₫
+                                — {t('booking_fixed_price_sub')}
+                              </Text>
+                            ) : svc.base_price_min ? (
+                              <Text
+                                style={{
+                                  fontSize: fs(14.5),
+                                  color: PALETTE.brandDeep,
+                                  marginTop: 6,
+                                  fontWeight: '800',
+                                  ...TABULAR_NUMS,
+                                }}
+                              >
+                                {lang === 'en'
+                                  ? `From ${formatCurrency(svc.base_price_min, 'en')}₫`
+                                  : `Từ ${formatCurrency(svc.base_price_min, 'vi')}₫`}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {selectedService === svc._id ? (
+                            <View
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: RADII.pill,
+                                backgroundColor: PALETTE.brand,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Check size={15} color="#fff" strokeWidth={2.5} />
+                            </View>
+                          ) : (
+                            <ChevronRight size={18} color={PALETTE.inkSubtle} strokeWidth={2} />
+                          )}
+                        </TouchableOpacity>
                       );
-                    netToPayText = `~${fmtNum(Math.max(0, priceEstimate.price_min - discFor(priceEstimate.price_min)))}₫ – ${fmtNum(Math.max(0, priceEstimate.price_max - discFor(priceEstimate.price_max)))}₫`;
-                  } else {
-                    netToPayText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
-                  }
-                } else if (currentEstimateAmount > 0) {
-                  netToPayText = `${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`;
-                } else {
-                  netToPayText = voucherPreview
-                    ? lang === 'en'
-                      ? 'Calculated on selected helper'
-                      : 'Tính theo thợ đã chọn trừ voucher'
-                    : lang === 'en'
-                      ? 'Calculated upon helper selection'
-                      : 'Tính theo hạng thợ & khoảng cách';
-                }
+                    })
+                  )}
 
-                return (
-                  <Card
-                    variant="warm"
+                  {/* 12th Service: Dịch vụ khác — tự ghi việc, tự set giá */}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      setSelectedService('custom');
+                      clearFieldError('service');
+                    }}
                     style={{
-                      borderColor: PALETTE.border,
-                      borderWidth: 1,
-                      gap: 12,
-                      padding: 16,
+                      padding: 15,
+                      borderRadius: RADII.lg,
+                      borderWidth: selectedService === 'custom' ? 2 : 1.5,
+                      borderStyle: selectedService === 'custom' ? 'solid' : 'dashed',
+                      borderColor:
+                        selectedService === 'custom' ? PALETTE.brand : PALETTE.brandVivid,
+                      backgroundColor:
+                        selectedService === 'custom' ? PALETTE.brandSoft : PALETTE.surfaceWarm,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 14,
                     }}
                   >
-                    <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: PALETTE.ink }}>
-                      {lang === 'en' ? 'Price Summary' : 'Tóm tắt chi phí'}
-                    </Text>
-                    <View style={{ gap: 8 }}>
-                      {/* Dòng 1: Tạm tính */}
+                    <View
+                      style={{
+                        width: 46,
+                        height: 46,
+                        borderRadius: RADII.md,
+                        backgroundColor: PALETTE.brandTint,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Lightbulb size={22} color={PALETTE.brand} strokeWidth={ICON_STROKE} />
+                    </View>
+                    <View style={{ flex: 1 }}>
                       <View
                         style={{
                           flexDirection: 'row',
-                          justifyContent: 'space-between',
                           alignItems: 'center',
+                          gap: 6,
+                          flexWrap: 'wrap',
                         }}
                       >
-                        <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary }}>
-                          {lang === 'en' ? 'Subtotal (est.)' : 'Tạm tính'}
+                        <Text style={{ fontWeight: '800', fontSize: fs(15), color: PALETTE.ink }}>
+                          {t('booking_other_service_title')}
                         </Text>
-                        <Text
-                          style={{
-                            fontSize: fs(14),
-                            fontWeight: '700',
-                            color: PALETTE.ink,
-                            ...TABULAR_NUMS,
-                          }}
-                        >
-                          {subtotalText}
-                        </Text>
+                        <Badge tone="brand" size="sm" label={t('booking_new_badge')} />
                       </View>
-
-                      {/* Dòng 2: Tiền giảm */}
-                      <View
+                      <Text
                         style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
+                          fontSize: fs(12.5),
+                          color: PALETTE.inkSecondary,
+                          marginTop: 3,
+                          lineHeight: 17,
                         }}
                       >
-                        <Text
-                          style={{
-                            fontSize: fs(13.5),
-                            color: voucherPreview ? PALETTE.brand : PALETTE.inkMuted,
-                          }}
-                        >
-                          {lang === 'en' ? 'Voucher discount' : 'Tiền giảm'}
-                        </Text>
-                        <Text
-                          style={{
-                            fontSize: fs(14),
-                            fontWeight: '700',
-                            color: voucherPreview ? PALETTE.brand : PALETTE.ink,
-                            ...TABULAR_NUMS,
-                          }}
-                        >
-                          {discountText}
-                        </Text>
-                      </View>
-
+                        {t('booking_other_service_desc')}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: fs(12.5),
+                          color: PALETTE.brand,
+                          marginTop: 5,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {t('booking_other_service_sub')}
+                      </Text>
+                    </View>
+                    {selectedService === 'custom' && (
                       <View
                         style={{
-                          height: 1,
-                          backgroundColor: PALETTE.border,
-                          marginVertical: 2,
+                          width: 24,
+                          height: 24,
+                          borderRadius: RADII.pill,
+                          backgroundColor: PALETTE.brand,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Check size={15} color="#fff" strokeWidth={2.5} />
+                      </View>
+                    )}
+                  </TouchableOpacity>
+
+                  {selectedService === 'custom' && (
+                    <View
+                      ref={el => {
+                        fieldRefs.current.customServiceName = el;
+                      }}
+                      style={{
+                        backgroundColor: tc.surface,
+                        borderRadius: 14,
+                        padding: 16,
+                        borderWidth: 1.5,
+                        borderColor: COLORS.primary,
+                        gap: 12,
+                        marginTop: 4,
+                      }}
+                    >
+                      <Input
+                        label={t('booking_other_service_name_label')}
+                        placeholder=""
+                        value={customServiceName}
+                        error={fieldErrors.customServiceName}
+                        onChangeText={v => {
+                          setCustomServiceName(v);
+                          clearFieldError('customServiceName');
+                          if (!title.trim() || title === customServiceName) {
+                            setTitle(v);
+                          }
                         }}
                       />
-
-                      {/* Dòng 3: Còn phải trả */}
+                      {/* G15: ô giá có ref riêng để scrollToField('targetPrice')
+                        đo đúng vị trí ô giá thay vì đầu hộp dịch vụ khác. */}
                       <View
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
+                        ref={el => {
+                          fieldRefs.current.targetPrice = el;
                         }}
                       >
-                        <Text style={{ fontSize: fs(15), fontWeight: '800', color: PALETTE.ink }}>
-                          {lang === 'en' ? 'Est. payment' : 'Còn phải trả'}
-                        </Text>
-                        <Text
-                          style={{
-                            fontSize: fs(17),
-                            fontWeight: '800',
-                            color: PALETTE.brand,
-                            ...TABULAR_NUMS,
+                        <Input
+                          label={t('booking_other_service_price_label')}
+                          placeholder=""
+                          value={targetPrice}
+                          error={fieldErrors.targetPrice}
+                          onChangeText={v => {
+                            setTargetPrice(v.replace(/[^0-9]/g, ''));
+                            clearFieldError('targetPrice');
                           }}
-                        >
-                          {netToPayText}
-                        </Text>
+                          keyboardType="numeric"
+                        />
                       </View>
                     </View>
-                  </Card>
-                );
-              })()}
+                  )}
+                  {fieldErrors.service && (
+                    <Text style={{ fontSize: fs(12), color: COLORS.error }}>
+                      {fieldErrors.service}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            )}
 
-              {/* ── Mã giảm giá (Roadmap Phase 1 — Voucher) ──────────────── */}
-              <VoucherInput
-                estimatedAmount={currentEstimateAmount || undefined}
-                value={voucherCode}
-                onApplied={(code, preview) => {
-                  setVoucherCode(code);
-                  setVoucherPreview(preview);
-                }}
-                onCleared={() => {
-                  setVoucherCode('');
-                  setVoucherPreview(null);
-                }}
-                preview={voucherPreview}
-              />
-            </View>
-          )}
+            {/* ── STEP 1: Địa chỉ ──────────────────────────────────────── */}
+            {step === 1 && (
+              <View style={{ gap: 14 }}>
+                <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+                  {t('booking_step_address_title')}
+                </Text>
+
+                {/* Nút GPS Goong Maps */}
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  disabled={isLocating}
+                  onPress={handleGetLiveLocation}
+                  style={{
+                    borderWidth: 2,
+                    borderColor: COLORS.primary,
+                    borderRadius: 14,
+                    padding: 14,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    backgroundColor: COLORS.primaryLight,
+                  }}
+                >
+                  {isLocating ? (
+                    <ActivityIndicator size="small" color={PALETTE.brandDeep} />
+                  ) : (
+                    <Navigation size={18} color={PALETTE.brandDeep} />
+                  )}
+                  <Text style={{ color: PALETTE.brandDeep, fontWeight: '800', fontSize: fs(14) }}>
+                    {isLocating ? t('booking_locating_gps') : t('booking_get_gps')}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Ô Tìm kiếm địa điểm Goong Maps */}
+                <View style={{ gap: 6, position: 'relative', zIndex: 10 }}>
+                  <Text style={{ fontSize: fs(13), fontWeight: '700', color: tc.textSecondary }}>
+                    {t('booking_search_map_title')}
+                  </Text>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      borderWidth: 1.5,
+                      borderColor: tc.border,
+                      borderRadius: 14,
+                      paddingHorizontal: 14,
+                      backgroundColor: tc.surface,
+                      gap: 10,
+                    }}
+                  >
+                    <Search size={18} color={COLORS.gray[400]} />
+                    <TextInput
+                      style={{
+                        flex: 1,
+                        paddingVertical: 12,
+                        fontSize: fs(14),
+                        color: tc.text,
+                      }}
+                      placeholder={t('booking_search_address_placeholder')}
+                      value={searchQuery}
+                      onChangeText={handleSearchAddress}
+                      placeholderTextColor={COLORS.gray[400]}
+                    />
+                    {isSearching && <ActivityIndicator size="small" color={COLORS.primary} />}
+                  </View>
+
+                  {searchResults.length > 0 && (
+                    <Card
+                      style={{
+                        padding: 6,
+                        gap: 0,
+                        marginTop: 4,
+                        maxHeight: 200,
+                        borderColor: COLORS.primaryLight,
+                        borderWidth: 1.5,
+                      }}
+                    >
+                      <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                        {searchResults.map((place, idx) => (
+                          <TouchableOpacity
+                            key={place.place_id || idx}
+                            onPress={() => handleSelectOsmPlace(place)}
+                            style={{
+                              padding: 10,
+                              borderBottomWidth: idx < searchResults.length - 1 ? 1 : 0,
+                              borderBottomColor: tc.border,
+                              flexDirection: 'row',
+                              alignItems: 'flex-start',
+                              gap: 8,
+                            }}
+                          >
+                            <MapPin size={16} color={COLORS.primary} style={{ marginTop: 2 }} />
+                            <Text
+                              style={{
+                                fontSize: fs(13),
+                                color: tc.text,
+                                flex: 1,
+                                lineHeight: 18,
+                              }}
+                            >
+                              {place.display_name}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </Card>
+                  )}
+
+                  {!isSearching &&
+                    hasSearched &&
+                    searchResults.length === 0 &&
+                    searchQuery.trim().length >= 2 && (
+                      <View
+                        style={{
+                          padding: 10,
+                          marginTop: 4,
+                          backgroundColor: tc.background,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: tc.border,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(13), color: tc.textMuted, lineHeight: 18 }}>
+                          {t('booking_no_location_found')}
+                        </Text>
+                      </View>
+                    )}
+                </View>
+
+                <View
+                  ref={el => {
+                    fieldRefs.current.full_address = el;
+                  }}
+                >
+                  <Input
+                    label={t('booking_detail_address_label')}
+                    placeholder=""
+                    value={address.full_address}
+                    error={fieldErrors.full_address}
+                    onChangeText={v => {
+                      setAddress(a => ({ ...a, full_address: v }));
+                      setCoordsDerived(false);
+                      clearFieldError('full_address');
+                    }}
+                    leftIcon={<MapPin size={16} color={COLORS.gray[400]} />}
+                  />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={t('booking_ward_label')}
+                      placeholder=""
+                      value={address.ward}
+                      onChangeText={v => {
+                        setAddress(a => ({ ...a, ward: v }));
+                        setCoordsDerived(false);
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={t('booking_district_label')}
+                      placeholder=""
+                      value={address.district}
+                      onChangeText={v => {
+                        setAddress(a => ({ ...a, district: v }));
+                        setCoordsDerived(false);
+                      }}
+                    />
+                  </View>
+                </View>
+                <Input
+                  label={t('booking_city_label')}
+                  placeholder=""
+                  value={address.city}
+                  onChangeText={v => {
+                    setAddress(a => ({ ...a, city: v }));
+                    setCoordsDerived(false);
+                  }}
+                />
+                <Input
+                  label={t('booking_address_notes_guide')}
+                  placeholder=""
+                  value={address.notes}
+                  onChangeText={v => setAddress(a => ({ ...a, notes: v }))}
+                />
+              </View>
+            )}
+
+            {/* ── STEP 2: Lịch hẹn ─────────────────────────────────────── */}
+            {step === 2 && (
+              <View style={{ gap: 20 }}>
+                <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+                  {t('booking_step_schedule_title')}
+                </Text>
+
+                {/* 1. Lịch làm việc: Ngày & Giờ (Trigger mở Bottom Sheet Item 1) */}
+                <View
+                  style={{ gap: 10 }}
+                  ref={el => {
+                    fieldRefs.current.timeSlot = el;
+                  }}
+                >
+                  <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
+                    {t('booking_start_time_title')}
+                  </Text>
+
+                  {/* Ngày làm việc trigger card - Chuẩn Demo */}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setBottomSheetInitialTab('date');
+                      setDateTimePickerOpen(true);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingVertical: 12,
+                      paddingHorizontal: 14,
+                      borderRadius: 14,
+                      backgroundColor: '#F0FDF4',
+                      borderWidth: 1.5,
+                      borderColor: '#16A34A',
+                    }}
+                  >
+                    <Calendar size={18} color="#16A34A" />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{ fontSize: fs(15), fontWeight: '700', color: tc.text }}
+                        numberOfLines={1}
+                      >
+                        {formatDateWithWeekday(date, lang)}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: fs(11),
+                          color: '#64748B',
+                          fontWeight: '500',
+                          marginTop: 1,
+                        }}
+                      >
+                        {t('booking_tap_to_open_calendar')}
+                      </Text>
+                    </View>
+                    <ChevronRight size={18} color="#16A34A" />
+                  </TouchableOpacity>
+
+                  {/* Day suggestion chips: Hôm nay / Ngày mai / Thứ 7 / Chủ nhật */}
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {[
+                      { key: 'today', labelKey: 'chip_today' },
+                      { key: 'tomorrow', labelKey: 'chip_tomorrow' },
+                      { key: 'sat', labelKey: 'chip_saturday' },
+                      { key: 'sun', labelKey: 'chip_sunday' },
+                    ].map(c => {
+                      const isSel = dateChip === c.key;
+                      return (
+                        <ScalePressable
+                          key={c.key}
+                          onPress={() => {
+                            setDateChip(c.key as any);
+                            clearFieldError('timeSlot');
+                            const now = vnNow();
+                            if (c.key === 'today') {
+                              const todayStr = vnDateKey();
+                              setDate(todayStr);
+                              const [th, tm] = timeSlot.split(':').map(Number);
+                              const nowVn = getNowVietnam();
+                              if (th * 60 + tm <= nowVn.totalMinutes) {
+                                // B6: sau 22:00 không còn slot tương lai hôm nay —
+                                // dời sang ngày mai thay vì gán '22:00' đã qua
+                                if (hasFutureTimeSlot(todayStr)) {
+                                  setTimeSlot(getDefaultFutureTimeSlot(todayStr));
+                                } else {
+                                  setDate(vnDateKey(1));
+                                  setDateChip('tomorrow');
+                                  setTimeSlot('09:00');
+                                }
+                              }
+                            } else if (c.key === 'tomorrow') setDate(vnDateKey(1));
+                            else if (c.key === 'sat') {
+                              const nextSat =
+                                now.day() <= 6 ? now.day(6) : now.add(1, 'week').day(6);
+                              setDate(formatDateKey(nextSat));
+                            } else if (c.key === 'sun') {
+                              const nextSun = now.day() === 0 ? now : now.day(7);
+                              setDate(formatDateKey(nextSun));
+                            }
+                          }}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                            backgroundColor: isSel ? '#DCFCE7' : '#FFFFFF',
+                            borderWidth: 1.5,
+                            borderColor: isSel ? '#16A34A' : '#E2E8F0',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: fs(11.5),
+                              fontWeight: '700',
+                              color: isSel ? '#047857' : COLORS.gray[700],
+                            }}
+                          >
+                            {t(c.labelKey)}
+                          </Text>
+                        </ScalePressable>
+                      );
+                    })}
+                  </View>
+
+                  {/* Giờ bắt đầu — Dropdown Type 12 */}
+                  <TimeDropdownPicker
+                    value={timeSlot}
+                    onChange={v => {
+                      setTimeSlot(v);
+                      clearFieldError('timeSlot');
+                    }}
+                    selectedDate={date}
+                    label={t('booking_time_label')}
+                    showChips={true}
+                  />
+                  {fieldErrors.timeSlot && (
+                    <Text style={{ fontSize: fs(12), color: COLORS.error }}>
+                      {fieldErrors.timeSlot}
+                    </Text>
+                  )}
+
+                  {/* Thời lượng ước tính — Dropdown Type 12 */}
+                  <DurationDropdownPicker
+                    valueMinutes={Math.round(duration * 60)}
+                    onChangeMinutes={mins => {
+                      setDuration(mins / 60);
+                    }}
+                  />
+
+                  {selectedServiceData?.slug === 'laundry' && (
+                    <View
+                      style={{
+                        backgroundColor: tc.surface,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: tc.border,
+                        padding: 14,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.text }}>
+                          {lang === 'en' ? 'Laundry weight (kg)' : 'Khối lượng giặt (kg)'}
+                        </Text>
+                        <Text style={{ fontSize: fs(12), color: tc.textMuted, marginTop: 2 }}>
+                          {lang === 'en' ? 'Min 1 kg · Max 50 kg' : 'Từ 1 kg đến 50 kg'}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <TouchableOpacity
+                          testID="laundry-kg-minus"
+                          disabled={unitQuantity <= 1}
+                          onPress={() => setUnitQuantity(q => Math.max(1, q - 1))}
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: tc.border,
+                            backgroundColor: unitQuantity <= 1 ? tc.subtle : tc.surface,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            opacity: unitQuantity <= 1 ? 0.5 : 1,
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(18), fontWeight: '700', color: tc.text }}>
+                            −
+                          </Text>
+                        </TouchableOpacity>
+                        <Text
+                          testID="laundry-kg-value"
+                          style={{
+                            minWidth: 52,
+                            textAlign: 'center',
+                            fontSize: fs(15),
+                            fontWeight: '800',
+                            color: tc.text,
+                          }}
+                        >
+                          {unitQuantity} kg
+                        </Text>
+                        <TouchableOpacity
+                          testID="laundry-kg-plus"
+                          disabled={unitQuantity >= 50}
+                          onPress={() => setUnitQuantity(q => Math.min(50, q + 1))}
+                          style={{
+                            width: 36,
+                            height: 36,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: COLORS.primary,
+                            backgroundColor: unitQuantity >= 50 ? tc.subtle : COLORS.primaryLight,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            opacity: unitQuantity >= 50 ? 0.5 : 1,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: fs(18),
+                              fontWeight: '700',
+                              color: COLORS.primaryDark,
+                            }}
+                          >
+                            +
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Lịch dự kiến — Tóm tắt */}
+                  <ScheduledTimePreview
+                    startDate={date}
+                    startTime={timeSlot}
+                    durationMinutes={Math.round(duration * 60)}
+                    price={
+                      targetPrice ? Number(String(targetPrice).replace(/[^0-9]/g, '')) : undefined
+                    }
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* ── STEP 3: Mô tả & Ảnh hiện trạng ───────────────────────── */}
+            {step === 3 && (
+              <View style={{ gap: 16 }}>
+                <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+                  {t('booking_step_details_title')}
+                </Text>
+
+                {/* Banner thông báo khi đã có ảnh sự cố được đính kèm */}
+                {photos.length > 0 && !photoAnalysis && (
+                  <View
+                    style={{
+                      backgroundColor: '#F0FDF4',
+                      borderColor: '#86EFAC',
+                      borderWidth: 1.5,
+                      borderRadius: 14,
+                      padding: 12,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <Sparkles size={20} color="#16A34A" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: fs(13), fontWeight: '800', color: '#166534' }}>
+                        {t('booking_photos_attached', { count: photos.length })}
+                      </Text>
+                      <Text style={{ fontSize: fs(12), color: '#15803D', marginTop: 2 }}>
+                        {t('booking_photos_attached_hint')}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                <View
+                  ref={el => {
+                    fieldRefs.current.title = el;
+                  }}
+                >
+                  <Input
+                    label={t('booking_title_label')}
+                    placeholder=""
+                    value={title}
+                    error={fieldErrors.title}
+                    onChangeText={v => {
+                      setTitle(v);
+                      clearFieldError('title');
+                    }}
+                  />
+                </View>
+
+                <View
+                  style={{ gap: 6 }}
+                  ref={el => {
+                    fieldRefs.current.description = el;
+                  }}
+                >
+                  <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textSecondary }}>
+                    {t('booking_description_label')}
+                  </Text>
+                  <TextInput
+                    style={{
+                      borderWidth: 1.5,
+                      borderColor: fieldErrors.description ? COLORS.error : COLORS.gray[200],
+                      borderRadius: 14,
+                      padding: 14,
+                      fontSize: fs(15),
+                      color: tc.text,
+                      backgroundColor: tc.background,
+                      minHeight: 120,
+                      textAlignVertical: 'top',
+                    }}
+                    placeholder=""
+                    value={description}
+                    onChangeText={v => {
+                      setDescription(v);
+                      clearFieldError('description');
+                    }}
+                    multiline
+                    placeholderTextColor={COLORS.gray[400]}
+                  />
+                  {fieldErrors.description && (
+                    <Text style={{ fontSize: fs(12), color: COLORS.error, marginTop: -2 }}>
+                      {fieldErrors.description}
+                    </Text>
+                  )}
+                </View>
+
+                {/* Đính kèm ảnh hiện trạng */}
+                <View style={{ gap: 10 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ fontSize: fs(14), fontWeight: '700', color: tc.textSecondary }}>
+                      {t('booking_photos_label', { count: photos.length })}
+                    </Text>
+                    <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                      {t('booking_optional')}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handleTakeJobPhoto}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        backgroundColor: COLORS.primaryLight,
+                        borderWidth: 1.5,
+                        borderColor: COLORS.primary,
+                        borderRadius: 14,
+                        paddingVertical: 11,
+                      }}
+                    >
+                      <Camera size={18} color={COLORS.primary} />
+                      <Text style={{ fontWeight: '700', fontSize: fs(13), color: COLORS.primary }}>
+                        {t('booking_take_photo')}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={handlePickJobPhoto}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        backgroundColor: tc.subtle,
+                        borderRadius: 14,
+                        paddingVertical: 11,
+                      }}
+                    >
+                      <ImagePlus size={18} color={COLORS.gray[700]} />
+                      <Text style={{ fontWeight: '700', fontSize: fs(13), color: tc.text }}>
+                        {t('booking_pick_gallery')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {photos.length > 0 && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                      {photos.map((uri, idx) => (
+                        <View
+                          key={`job-photo-${idx}`}
+                          style={{
+                            width: '30%',
+                            aspectRatio: 1,
+                            borderRadius: 14,
+                            overflow: 'hidden',
+                            position: 'relative',
+                            borderWidth: 1,
+                            borderColor: tc.border,
+                          }}
+                        >
+                          <Image
+                            source={{ uri }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode="cover"
+                          />
+                          <TouchableOpacity
+                            onPress={() => setPhotos(prev => prev.filter((_, i) => i !== idx))}
+                            style={{
+                              position: 'absolute',
+                              top: 4,
+                              right: 4,
+                              backgroundColor: 'rgba(0,0,0,0.65)',
+                              width: 24,
+                              height: 24,
+                              borderRadius: 14,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Trash2 size={13} color="#FFF" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+
+                {/* Feature 17: Phân tích ảnh sự cố bằng AI */}
+                <ScalePressable
+                  onPress={handleAnalyzeIssuePhoto}
+                  disabled={analyzeIssuePhoto.isPending || isAnalyzingPhoto}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    backgroundColor: COLORS.primary,
+                    borderRadius: 14,
+                    padding: 14,
+                    opacity: analyzeIssuePhoto.isPending || isAnalyzingPhoto ? 0.7 : 1,
+                    shadowColor: COLORS.primary,
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.25,
+                    shadowRadius: 8,
+                    elevation: 3,
+                  }}
+                >
+                  <Sparkles size={20} color="#fff" />
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(15), flex: 1 }}>
+                    {analyzeIssuePhoto.isPending || isAnalyzingPhoto
+                      ? t('booking_ai_analyzing_photo')
+                      : t('booking_ai_analyze_photo')}
+                  </Text>
+                  {analyzeIssuePhoto.isPending || isAnalyzingPhoto ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <ChevronRight size={18} color="rgba(255,255,255,0.7)" />
+                  )}
+                </ScalePressable>
+
+                {photoAnalysis?.available && (
+                  <Card style={{ backgroundColor: COLORS.primaryLight, gap: 6 }}>
+                    <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
+                      {t('booking_ai_detected_title')}
+                    </Text>
+                    <Text style={{ fontSize: fs(15), fontWeight: '700', color: tc.text }}>
+                      {t('booking_ai_issue_label')} {photoAnalysis.detected_issue ?? '—'}
+                    </Text>
+                    {photoAnalysis.price_min != null && photoAnalysis.price_max != null && (
+                      <Text style={{ fontSize: fs(13), color: tc.textSecondary }}>
+                        {t('booking_ai_price_range')}{' '}
+                        {formatCurrency(photoAnalysis.price_min, lang)}₫ –{' '}
+                        {formatCurrency(photoAnalysis.price_max, lang)}₫
+                        {photoAnalysis.confidence != null
+                          ? ` · ${t('booking_ai_confidence')} ${Math.round(photoAnalysis.confidence * 100)}%`
+                          : ''}
+                      </Text>
+                    )}
+                    <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                      {t('booking_ai_desc_hint')}
+                    </Text>
+                  </Card>
+                )}
+
+                {/* AI Price estimate */}
+                {description.length > 20 && (
+                  <ScalePressable
+                    onPress={handleEstimatePrice}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      backgroundColor: '#0F766E',
+                      borderRadius: 14,
+                      padding: 14,
+                    }}
+                  >
+                    <Sparkles size={18} color="#5EEAD4" />
+                    <Text style={{ color: '#fff', fontWeight: '700', flex: 1 }}>
+                      {estimatePrice.isPending
+                        ? t('booking_ai_estimating')
+                        : t('booking_ai_estimate_market')}
+                    </Text>
+                    {!estimatePrice.isPending && (
+                      <ChevronRight size={16} color="rgba(255,255,255,0.7)" />
+                    )}
+                  </ScalePressable>
+                )}
+
+                {priceEstimate && (
+                  <Card style={{ backgroundColor: COLORS.primaryLight, gap: 6 }}>
+                    <Text style={{ fontSize: fs(13), fontWeight: '700', color: COLORS.primary }}>
+                      {t('booking_ai_estimate_title')}
+                    </Text>
+                    <Text style={{ fontSize: fs(22), fontWeight: '800', color: tc.text }}>
+                      {formatCurrency(priceEstimate.price_min, lang)}₫ –{' '}
+                      {formatCurrency(priceEstimate.price_max, lang)}₫
+                    </Text>
+                    <Text style={{ fontSize: fs(12), color: tc.textMuted }}>
+                      {t('booking_ai_market_note')}
+                    </Text>
+                  </Card>
+                )}
+              </View>
+            )}
+
+            {/* ── STEP 4: Xác nhận ─────────────────────────────────────── */}
+            {step === 4 && (
+              <View style={{ gap: 16 }}>
+                <Text style={{ fontSize: fs(20), fontWeight: '800', color: tc.text }}>
+                  {t('booking_confirm_title')}
+                </Text>
+
+                <Card style={{ gap: 14 }}>
+                  <Row
+                    icon={<Briefcase size={16} color={COLORS.primary} />}
+                    label={t('common_service')}
+                    value={
+                      selectedService === 'custom' || !selectedServiceData
+                        ? customServiceName.trim() || t('svc_custom')
+                        : tService(selectedServiceData) || customServiceName.trim() || '—'
+                    }
+                  />
+                  <Row
+                    icon={<MapPin size={16} color={COLORS.primary} />}
+                    label={t('booking_step_address')}
+                    value={
+                      [address.full_address, address.ward, address.district, address.city]
+                        .filter(Boolean)
+                        .join(', ') || t('booking_address_unknown')
+                    }
+                  />
+                  {address.notes ? (
+                    <Row
+                      icon={<FileText size={16} color={COLORS.primary} />}
+                      label={t('booking_address_notes_label')}
+                      value={address.notes}
+                    />
+                  ) : null}
+                  <Row
+                    icon={<Calendar size={16} color={COLORS.primary} />}
+                    label={t('booking_date_label')}
+                    value={formatDateWithWeekday(date, lang)}
+                  />
+                  <Row
+                    icon={<Clock size={16} color={COLORS.primary} />}
+                    label={t('booking_time_label')}
+                    value={`${timeSlot} • ${formatDurationVi(Math.round(duration * 60), lang)}`}
+                  />
+                  {photos.length > 0 && (
+                    <Row
+                      icon={<Camera size={16} color={COLORS.primary} />}
+                      label={t('booking_attached_photos_label')}
+                      value={`${photos.length} ${t('common_photos')}`}
+                    />
+                  )}
+                  <View style={{ height: 1, backgroundColor: tc.subtle }} />
+                  <Text style={{ fontWeight: '800', fontSize: fs(16), color: tc.text }}>
+                    {title}
+                  </Text>
+                  <Text style={{ color: tc.textSecondary, fontSize: fs(14), lineHeight: 20 }}>
+                    {description}
+                  </Text>
+                </Card>
+
+                {/* ── Giá cam kết (Feature 7) ─────────────────────────────── */}
+                {isFixedPriceService && (
+                  <Card
+                    style={{
+                      backgroundColor: '#ECFDF5',
+                      borderColor: '#A7F3D0',
+                      borderWidth: 1.5,
+                      gap: 6,
+                    }}
+                  >
+                    <Text style={{ fontWeight: '800', fontSize: fs(16), color: '#065F46' }}>
+                      {t('booking_fixed_price')}{' '}
+                      {formatCurrency(selectedServiceData?.fixed_price ?? 0, lang)}₫
+                    </Text>
+                    <Text style={{ fontSize: fs(13), color: tc.textSecondary, lineHeight: 19 }}>
+                      {t('booking_fixed_price_desc')}
+                    </Text>
+                  </Card>
+                )}
+
+                <Card
+                  style={{
+                    backgroundColor: '#FFF7ED',
+                    flexDirection: 'row',
+                    gap: 10,
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <Lightbulb size={20} color="#EA580C" style={{ marginTop: 2 }} />
+                  <Text
+                    style={{ flex: 1, fontSize: fs(13), color: tc.textSecondary, lineHeight: 18 }}
+                  >
+                    {isFixedPriceService
+                      ? t('booking_quote_tip_fixed')
+                      : t('booking_quote_tip_regular')}
+                  </Text>
+                </Card>
+
+                {/* ── Ưu tiên gửi riêng cho thợ yêu thích ─────────────────── */}
+                {params.favorite_helper_id && (
+                  <Card style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Star size={20} color="#F59E0B" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                          {t('booking_send_private_to', {
+                            name:
+                              params.favorite_helper_name ??
+                              (lang === 'en' ? 'favorite helper' : 'thợ yêu thích'),
+                          })}
+                        </Text>
+                        <Text
+                          style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 17 }}
+                        >
+                          {t('booking_private_offer_desc')}
+                        </Text>
+                      </View>
+                      <Switch
+                        value={offerToFavorite}
+                        onValueChange={setOfferToFavorite}
+                        trackColor={{ true: COLORS.primary, false: COLORS.gray[300] }}
+                      />
+                    </View>
+                  </Card>
+                )}
+
+                {/* ── Gói định kỳ ─────────────────────────────────────────── */}
+                <Card style={{ gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Repeat size={20} color={COLORS.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                        {t('booking_set_recurring')}
+                      </Text>
+                      <Text style={{ fontSize: fs(12.5), color: tc.textSecondary, lineHeight: 17 }}>
+                        {t('booking_recurring_desc')}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={isRecurring}
+                      onValueChange={setIsRecurring}
+                      trackColor={{ true: COLORS.primary, false: COLORS.gray[300] }}
+                    />
+                  </View>
+
+                  {isRecurring && (
+                    <View style={{ gap: 10 }}>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {(
+                          [
+                            { key: 'weekly', label: t('booking_weekly') },
+                            { key: 'monthly', label: t('booking_monthly') },
+                          ] as const
+                        ).map(opt => (
+                          <TouchableOpacity
+                            key={opt.key}
+                            activeOpacity={0.8}
+                            onPress={() => setRecurringFreq(opt.key)}
+                            style={{
+                              paddingHorizontal: 14,
+                              paddingVertical: 8,
+                              borderRadius: 999,
+                              backgroundColor:
+                                recurringFreq === opt.key ? COLORS.primary : COLORS.gray[100],
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontWeight: '700',
+                                fontSize: fs(13),
+                                color: recurringFreq === opt.key ? '#fff' : COLORS.gray[700],
+                              }}
+                            >
+                              {opt.label}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      {recurringFreq === 'weekly' ? (
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {(lang === 'en'
+                            ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+                            : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+                          ).map((label, idx) => {
+                            const active = recurringWeekdays.includes(idx);
+                            return (
+                              <TouchableOpacity
+                                key={label}
+                                activeOpacity={0.8}
+                                onPress={() =>
+                                  setRecurringWeekdays(prev =>
+                                    prev.includes(idx)
+                                      ? prev.filter(d => d !== idx)
+                                      : [...prev, idx].sort(),
+                                  )
+                                }
+                                style={{
+                                  width: 42,
+                                  height: 42,
+                                  borderRadius: 14,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  backgroundColor: active ? COLORS.primary : COLORS.gray[100],
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontWeight: '700',
+                                    fontSize: fs(13),
+                                    color: active ? '#fff' : COLORS.gray[700],
+                                  }}
+                                >
+                                  {label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
+                            {t('booking_on_day')}
+                          </Text>
+                          <TextInput
+                            value={String(recurringMonthDay)}
+                            onChangeText={v => {
+                              const n = parseInt(v.replace(/\D/g, ''), 10);
+                              setRecurringMonthDay(
+                                Number.isFinite(n) ? Math.min(31, Math.max(1, n)) : 1,
+                              );
+                            }}
+                            keyboardType="number-pad"
+                            style={{
+                              width: 56,
+                              borderWidth: 1,
+                              borderColor: tc.border,
+                              borderRadius: 8,
+                              paddingHorizontal: 10,
+                              paddingVertical: 8,
+                              fontSize: fs(14),
+                              fontWeight: '700',
+                              textAlign: 'center',
+                            }}
+                          />
+                          <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
+                            {t('booking_every_month')}
+                          </Text>
+                        </View>
+                      )}
+                      <Text style={{ fontSize: fs(12), color: tc.textMuted, lineHeight: 17 }}>
+                        {t('booking_recurring_preview', {
+                          date: formatDate(date, lang),
+                          time: timeSlot,
+                          duration,
+                        })}
+                      </Text>
+                    </View>
+                  )}
+                </Card>
+
+                {/* ── Chọn hạng thợ (R44) ──────────────────────────────────── */}
+                <Card
+                  variant="accent"
+                  style={{
+                    gap: 14,
+                    padding: 16,
+                    backgroundColor: PALETTE.brandTint,
+                    borderColor: PALETTE.brandVivid,
+                    borderWidth: 1.5,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: RADII.md,
+                        backgroundColor: PALETTE.brandSoft,
+                        borderWidth: 1,
+                        borderColor: PALETTE.brandBorder,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Award size={21} color={PALETTE.brandDeep} strokeWidth={2} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontWeight: '800', fontSize: fs(17), color: PALETTE.ink }}>
+                        {lang === 'en' ? 'Choose helper tier' : 'Chọn hạng thợ'}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: fs(13),
+                          fontWeight: '600',
+                          color: PALETTE.brandDeep,
+                          marginTop: 2,
+                          lineHeight: 18,
+                        }}
+                      >
+                        {lang === 'en'
+                          ? 'Higher tier, top-rated helpers — price follows your selected tier'
+                          : 'Hạng càng cao, thợ càng giỏi — giá theo hạng bạn chọn'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {BOOKING_TIER_OPTIONS.map(opt => {
+                      const active = requestedTier === opt.key;
+                      return (
+                        <TouchableOpacity
+                          key={opt.key}
+                          activeOpacity={0.82}
+                          onPress={() => setRequestedTier(opt.key)}
+                          style={{
+                            flex: 1,
+                            position: 'relative',
+                            minHeight: 118,
+                            paddingTop: 26,
+                            paddingBottom: 12,
+                            paddingHorizontal: 6,
+                            borderRadius: RADII.md,
+                            borderWidth: active ? 2 : 1,
+                            borderColor: active ? PALETTE.brandDeep : PALETTE.borderStrong,
+                            backgroundColor: active ? PALETTE.brandSoft : PALETTE.surface,
+                            alignItems: 'center',
+                            justifyContent: 'flex-start',
+                            gap: 3,
+                          }}
+                        >
+                          {active && (
+                            <View
+                              style={{
+                                position: 'absolute',
+                                top: 5,
+                                right: 5,
+                                width: 18,
+                                height: 18,
+                                borderRadius: 9,
+                                backgroundColor: PALETTE.brand,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                            </View>
+                          )}
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontWeight: '800',
+                              fontSize: fs(15.5),
+                              color: active ? PALETTE.brandDeep : PALETTE.ink,
+                              textAlign: 'center',
+                            }}
+                          >
+                            {lang === 'en' ? opt.label_en : opt.label}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(14.5),
+                              fontWeight: '800',
+                              color: PALETTE.brandDeep,
+                              marginTop: 1,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {opt.multText}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(11.5),
+                              fontWeight: active ? '700' : '600',
+                              color: active ? PALETTE.ink : PALETTE.inkSecondary,
+                              textAlign: 'center',
+                              lineHeight: 15,
+                              marginTop: 3,
+                            }}
+                          >
+                            {lang === 'en' ? opt.desc_en : opt.desc}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </Card>
+
+                {/* ── Bảng tóm tắt giá (Tạm tính − Tiền giảm = Còn phải trả) ── */}
+                {(() => {
+                  const fmtNum = (n: number) => formatCurrency(n, lang);
+
+                  let subtotalText = '';
+                  if (currentEstimateAmount > 0 && selectedServiceData) {
+                    subtotalText =
+                      lang === 'en'
+                        ? `From ${fmtNum(currentEstimateAmount)}₫`
+                        : `Từ ${fmtNum(currentEstimateAmount)}₫`;
+                  } else if (priceEstimate) {
+                    subtotalText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
+                  } else if (currentEstimateAmount > 0) {
+                    subtotalText = `${fmtNum(currentEstimateAmount)}₫`;
+                  } else {
+                    subtotalText =
+                      lang === 'en'
+                        ? 'Formula-based upon selection'
+                        : 'Tính theo công thức hạng thợ';
+                  }
+
+                  const calcDiscount = voucherPreview
+                    ? voucherPreview.discount_amount > 0
+                      ? voucherPreview.discount_amount
+                      : currentEstimateAmount > 0
+                        ? voucherPreview.discount_type === 'percent'
+                          ? Math.min(
+                              Math.round(
+                                (currentEstimateAmount * voucherPreview.discount_value) / 100,
+                              ),
+                              voucherPreview.max_discount_amount ?? Infinity,
+                            )
+                          : voucherPreview.discount_value
+                        : 0
+                    : 0;
+
+                  let discountText = '0₫';
+                  if (voucherPreview) {
+                    if (calcDiscount > 0) {
+                      discountText = `−${fmtNum(calcDiscount)}₫`;
+                    } else if (voucherPreview.discount_type === 'percent') {
+                      discountText = `−${voucherPreview.discount_value}%${voucherPreview.max_discount_amount ? ` (${lang === 'en' ? 'max' : 'tối đa'} ${fmtNum(voucherPreview.max_discount_amount)}₫)` : ''}`;
+                    } else {
+                      discountText = `−${fmtNum(voucherPreview.discount_value)}₫`;
+                    }
+                  }
+
+                  let netToPayText = '';
+                  if (currentEstimateAmount > 0 && selectedServiceData) {
+                    netToPayText =
+                      lang === 'en'
+                        ? `From ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`
+                        : `Từ ${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`;
+                  } else if (priceEstimate) {
+                    if (calcDiscount > 0) {
+                      netToPayText = `${fmtNum(Math.max(0, priceEstimate.price_min - calcDiscount))}₫ – ${fmtNum(Math.max(0, priceEstimate.price_max - calcDiscount))}₫`;
+                    } else if (voucherPreview?.discount_type === 'percent') {
+                      // S16: áp cả max_discount_amount vào khoảng giá
+                      const discFor = (price: number) =>
+                        Math.min(
+                          Math.round((price * voucherPreview.discount_value) / 100),
+                          voucherPreview.max_discount_amount ?? Infinity,
+                        );
+                      netToPayText = `~${fmtNum(Math.max(0, priceEstimate.price_min - discFor(priceEstimate.price_min)))}₫ – ${fmtNum(Math.max(0, priceEstimate.price_max - discFor(priceEstimate.price_max)))}₫`;
+                    } else {
+                      netToPayText = `${fmtNum(priceEstimate.price_min)}₫ – ${fmtNum(priceEstimate.price_max)}₫`;
+                    }
+                  } else if (currentEstimateAmount > 0) {
+                    netToPayText = `${fmtNum(Math.max(0, currentEstimateAmount - calcDiscount))}₫`;
+                  } else {
+                    netToPayText = voucherPreview
+                      ? lang === 'en'
+                        ? 'Calculated on selected helper'
+                        : 'Tính theo thợ đã chọn trừ voucher'
+                      : lang === 'en'
+                        ? 'Calculated upon helper selection'
+                        : 'Tính theo hạng thợ & khoảng cách';
+                  }
+
+                  return (
+                    <Card
+                      variant="warm"
+                      style={{
+                        borderColor: PALETTE.border,
+                        borderWidth: 1,
+                        gap: 12,
+                        padding: 16,
+                      }}
+                    >
+                      <Text style={{ fontSize: fs(15.5), fontWeight: '800', color: PALETTE.ink }}>
+                        {lang === 'en' ? 'Price Summary' : 'Tóm tắt chi phí'}
+                      </Text>
+                      <View style={{ gap: 8 }}>
+                        {/* Dòng 1: Tạm tính */}
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(13.5), color: PALETTE.inkSecondary }}>
+                            {lang === 'en' ? 'Subtotal (est.)' : 'Tạm tính'}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(14),
+                              fontWeight: '700',
+                              color: PALETTE.ink,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {subtotalText}
+                          </Text>
+                        </View>
+
+                        {/* Dòng 2: Tiền giảm */}
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: fs(13.5),
+                              color: voucherPreview ? PALETTE.brand : PALETTE.inkMuted,
+                            }}
+                          >
+                            {lang === 'en' ? 'Voucher discount' : 'Tiền giảm'}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(14),
+                              fontWeight: '700',
+                              color: voucherPreview ? PALETTE.brand : PALETTE.ink,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {discountText}
+                          </Text>
+                        </View>
+
+                        <View
+                          style={{
+                            height: 1,
+                            backgroundColor: PALETTE.border,
+                            marginVertical: 2,
+                          }}
+                        />
+
+                        {/* Dòng 3: Còn phải trả */}
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: fs(15), fontWeight: '800', color: PALETTE.ink }}>
+                            {lang === 'en' ? 'Est. payment' : 'Còn phải trả'}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: fs(17),
+                              fontWeight: '800',
+                              color: PALETTE.brand,
+                              ...TABULAR_NUMS,
+                            }}
+                          >
+                            {netToPayText}
+                          </Text>
+                        </View>
+                      </View>
+                    </Card>
+                  );
+                })()}
+
+                {/* ── Mã giảm giá (Roadmap Phase 1 — Voucher) ──────────────── */}
+                <VoucherInput
+                  estimatedAmount={currentEstimateAmount || undefined}
+                  value={voucherCode}
+                  onApplied={(code, preview) => {
+                    setVoucherCode(code);
+                    setVoucherPreview(preview);
+                  }}
+                  onCleared={() => {
+                    setVoucherCode('');
+                    setVoucherPreview(null);
+                  }}
+                  preview={voucherPreview}
+                />
+              </View>
+            )}
+          </StepSlideView>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -3414,6 +3461,135 @@ export default function BookingScreen() {
           clearFieldError('timeSlot');
         }}
       />
+
+      {/* ── BOOKING SUCCESS CELEBRATION MODAL ── */}
+      <Modal
+        visible={!!createdJobInfo}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setCreatedJobInfo(null);
+          router.replace('/(customer)/jobs');
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: '#FFFFFF',
+              borderRadius: 28,
+              padding: 24,
+              alignItems: 'center',
+              ...SHADOWS.floating,
+            }}
+          >
+            <View style={{ position: 'relative', marginBottom: 14 }}>
+              <View
+                style={{
+                  width: 96,
+                  height: 96,
+                  borderRadius: 48,
+                  backgroundColor: '#F0FDF4',
+                  borderWidth: 2,
+                  borderColor: '#BBF7D0',
+                  overflow: 'hidden',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Image
+                  source={require('@/assets/images/mascots/mascot-happy.jpg')}
+                  style={{ width: 92, height: 92, borderRadius: 46 }}
+                  resizeMode="cover"
+                />
+              </View>
+              <View style={{ position: 'absolute', bottom: -4, right: -4 }}>
+                <SuccessCheckBadge size={34} />
+              </View>
+            </View>
+
+            <Text
+              style={{
+                fontSize: fs(19),
+                fontWeight: '800',
+                color: '#0F172A',
+                textAlign: 'center',
+              }}
+            >
+              {lang === 'en' ? 'Request Posted!' : 'Đăng yêu cầu thành công!'}
+            </Text>
+
+            <Text
+              style={{
+                fontSize: fs(13.5),
+                color: '#475569',
+                textAlign: 'center',
+                lineHeight: 20,
+                marginTop: 8,
+              }}
+            >
+              {lang === 'en'
+                ? `We are scanning nearby ${createdJobInfo?.tierLabel || ''} helpers and will match the best one within 30 seconds.`
+                : `Hệ thống đang quét thợ hạng ${createdJobInfo?.tierLabel || ''} xung quanh và ghép thợ tối ưu trong vòng 30 giây.`}
+            </Text>
+
+            {!!createdJobInfo?.title && (
+              <View
+                style={{
+                  marginTop: 12,
+                  backgroundColor: '#F0FDF4',
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  width: '100%',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: fs(12.5),
+                    fontWeight: '700',
+                    color: '#15803D',
+                    textAlign: 'center',
+                  }}
+                  numberOfLines={2}
+                >
+                  {createdJobInfo.title}
+                </Text>
+              </View>
+            )}
+
+            <View style={{ width: '100%', gap: 10, marginTop: 20 }}>
+              {createdJobInfo?.id && (
+                <Button
+                  title={lang === 'en' ? 'Track Live Matching' : 'Theo dõi ghép thợ ngay'}
+                  onPress={() => {
+                    const targetId = createdJobInfo.id!;
+                    setCreatedJobInfo(null);
+                    router.replace({ pathname: '/job-detail/[id]', params: { id: targetId } });
+                  }}
+                />
+              )}
+              <Button
+                variant={createdJobInfo?.id ? 'secondary' : 'primary'}
+                title={lang === 'en' ? 'View My Jobs' : 'Xem danh sách đơn'}
+                onPress={() => {
+                  setCreatedJobInfo(null);
+                  router.replace('/(customer)/jobs');
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

@@ -27,7 +27,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { ScalePressable } from '@/components/common/scale-pressable';
-import { ServiceIcon } from '@/components/common/service-icon';
+import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
+import { FadeInView } from '@/components/common/motion';
 import { useTranslation } from '@/hooks/use-i18n';
 import { useServices } from '@/hooks/use-api';
 import { formatCurrency, I18nKey } from '@/services/i18n';
@@ -454,10 +455,11 @@ export default function AllServicesScreen() {
               justifyContent: 'space-between',
             }}
           >
-            {filteredServices.map(svc => {
+            {filteredServices.map((svc, idx) => {
               const isCustom = svc.isCustom;
               const matched = services?.find(s => s.slug === svc.slug);
               const fromPrefix = t('price_from_prefix');
+              const tile = getServiceTileColors(svc.slug);
 
               const basePrice = matched?.base_price ?? matched?.base_price_min;
               const displayPrice = basePrice
@@ -471,73 +473,77 @@ export default function AllServicesScreen() {
                       : t('price_negotiate');
 
               return (
-                <ScalePressable
+                <FadeInView
                   key={svc.id}
-                  onPress={() => handleSelectService(svc)}
-                  style={{
-                    width: cardWidth,
-                    minHeight: 132,
-                    backgroundColor: isCustom ? PALETTE.brandTint : PALETTE.surface,
-                    borderRadius: RADII.lg,
-                    borderWidth: 1,
-                    borderColor: isCustom ? PALETTE.brandBorder : PALETTE.border,
-                    padding: 14,
-                    justifyContent: 'space-between',
-                    position: 'relative',
-                    ...SHADOWS.card,
-                  }}
+                  delay={Math.min(idx, 10) * 35}
+                  distance={10}
+                  style={{ width: cardWidth }}
                 >
-                  {/* Badge Mới cho Dịch vụ khác */}
-                  {isCustom && (
-                    <View style={{ position: 'absolute', top: 10, right: 10 }}>
-                      <Badge tone="brand" size="sm" label={t('badge_new')} />
-                    </View>
-                  )}
-
-                  {/* Icon container — unified GreenHouse SVG style */}
-                  <View
+                  <ScalePressable
+                    onPress={() => handleSelectService(svc)}
                     style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: RADII.md,
-                      backgroundColor: PALETTE.brandTint,
-                      borderWidth: 1,
-                      borderColor: PALETTE.brandBorder,
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      width: '100%',
+                      minHeight: 138,
+                      backgroundColor: isCustom ? PALETTE.brandTint : PALETTE.surface,
+                      borderRadius: RADII.lg,
+                      borderWidth: isCustom ? 1.5 : 0.5,
+                      borderColor: isCustom ? PALETTE.brandBorder : 'rgba(15, 23, 42, 0.05)',
+                      padding: 14,
+                      justifyContent: 'space-between',
+                      position: 'relative',
+                      ...SHADOWS.card,
                     }}
                   >
-                    <ServiceIcon slug={svc.slug} size={22} color={PALETTE.brandDeep} />
-                  </View>
+                    {/* Badge Mới cho Dịch vụ khác */}
+                    {isCustom && (
+                      <View style={{ position: 'absolute', top: 10, right: 10 }}>
+                        <Badge tone="brand" size="sm" label={t('badge_new')} />
+                      </View>
+                    )}
 
-                  {/* Name and Price */}
-                  <View style={{ marginTop: 10 }}>
-                    <Text
+                    {/* 3D Pastel Illustrated Icon Tile */}
+                    <View
                       style={{
-                        fontSize: 13.5,
-                        fontWeight: '700',
-                        color: PALETTE.ink,
-                        lineHeight: 18,
+                        width: 54,
+                        height: 54,
+                        borderRadius: 16,
+                        backgroundColor: tile.bg,
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
-                      numberOfLines={2}
                     >
-                      {t(svc.nameKey)}
-                    </Text>
+                      <ServiceIcon slug={svc.slug} size={24} color={tile.accent} />
+                    </View>
 
-                    <Text
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: '800',
-                        color: PALETTE.brandDeep,
-                        marginTop: 5,
-                        ...TABULAR_NUMS,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {displayPrice}
-                    </Text>
-                  </View>
-                </ScalePressable>
+                    {/* Name and Price */}
+                    <View style={{ marginTop: 10 }}>
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: '700',
+                          color: PALETTE.ink,
+                          lineHeight: 18,
+                        }}
+                        numberOfLines={2}
+                      >
+                        {t(svc.nameKey)}
+                      </Text>
+
+                      <Text
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: '800',
+                          color: PALETTE.brandDeep,
+                          marginTop: 5,
+                          ...TABULAR_NUMS,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {displayPrice}
+                      </Text>
+                    </View>
+                  </ScalePressable>
+                </FadeInView>
               );
             })}
           </View>

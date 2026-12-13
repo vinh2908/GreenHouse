@@ -46,10 +46,10 @@ export const PALETTE = {
   brandBorder: '#86EFAC', // Crisp mint container border
   brandDeep: '#15803D', // Readable forest green ink on mint/white surfaces
 
-  // Clean White & Soft Mint-White Neutrals
-  canvas: '#F8FCF9', // Fresh whisper-mint app canvas (never muddy gray)
+  // Clean White & Soft Neutral Off-White (reduces boxed look, lets white cards float with soft shadow)
+  canvas: '#F5F7F6', // Soft neutral off-white canvas
   surface: '#FFFFFF', // Pure white card, header & sheet surface
-  surfaceMuted: '#F1F5F9', // Cool neutral wells & inactive track surface
+  surfaceMuted: '#EEF2F0', // Cool neutral wells & inactive track surface
   surfaceWarm: '#F8FAFC', // Clean light summary surface
   surfaceDark: '#22C55E', // Friendly fresh green hero card (replaces heavy dark slabs)
   border: '#E2E8F0', // Hairline neutral border
@@ -126,13 +126,15 @@ export const SHADOWS: Record<'none' | 'card' | 'cta' | 'sticky' | 'floating', Vi
   none: {},
   card:
     Platform.OS === 'web'
-      ? ({ boxShadow: '0 1px 4px rgba(15, 23, 42, 0.05)' } as unknown as ViewStyle)
+      ? ({
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.03)',
+        } as unknown as ViewStyle)
       : {
           shadowColor: '#0F172A',
-          shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.05,
-          shadowRadius: 4,
-          elevation: 1,
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.06,
+          shadowRadius: 10,
+          elevation: 2,
         },
   cta:
     Platform.OS === 'web'

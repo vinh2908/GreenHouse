@@ -1,12 +1,13 @@
 // apps/mobile/components/common/custom-tab-bar.tsx
-import React, { useMemo } from 'react';
-import { View, Text, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, View, Text, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Home, Clock, MessageSquare, User, Plus, Briefcase, TrendingUp } from 'lucide-react-native';
 import { COLORS, PALETTE, SHADOWS, TABULAR_NUMS, useThemeColors } from '@/components/ui';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { useConversations } from '@/hooks/use-api';
+import { useReduceMotion } from '@/components/common/motion';
 import { ScalePressable } from '@/components/common/scale-pressable';
 import { lightImpact } from '@/services/haptics';
 
@@ -40,6 +41,67 @@ export function CustomTabBar({
   const tc = useThemeColors();
   const { width } = useWindowDimensions();
   const { data: conversations } = useConversations();
+  const reduceMotion = useReduceMotion();
+  const [barWidth, setBarWidth] = useState(0);
+  const slideX = useRef(new Animated.Value(0)).current;
+  const centerBreath = useRef(new Animated.Value(1)).current;
+
+  const visibleRoutes = useMemo(
+    () =>
+      state.routes.filter((r: any) => {
+        const opts = descriptors[r.key]?.options;
+        return !HIDDEN_TAB_ROUTES.has(r.name) && opts?.href !== null;
+      }),
+    [state.routes, descriptors],
+  );
+
+  const activeVisibleIndex = useMemo(() => {
+    const activeRouteKey = state.routes[state.index]?.key;
+    return visibleRoutes.findIndex((r: any) => r.key === activeRouteKey);
+  }, [state.routes, state.index, visibleRoutes]);
+
+  const activeIsCenter =
+    mode === 'customer' && visibleRoutes[activeVisibleIndex]?.name === 'booking';
+
+  useEffect(() => {
+    if (barWidth <= 0 || activeVisibleIndex < 0 || visibleRoutes.length === 0) return;
+    const innerWidth = Math.max(0, barWidth - 8);
+    const slotW = innerWidth / visibleRoutes.length;
+    const targetX = 4 + activeVisibleIndex * slotW + (slotW - 36) / 2;
+    if (reduceMotion) {
+      slideX.setValue(targetX);
+    } else {
+      Animated.spring(slideX, {
+        toValue: targetX,
+        friction: 8,
+        tension: 130,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start();
+    }
+  }, [barWidth, activeVisibleIndex, visibleRoutes.length, reduceMotion, slideX]);
+
+  useEffect(() => {
+    if (reduceMotion || mode !== 'customer') {
+      centerBreath.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(centerBreath, {
+          toValue: 1.05,
+          duration: 1300,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(centerBreath, {
+          toValue: 1,
+          duration: 1300,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [centerBreath, reduceMotion, mode]);
 
   const unreadMessagesCount = useMemo(() => {
     if (!Array.isArray(conversations)) return 0;
@@ -88,9 +150,10 @@ export function CustomTabBar({
   return (
     <View style={[styles.container, { backgroundColor: tc.surface }]}>
       <View
+        onLayout={e => setBarWidth(e.nativeEvent.layout.width)}
         style={[
           styles.tabBar,
-          { backgroundColor: tc.surface, borderTopColor: tc.border },
+          { backgroundColor: tc.surface, borderTopColor: 'rgba(15, 23, 42, 0.06)' },
           {
             height:
               Platform.OS === 'web'
@@ -105,6 +168,23 @@ export function CustomTabBar({
           },
         ]}
       >
+        {/* Sliding emerald top indicator bar */}
+        {barWidth > 0 && activeVisibleIndex >= 0 && !activeIsCenter && (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: 36,
+              height: 3,
+              borderBottomLeftRadius: 3,
+              borderBottomRightRadius: 3,
+              backgroundColor: PALETTE.brand,
+              transform: [{ translateX: slideX }],
+            }}
+          />
+        )}
         {state.routes.map((route: any, index: number) => {
           // Bỏ qua các màn hình ẩn — theo tên route trước (chắc chắn trên mọi
           // nền tảng), rồi mới theo options.href === null.
@@ -163,18 +243,19 @@ export function CustomTabBar({
                   onPress={onPress}
                   style={[styles.centerButton, { top: dims.centerButtonTop }]}
                 >
-                  <View
+                  <Animated.View
                     style={[
                       styles.centerIconWrapper,
                       {
                         width: dims.centerIconWrapperSize,
                         height: dims.centerIconWrapperSize,
                         borderRadius: dims.centerIconWrapperSize / 2,
+                        transform: [{ scale: centerBreath }],
                       },
                     ]}
                   >
                     <Plus size={dims.centerIconInnerSize} color="#FFFFFF" strokeWidth={3} />
-                  </View>
+                  </Animated.View>
                   <Text
                     style={[
                       styles.centerLabel,
