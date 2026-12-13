@@ -8,13 +8,15 @@ import {
   getLastUsedRole,
   determineLoginLandingRole,
 } from '@/utils/last-used-role';
-import {
-  dismissAllPresentedNotifications,
-  getCurrentPushToken,
-  setCurrentPushToken,
-} from '@/services/push.service';
-import { stringeeService } from '@/services/stringee.service';
-import { useCallStore } from '@/stores/call.store';
+
+function getPushServiceLazy(): typeof import('../services/push.service') | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('../services/push.service');
+  } catch {
+    return null;
+  }
+}
 
 interface AuthState {
   user: IUser | null;
@@ -114,7 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await SecureStore.setItemAsync(ROLE_KEY, effectiveUser.active_role);
       }
     }
-    void dismissAllPresentedNotifications();
+    void getPushServiceLazy()?.dismissAllPresentedNotifications?.();
     set({ user: effectiveUser, accessToken, refreshToken, isAuthenticated: true });
   },
 
@@ -161,10 +163,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // Lazy-require native-bound services inside actions so Node/Jest tests importing
+    // auth.store do not evaluate `react-native` Flow syntax at module load time.
+    const pushMod = getPushServiceLazy();
     try {
       const refreshToken = get().refreshToken;
       const accessToken = get().accessToken;
-      const pushToken = getCurrentPushToken();
+      const pushToken = pushMod?.getCurrentPushToken?.() ?? null;
       // QUAN TRỌNG: gỡ push token của thiết bị TRƯỚC KHI xoá accessToken trong SecureStore,
       // nếu xoá accessToken trước thì DELETE /users/me/push-token luôn bị 401 và máy vẫn nhận
       // thông báo nền của tài khoản cũ!
@@ -173,16 +178,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           .delete('/users/me/push-token', { data: { token: pushToken } })
           .catch(() => {});
       }
-      setCurrentPushToken(null);
+      pushMod?.setCurrentPushToken?.(null);
       if (accessToken || refreshToken) {
         await apiClient.post('/auth/logout', { refresh_token: refreshToken }).catch(() => {});
       }
     } catch {}
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { useCallStore } = require('./call.store') as typeof import('./call.store');
       useCallStore.getState().clearIncoming();
+    } catch {}
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { stringeeService } =
+        require('../services/stringee.service') as typeof import('../services/stringee.service');
       stringeeService.disconnect();
     } catch {}
-    void dismissAllPresentedNotifications();
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { socketService } =
+        require('../services/socket.service') as typeof import('../services/socket.service');
+      socketService.disconnect();
+    } catch {}
+    try {
+      void pushMod?.dismissAllPresentedNotifications?.();
+    } catch {}
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);

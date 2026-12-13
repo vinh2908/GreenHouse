@@ -119,9 +119,9 @@ export function CustomTabBar({
         iconSize: 20,
         centerIconWrapperSize: 44,
         centerIconInnerSize: 22,
-        centerButtonTop: -14,
+        centerButtonTop: -18,
         letterSpacing: -0.3,
-        tabBarHeight: Platform.OS === 'ios' ? 82 : 66,
+        tabBarHeight: Platform.OS === 'ios' ? 84 : 68,
       };
     }
     if (isTabletOrDesktop) {
@@ -130,9 +130,9 @@ export function CustomTabBar({
         iconSize: 22,
         centerIconWrapperSize: 52,
         centerIconInnerSize: 25,
-        centerButtonTop: -16,
+        centerButtonTop: -21,
         letterSpacing: -0.1,
-        tabBarHeight: Platform.OS === 'ios' ? 86 : 70,
+        tabBarHeight: Platform.OS === 'ios' ? 88 : 72,
       };
     }
     // Mặc định (375px - 430px, gồm 390px, 412px)
@@ -141,9 +141,9 @@ export function CustomTabBar({
       iconSize: 21,
       centerIconWrapperSize: 48,
       centerIconInnerSize: 24,
-      centerButtonTop: -15,
+      centerButtonTop: -20,
       letterSpacing: -0.2,
-      tabBarHeight: Platform.OS === 'ios' ? 84 : 68,
+      tabBarHeight: Platform.OS === 'ios' ? 86 : 70,
     };
   }, [isNarrow, isTabletOrDesktop]);
 
@@ -434,6 +434,7 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: fs(10),
+    lineHeight: 15,
     marginTop: 1,
     textAlign: 'center',
   },
@@ -457,9 +458,10 @@ const styles = StyleSheet.create({
   },
   centerLabel: {
     fontSize: fs(11.5),
+    lineHeight: 15,
     fontWeight: '700',
     color: PALETTE.brandDeep,
-    marginTop: 2,
+    marginTop: 1,
     textAlign: 'center',
   },
 });

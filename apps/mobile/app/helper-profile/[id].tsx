@@ -330,11 +330,11 @@ export default function HelperPublicProfileScreen() {
               </Text>
             )}
             {(() => {
-              const rawScore = Number(
-                (profile as any)?.performance_score ?? (profile as any)?.score ?? 0,
-              );
-              if (!rawScore || rawScore <= 0) return null;
-              const score = Math.min(100, Math.round(rawScore));
+              const rawVal = (profile as any)?.performance_score ?? (profile as any)?.score;
+              if (rawVal == null || typeof rawVal !== 'number' || !Number.isFinite(rawVal)) {
+                return null;
+              }
+              const score = Math.max(0, Math.min(100, Math.round(rawVal)));
               const tier =
                 score >= 80
                   ? { label: 'Premium', bg: '#FEF3C7', text: '#B45309' }

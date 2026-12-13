@@ -1,13 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  useWindowDimensions,
-  Platform,
-} from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
@@ -240,7 +232,6 @@ const CATEGORIES: CategoryFilter[] = [
 export default function AllServicesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const { t, lang } = useTranslation();
   const tc = useThemeColors();
   const { q } = useLocalSearchParams<{ q?: string }>();
@@ -280,11 +271,8 @@ export default function AllServicesScreen() {
     return list;
   }, [selectedCategory, searchQuery, t]);
 
-  // Responsive 2-column calculation
+  // Responsive 2-column grid layout (% width avoids Windows scrollbar wrap mismatch)
   const containerPadding = 16;
-  const cardGap = 12;
-  const contentWidth = Math.min(windowWidth, 680) - containerPadding * 2;
-  const cardWidth = Math.floor((contentWidth - cardGap) / 2);
 
   const handleSelectService = (svc: ServiceItem) => {
     const isCustom = svc.isCustom;
@@ -346,7 +334,7 @@ export default function AllServicesScreen() {
         contentContainerStyle={{
           paddingHorizontal: containerPadding,
           paddingTop: 16,
-          paddingBottom: Math.max(insets.bottom + 40, 60),
+          paddingBottom: Math.max(insets.bottom + 96, 108),
           maxWidth: 680,
           width: '100%',
           alignSelf: 'center',
@@ -451,7 +439,7 @@ export default function AllServicesScreen() {
             style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
-              gap: cardGap,
+              rowGap: 12,
               justifyContent: 'space-between',
             }}
           >
@@ -477,12 +465,13 @@ export default function AllServicesScreen() {
                   key={svc.id}
                   delay={Math.min(idx, 10) * 35}
                   distance={10}
-                  style={{ width: cardWidth }}
+                  style={{ width: '48.2%' }}
                 >
                   <ScalePressable
                     onPress={() => handleSelectService(svc)}
                     style={{
                       width: '100%',
+                      flexGrow: 1,
                       minHeight: 138,
                       backgroundColor: isCustom ? PALETTE.brandTint : PALETTE.surface,
                       borderRadius: RADII.lg,

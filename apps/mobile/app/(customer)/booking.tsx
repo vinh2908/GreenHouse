@@ -294,7 +294,7 @@ export default function BookingScreen() {
   const [isCustomDuration, setIsCustomDuration] = useState(false);
   const [customHours, setCustomHours] = useState(1);
   const [customMinutes, setCustomMinutes] = useState(30);
-  const autoAnalyzedRef = useRef(false);
+  const autoAnalyzedUriRef = useRef<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -463,13 +463,17 @@ export default function BookingScreen() {
   ]);
 
   useEffect(() => {
+    if (!params.attached_photo) {
+      autoAnalyzedUriRef.current = null;
+      return;
+    }
     if (
       params.attached_photo &&
       params.auto_analyze === '1' &&
       !isLoadingServices &&
-      !autoAnalyzedRef.current
+      autoAnalyzedUriRef.current !== params.attached_photo
     ) {
-      autoAnalyzedRef.current = true;
+      autoAnalyzedUriRef.current = params.attached_photo;
       void handleAnalyzeIssuePhoto(params.attached_photo);
     }
   }, [params.attached_photo, params.auto_analyze, isLoadingServices]);
@@ -505,6 +509,7 @@ export default function BookingScreen() {
     setRequestedTier('standard');
     setSearchQuery('');
     setSearchResults([]);
+    autoAnalyzedUriRef.current = null;
   };
 
   const svcList = services && services.length > 0 ? services : [];
@@ -710,14 +715,25 @@ export default function BookingScreen() {
         if (matchMime) mimeType = matchMime[1];
       }
 
-      // 2. Thử đọc native FileSystem
+      // 2. Thử đọc native FileSystem (kèm copy fallback cho Android content:// URI)
       if (!base64 && Platform.OS !== 'web' && FileSystem.readAsStringAsync) {
         try {
           base64 = await FileSystem.readAsStringAsync(targetUri, {
             encoding: FileSystem.EncodingType.Base64,
           });
         } catch {
-          /* ignore */
+          try {
+            if (FileSystem.copyAsync && FileSystem.cacheDirectory) {
+              const tmpPath = `${FileSystem.cacheDirectory}ai_issue_${Date.now()}.jpg`;
+              await FileSystem.copyAsync({ from: targetUri, to: tmpPath });
+              base64 = await FileSystem.readAsStringAsync(tmpPath, {
+                encoding: FileSystem.EncodingType.Base64,
+              });
+              mimeType = 'image/jpeg';
+            }
+          } catch {
+            /* ignore */
+          }
         }
       }
 
@@ -781,6 +797,15 @@ export default function BookingScreen() {
 
       if (!base64) {
         unavailableToast(t('booking_ai_photo_read_error'));
+        return;
+      }
+
+      if (base64.length > 7_500_000) {
+        unavailableToast(
+          lang === 'en'
+            ? 'Photo is too large for AI analysis. Please pick a smaller image.'
+            : 'Ảnh dung lượng quá lớn để phân tích AI. Bạn vui lòng chọn ảnh nhẹ hơn hoặc thử chụp lại nhé.',
+        );
         return;
       }
 
@@ -3650,7 +3675,10 @@ export default function BookingScreen() {
                   onPress={() => {
                     const targetId = createdJobInfo.id!;
                     setCreatedJobInfo(null);
-                    router.replace({ pathname: '/job-detail/[id]', params: { id: targetId } });
+                    router.replace('/(customer)/jobs');
+                    setTimeout(() => {
+                      router.push({ pathname: '/job-detail/[id]', params: { id: targetId } });
+                    }, 60);
                   }}
                 />
               )}

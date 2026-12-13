@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, Platform } from 'react-native';
+import { Camera as ExpoCamera } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Mic, MicOff, PhoneOff, Volume2, ShieldCheck } from 'lucide-react-native';
@@ -15,6 +16,9 @@ import {
 import { stringeeService, type StringeeCallEvents } from '@/services/stringee.service';
 import { callkeepService } from '@/services/callkeep.service';
 import { socketService } from '@/services/socket.service';
+import { useCallStore } from '@/stores/call.store';
+import { ringtoneService } from '@/services/ringtone.service';
+import { dismissAllPresentedNotifications } from '@/services/push.service';
 import apiClient from '@/services/api-client';
 import { SOCKET_EVENTS, CALL_END_REASONS, normalizeCallEndReason } from '@homemate/constants';
 import { useTranslation } from '@/hooks/use-i18n';
@@ -109,6 +113,8 @@ export default function CallScreen() {
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const redialTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const waitingCalleeWakeRef = useRef(false);
+  const callStartedAtRef = useRef(0);
+  const lastDialAtRef = useRef(0);
   const outgoingEventsRef = useRef<StringeeCallEvents | null>(null);
   const unsubReadyRef = useRef<(() => void) | null>(null);
   const unsubIncomingRef = useRef<(() => void) | null>(null);
@@ -187,7 +193,25 @@ export default function CallScreen() {
     }
     if (!config) return;
     startedRef.current = true;
+    callStartedAtRef.current = Date.now();
     setUiState('connecting');
+
+    if (isAnswerMode) {
+      try {
+        ringtoneService.stop();
+        useCallStore.getState().clearIncoming();
+        void dismissAllPresentedNotifications();
+      } catch {}
+    }
+
+    if (Platform.OS !== 'web') {
+      void ExpoCamera.getMicrophonePermissionsAsync()
+        .then(perm => {
+          if (!perm.granted) return ExpoCamera.requestMicrophonePermissionsAsync();
+          return perm;
+        })
+        .catch(() => undefined);
+    }
 
     const events: StringeeCallEvents = {
       onConnected: () => {
@@ -205,6 +229,18 @@ export default function CallScreen() {
       },
       onBusyOrRejected: (reason?: string) => {
         if (endedRef.current) return;
+        // Khi máy nhận đang tắt app (killed/background), Stringee có thể trả Busy/Offline
+        // ngay trong ~4 giây đầu trước khi người nhận kịp chạm thông báo mở app.
+        // Giữ phiên gọi sống trong cửa sổ đổ chuông 40s (từ chối thật sự đã có socket CALL_ENDED).
+        if (
+          !isAnswerMode &&
+          !connectedRef.current &&
+          ringTimerRef.current &&
+          Date.now() - callStartedAtRef.current < 4000
+        ) {
+          waitingCalleeWakeRef.current = true;
+          return;
+        }
         endedRef.current = true;
         setEndReason(
           reason ||
@@ -344,6 +380,7 @@ export default function CallScreen() {
           setUiState('error');
           return;
         }
+        lastDialAtRef.current = Date.now();
         const started = stringeeService.makeOutgoingCall({
           myUserId: s.my_user_id,
           partnerId: s.partner_id,
@@ -365,6 +402,7 @@ export default function CallScreen() {
           const cur = sessionRef.current;
           if (!cur) return;
           waitingCalleeWakeRef.current = false;
+          lastDialAtRef.current = Date.now();
           stringeeService.makeOutgoingCall({
             myUserId: cur.my_user_id,
             partnerId: cur.partner_id,
@@ -399,18 +437,24 @@ export default function CallScreen() {
       const s = sessionRef.current;
       const targetSid = payload?.session_id ?? payload?.sessionId;
       if (!s || (targetSid && targetSid !== s.session_id)) return;
-      // Nếu lần makeCall đầu tiên đã bị Stringee đóng do callee đang tắt app, hoặc
-      // chưa có activeCallId, quay số lại ngay lập tức khi callee vừa online Stringee!
-      if (waitingCalleeWakeRef.current || !stringeeService.getActiveCallId()) {
-        waitingCalleeWakeRef.current = false;
-        const ev = outgoingEventsRef.current;
-        if (ev) {
+      if (Date.now() - lastDialAtRef.current < 1200 && stringeeService.getActiveCallId()) return;
+      // Callee vừa mở app từ push nền và kết nối Stringee: huỷ invite lửng cũ (nếu có)
+      // rồi quay số lại ngay để máy nhận đổ chuông tức thì!
+      waitingCalleeWakeRef.current = false;
+      const ev = outgoingEventsRef.current;
+      if (ev) {
+        if (stringeeService.getActiveCallId()) {
+          stringeeService.hangupCurrent();
+        }
+        lastDialAtRef.current = Date.now();
+        setTimeout(() => {
+          if (endedRef.current || connectedRef.current) return;
           stringeeService.makeOutgoingCall({
             myUserId: s.my_user_id,
             partnerId: s.partner_id,
             events: ev,
           });
-        }
+        }, 250);
       }
     });
     const unsub = socketService.on(SOCKET_EVENTS.CALL_ENDED, (payload: any) => {

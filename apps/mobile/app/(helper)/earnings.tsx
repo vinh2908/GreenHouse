@@ -51,13 +51,7 @@ import {
   useThemeColors,
 } from '@/components/ui';
 import dayjs from 'dayjs';
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient as SvgLinearGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import { EarningsReport } from '@/components/helper/earnings-report';
 import { useTranslation } from '@/hooks/use-i18n';
 import { mapServerErrorMessage } from '@/services/i18n';
@@ -323,9 +317,31 @@ export default function HelperEarningsScreen() {
                 </SvgLinearGradient>
               </Defs>
               <Rect width="100%" height="100%" rx={24} fill="url(#helperWalletGrad)" />
-              <Circle cx="90%" cy="18%" r="68" fill="rgba(255,255,255,0.08)" />
-              <Circle cx="80%" cy="92%" r="52" fill="rgba(134,239,172,0.14)" />
             </Svg>
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: -38,
+                right: -28,
+                width: 136,
+                height: 136,
+                borderRadius: 68,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+              }}
+            />
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                bottom: -36,
+                right: 32,
+                width: 104,
+                height: 104,
+                borderRadius: 52,
+                backgroundColor: 'rgba(134,239,172,0.14)',
+              }}
+            />
 
             <Text
               style={{

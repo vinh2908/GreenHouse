@@ -323,6 +323,7 @@ export default function CustomerHomeScreen() {
   const [isFullMapOpen, setIsFullMapOpen] = useState(false);
   const [isScrolledDown, setIsScrolledDown] = useState(false);
   const [activePromoIdx, setActivePromoIdx] = useState(0);
+  const [carouselViewportW, setCarouselViewportW] = useState(0);
   // Tìm kiếm dịch vụ tương tác (Item 8 & Bug 5: không phân biệt dấu + tự cuộn)
   const [serviceSearchQuery, setServiceSearchQuery] = useState('');
   const servicesSectionYRef = useRef<number>(0);
@@ -391,12 +392,15 @@ export default function CustomerHomeScreen() {
           lon: coords[0],
           status,
           performanceScore:
-            typeof h.performance_score === 'number'
-              ? h.performance_score
-              : typeof h.score === 'number'
-                ? h.score
+            typeof h.score === 'number'
+              ? h.score
+              : typeof h.performance_score === 'number'
+                ? h.performance_score
                 : undefined,
-          isVerified: h.kyc_status === 'approved' || h.is_verified === true,
+          isVerified:
+            h.verification_status === 'approved' ||
+            h.kyc_status === 'approved' ||
+            h.is_verified === true,
         };
       })
       .sort((a, b) => a.distKm - b.distKm);
@@ -1881,14 +1885,24 @@ export default function CustomerHomeScreen() {
         </View>
 
         {/* ── 4. HIGHLIGHT CAROUSEL (3 SLIDES) + SOFTENED SOS ─────────────── */}
-        <View style={{ marginTop: 22 }}>
+        <View
+          style={{ marginTop: 22 }}
+          onLayout={e => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0 && Math.abs(w - carouselViewportW) > 1) {
+              setCarouselViewportW(w);
+            }
+          }}
+        >
           {(() => {
-            const slideW = Math.min(windowWidth, 680) - 32;
+            const slideW =
+              (carouselViewportW > 0 ? carouselViewportW : Math.min(windowWidth, 680)) - 32;
             const snapInterval = slideW + 12;
             return (
               <>
                 <ScrollView
                   horizontal
+                  nestedScrollEnabled
                   showsHorizontalScrollIndicator={false}
                   decelerationRate="fast"
                   snapToInterval={snapInterval}
@@ -2712,6 +2726,7 @@ export default function CustomerHomeScreen() {
           ) : (
             <ScrollView
               horizontal
+              nestedScrollEnabled
               showsHorizontalScrollIndicator={false}
               style={{ marginHorizontal: -16 }}
               contentContainerStyle={{ paddingHorizontal: 16, gap: 12, paddingVertical: 12 }}
@@ -3859,6 +3874,7 @@ export default function CustomerHomeScreen() {
               ) : (
                 <ScrollView
                   horizontal
+                  nestedScrollEnabled
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
                 >

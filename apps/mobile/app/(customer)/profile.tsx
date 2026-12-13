@@ -45,13 +45,7 @@ import {
   LoadingSpinner,
   useThemeColors,
 } from '@/components/ui';
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient as SvgLinearGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
@@ -382,9 +376,31 @@ export default function CustomerProfileScreen() {
                   </SvgLinearGradient>
                 </Defs>
                 <Rect width="100%" height="100%" rx={24} fill="url(#custWalletGrad)" />
-                <Circle cx="92%" cy="15%" r="64" fill="rgba(255,255,255,0.08)" />
-                <Circle cx="82%" cy="90%" r="48" fill="rgba(134,239,172,0.12)" />
               </Svg>
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: -36,
+                  right: -28,
+                  width: 128,
+                  height: 128,
+                  borderRadius: 64,
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                }}
+              />
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  bottom: -32,
+                  right: 26,
+                  width: 96,
+                  height: 96,
+                  borderRadius: 48,
+                  backgroundColor: 'rgba(134,239,172,0.12)',
+                }}
+              />
 
               <View
                 style={{
