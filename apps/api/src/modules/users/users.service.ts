@@ -130,8 +130,15 @@ export class UsersService {
     await this.userModel.findByIdAndUpdate(id, { fcm_token: fcmToken }).exec();
   }
 
-  /** Lưu Expo push token của 1 thiết bị (không trùng lặp) + ngôn ngữ của thiết bị. */
+  /**
+   * Lưu Expo push token của 1 thiết bị (không trùng lặp) + ngôn ngữ của thiết bị.
+   * Gỡ token này khỏi mọi tài khoản khác trước để cùng 1 máy Android/iOS đăng nhập
+   * đổi tài khoản không bao giờ nhận nhầm thông báo nền của tài khoản cũ.
+   */
   async addPushToken(id: string, token: string, language?: string): Promise<void> {
+    await this.userModel
+      .updateMany({ _id: { $ne: id }, push_tokens: token }, { $pull: { push_tokens: token } })
+      .exec();
     const update: any = { $addToSet: { push_tokens: token } };
     if (language) update.language = language;
     await this.userModel.findByIdAndUpdate(id, update).exec();
@@ -144,10 +151,16 @@ export class UsersService {
 
   /**
    * Lưu VoIP token của thiết bị (đánh thức cuộc gọi đến khi app chạy nền /
-   * bị đóng hẳn). Token là duy nhất trong danh sách — đăng ký lại cùng token
-   * thì cập nhật platform + thời gian (pull trước, push sau).
+   * bị đóng hẳn). Gỡ khỏi các tài khoản khác trên cùng thiết bị trước, sau đó
+   * cập nhật platform + thời gian (pull trước, push sau).
    */
   async addVoipToken(id: string, token: string, platform: 'ios' | 'android'): Promise<void> {
+    await this.userModel
+      .updateMany(
+        { _id: { $ne: id }, 'voip_tokens.token': token },
+        { $pull: { voip_tokens: { token } } },
+      )
+      .exec();
     await this.userModel.findByIdAndUpdate(id, { $pull: { voip_tokens: { token } } }).exec();
     await this.userModel
       .findByIdAndUpdate(id, {

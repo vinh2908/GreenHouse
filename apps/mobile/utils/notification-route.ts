@@ -107,6 +107,25 @@ export function resolveNotificationRoute(
   const jobId = str(data.job_id) ?? str(data.jobId);
   const contractId = str(data.contract_id) ?? str(data.contractId);
 
+  // ── Cuộc gọi thoại đến (OS push đánh thức khi app nền / đóng hẳn) ──────────
+  if (type === 'incoming_call') {
+    const sessionId = str(data.session_id) ?? str(data.sessionId) ?? str(data.call_id);
+    const callerName = str(data.caller_name) ?? str(data.callerName);
+    if (jobId && sessionId) {
+      return {
+        pathname: '/call/[jobId]',
+        params: {
+          jobId,
+          sessionId,
+          mode: 'answer',
+          ...(callerName ? { partnerName: callerName } : {}),
+        },
+      };
+    }
+    if (jobId) return jobRoute(jobId, fallbackAsHelper(activeRole, roles));
+    return null;
+  }
+
   // ── SOS Backup: luôn về chi tiết đơn liên quan ─────────────────────────────
   if (SOS_TYPES.has(type)) {
     if (!jobId) return null;

@@ -26,12 +26,9 @@ import {
   COLORS,
   PALETTE,
   RADII,
-  SHADOWS,
   TOUCH_MIN,
   ICON_STROKE,
 } from '@/components/ui';
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Stop, Rect } from 'react-native-svg';
-import { FadeInView } from '@/components/common/motion';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -291,97 +288,62 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center' }}>
-            {/* ── Curved Emerald Brand Hero + 3D Mascot ───────────────────── */}
-            <FadeInView delay={0} distance={10} style={{ marginBottom: 18 }}>
+            {/* ── Brand Logo & Header ────────────────────────────────────── */}
+            <View style={{ alignItems: 'center', marginBottom: 18 }}>
               <View
                 style={{
-                  borderRadius: 28,
-                  overflow: 'hidden',
-                  paddingHorizontal: 20,
-                  paddingTop: 22,
-                  paddingBottom: 20,
+                  width: 78,
+                  height: 78,
+                  borderRadius: RADII.lg,
+                  backgroundColor: PALETTE.brandTint,
+                  borderWidth: 1,
+                  borderColor: PALETTE.brandBorder,
                   alignItems: 'center',
-                  position: 'relative',
-                  ...SHADOWS.floating,
+                  justifyContent: 'center',
+                  marginBottom: 14,
                 }}
               >
-                <Svg
-                  height="100%"
-                  width="100%"
-                  style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-                  pointerEvents="none"
-                >
-                  <Defs>
-                    <SvgLinearGradient id="loginHeroGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <Stop offset="0%" stopColor="#064E3B" />
-                      <Stop offset="55%" stopColor="#15803D" />
-                      <Stop offset="100%" stopColor="#22C55E" />
-                    </SvgLinearGradient>
-                  </Defs>
-                  <Rect width="100%" height="100%" rx={28} fill="url(#loginHeroGrad)" />
-                </Svg>
-
-                <View
-                  style={{
-                    width: 96,
-                    height: 96,
-                    borderRadius: 48,
-                    backgroundColor: '#FFFFFF',
-                    padding: 4,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginBottom: 12,
-                    shadowColor: '#064E3B',
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 12,
-                    elevation: 6,
-                  }}
-                >
-                  <Image
-                    source={require('../../assets/images/mascots/mascot-happy.jpg')}
-                    style={{ width: 88, height: 88, borderRadius: 44 }}
-                    resizeMode="cover"
-                  />
-                </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: fs(26),
-                      fontWeight: '900',
-                      color: '#86EFAC',
-                      letterSpacing: -0.6,
-                    }}
-                  >
-                    GREEN
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: fs(26),
-                      fontWeight: '900',
-                      color: '#FFFFFF',
-                      letterSpacing: -0.6,
-                    }}
-                  >
-                    HOUSE
-                  </Text>
-                </View>
+                <Image
+                  source={require('../../assets/images/logo.png')}
+                  style={{ width: 66, height: 66, borderRadius: RADII.md }}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                 <Text
                   style={{
-                    fontSize: fs(13),
-                    color: '#ECFDF5',
-                    marginTop: 4,
-                    fontWeight: '600',
-                    textAlign: 'center',
+                    fontSize: fs(28),
+                    fontWeight: '900',
+                    color: PALETTE.brandDeep,
+                    letterSpacing: -0.6,
                   }}
                 >
-                  {lang === 'en'
-                    ? 'Home Services & Professional Helpers 24/7'
-                    : 'Dịch vụ gia đình & Thợ chuyên nghiệp 24/7'}
+                  GREEN
+                </Text>
+                <Text
+                  style={{
+                    fontSize: fs(28),
+                    fontWeight: '900',
+                    color: PALETTE.ink,
+                    letterSpacing: -0.6,
+                  }}
+                >
+                  HOUSE
                 </Text>
               </View>
-            </FadeInView>
+              <Text
+                style={{
+                  fontSize: fs(13.5),
+                  color: PALETTE.inkSecondary,
+                  marginTop: 4,
+                  fontWeight: '600',
+                }}
+              >
+                {lang === 'en'
+                  ? 'Home Services & Professional Helpers 24/7'
+                  : 'Dịch vụ gia đình & Thợ chuyên nghiệp 24/7'}
+              </Text>
+            </View>
 
             {/* ── Form Card ──────────────────────────────────────────────── */}
             <Card padding="lg" style={{ gap: 14 }}>

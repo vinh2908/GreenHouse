@@ -815,8 +815,8 @@ export default function CustomerHomeScreen() {
       if (Platform.OS === 'web') {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: true,
-          quality: 0.8,
+          allowsEditing: false,
+          quality: 0.5,
         });
         if (!result.canceled && result.assets[0]?.uri) {
           router.push({
@@ -837,9 +837,10 @@ export default function CustomerHomeScreen() {
         });
         return;
       }
+      // quality 0.45 giúp ảnh camera 48MP/64MP trên Android giữ dưới ngưỡng 8MB base64 của API Vision
       const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        quality: 0.8,
+        allowsEditing: false,
+        quality: 0.45,
       });
       if (!result.canceled && result.assets[0]?.uri) {
         router.push({
@@ -852,8 +853,8 @@ export default function CustomerHomeScreen() {
       try {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsEditing: true,
-          quality: 0.8,
+          allowsEditing: false,
+          quality: 0.45,
         });
         if (!result.canceled && result.assets[0]?.uri) {
           router.push({
@@ -889,7 +890,7 @@ export default function CustomerHomeScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: false,
-        quality: 0.8,
+        quality: 0.45,
       });
       if (!result.canceled && result.assets[0]?.uri) {
         router.push({

@@ -44,6 +44,7 @@ import {
   COLORS,
   PALETTE,
   RADII,
+  SHADOWS,
   ICON_STROKE,
   TOUCH_MIN,
   LoadingSpinner,
@@ -809,18 +810,14 @@ export default function ChatScreen() {
                       style={{
                         maxWidth: '80%',
                         paddingHorizontal: 16,
-                        paddingVertical: 12,
-                        borderRadius: 14,
-                        borderBottomRightRadius: isMe ? 4 : 20,
-                        borderBottomLeftRadius: isMe ? 20 : 4,
-                        backgroundColor: isMe ? COLORS.primary : '#FFFFFF',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.05,
-                        shadowRadius: 3,
-                        elevation: 2,
-                        borderWidth: isMe ? 0 : 1,
-                        borderColor: tc.border,
+                        paddingVertical: 11,
+                        borderRadius: 20,
+                        borderBottomRightRadius: isMe ? 6 : 20,
+                        borderBottomLeftRadius: isMe ? 20 : 6,
+                        backgroundColor: isMe ? '#16A34A' : '#FFFFFF',
+                        borderWidth: isMe ? 0 : 0.5,
+                        borderColor: 'rgba(15, 23, 42, 0.06)',
+                        ...SHADOWS.card,
                       }}
                     >
                       <Text
@@ -871,26 +868,26 @@ export default function ChatScreen() {
               style={{
                 width: 44,
                 height: 44,
-                borderRadius: 14,
-                backgroundColor: tc.subtle,
+                borderRadius: 22,
+                backgroundColor: '#F0FDF4',
                 alignItems: 'center',
                 justifyContent: 'center',
                 opacity: pendingPhoto && !pendingPhoto.failed ? 0.5 : 1,
               }}
             >
-              <ImagePlus size={20} color={COLORS.primary} />
+              <ImagePlus size={20} color="#15803D" />
             </TouchableOpacity>
             <TextInput
               style={{
                 flex: 1,
-                borderWidth: 1.5,
-                borderColor: tc.border,
-                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: 'rgba(15, 23, 42, 0.08)',
+                borderRadius: 22,
                 paddingHorizontal: 18,
                 paddingVertical: 11,
                 fontSize: fs(15),
                 maxHeight: 100,
-                backgroundColor: tc.background,
+                backgroundColor: '#F5F7F6',
                 color: tc.text,
               }}
               placeholder={lang === 'en' ? 'Type a message...' : 'Nhập tin nhắn trao đổi...'}
@@ -906,8 +903,8 @@ export default function ChatScreen() {
               style={{
                 width: 44,
                 height: 44,
-                borderRadius: 14,
-                backgroundColor: text.trim() ? COLORS.primary : COLORS.gray[200],
+                borderRadius: 22,
+                backgroundColor: text.trim() ? '#16A34A' : COLORS.gray[200],
                 alignItems: 'center',
                 justifyContent: 'center',
                 shadowColor: text.trim() ? COLORS.primary : 'transparent',

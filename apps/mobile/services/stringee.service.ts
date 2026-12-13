@@ -106,6 +106,7 @@ class StringeeService {
   private pendingIncoming: IncomingCallInfo | null = null;
   private subscriber: IncomingSubscriber = {};
   private errorHandler: ((message: string) => void) | null = null;
+  private readyCallbacks = new Set<() => void>();
 
   // Web / PWA specific properties
   private webClient: any = null;
@@ -176,6 +177,21 @@ class StringeeService {
 
   isClientReady(): boolean {
     return this.clientReady;
+  }
+
+  /**
+   * Đăng ký callback chạy ngay khi StringeeClient kết nối xong (hoặc chạy tức thì
+   * nếu client đã sẵn sàng). Dùng để callee báo server `callee-ready` sau khi mở từ push nền.
+   */
+  onClientReady(cb: () => void): () => void {
+    if (this.clientReady) {
+      cb();
+      return () => undefined;
+    }
+    this.readyCallbacks.add(cb);
+    return () => {
+      this.readyCallbacks.delete(cb);
+    };
   }
 
   getConnectedUserId(): string | null {
@@ -512,6 +528,7 @@ class StringeeService {
     }
     // The refs belong to <StringeeHost/> and stay registered; only the
     // connection + call session state is reset here.
+    this.readyCallbacks.clear();
     this.clientReady = false;
     this.connectedUserId = null;
     this.pendingToken = null;
@@ -553,6 +570,15 @@ class StringeeService {
     this.clientReady = true;
     this.flushOutgoing();
     this.flushAnswer();
+    if (this.readyCallbacks.size > 0) {
+      const cbs = [...this.readyCallbacks];
+      this.readyCallbacks.clear();
+      cbs.forEach(fn => {
+        try {
+          fn();
+        } catch {}
+      });
+    }
   }
 
   /** INTERNAL: client eventHandlers.onDisConnect. */
@@ -681,6 +707,15 @@ class StringeeService {
           this.clientReady = true;
           this.flushOutgoingWeb();
           this.flushAnswerWeb();
+          if (this.readyCallbacks.size > 0) {
+            const cbs = [...this.readyCallbacks];
+            this.readyCallbacks.clear();
+            cbs.forEach(fn => {
+              try {
+                fn();
+              } catch {}
+            });
+          }
         } else {
           this.errorHandler?.(res?.message || 'Lỗi xác thực Stringee');
         }

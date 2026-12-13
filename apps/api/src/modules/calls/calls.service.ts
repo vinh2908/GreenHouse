@@ -177,29 +177,40 @@ export class CallsService {
       provider: this.provider.name,
     });
 
-    // Đánh thức thiết bị phía nhận khi app chạy nền / đã bị đóng hẳn
-    // (VoIP push → CallKeep). Fire-and-forget + best-effort: service này
-    // no-op êm khi chưa cấu hình APNS_VOIP_*/FIREBASE_SERVICE_ACCOUNT_JSON
-    // và không bao giờ ném lỗi làm hỏng đường gọi chính.
+    // Đánh thức thiết bị phía nhận khi app chạy nền / đã bị đóng hẳn:
+    //  1) VoIP push (PushKit iOS / raw FCM nếu có cấu hình)
+    //  2) Expo Push ưu tiên cao trên kênh incoming-calls (hoạt động ngay trên mọi máy
+    //     Android đã đăng nhập, chạm vào mở thẳng /call/[jobId]?mode=answer).
     void this.userModel
       .findById(callerId)
       .select('full_name')
       .exec()
       .then(
-        caller =>
-          this.voipPush.notifyIncomingCall(calleeId, {
+        caller => {
+          const callerName = caller?.full_name ?? 'Đối tác GreenHouse';
+          const wakePayload = {
             sessionId: String(session._id),
             callerId,
-            callerName: caller?.full_name ?? 'Đối tác GreenHouse',
+            callerName,
             jobId,
-          }),
-        () =>
-          this.voipPush.notifyIncomingCall(calleeId, {
+          };
+          void this.notificationsService
+            ?.sendIncomingCallPush?.(calleeId, wakePayload)
+            ?.catch(() => undefined);
+          return this.voipPush.notifyIncomingCall(calleeId, wakePayload);
+        },
+        () => {
+          const wakePayload = {
             sessionId: String(session._id),
             callerId,
             callerName: 'Đối tác GreenHouse',
             jobId,
-          }),
+          };
+          void this.notificationsService
+            ?.sendIncomingCallPush?.(calleeId, wakePayload)
+            ?.catch(() => undefined);
+          return this.voipPush.notifyIncomingCall(calleeId, wakePayload);
+        },
       )
       .catch(() => undefined);
 
@@ -269,6 +280,38 @@ export class CallsService {
       partner_id: partnerId,
       my_user_id: userId,
     };
+  }
+
+  /**
+   * Callee báo đã mở app (ví dụ sau khi chạm thông báo đẩy nền) và kết nối xong
+   * StringeeClient → phát socket `call:callee_ready` cho caller để caller tự động
+   * quay số lại nếu lần gọi đầu lúc callee còn đóng app chưa tới được SDK.
+   */
+  async notifyCalleeReady(userId: string, sessionId: string) {
+    const session = await this.callSessionModel.findById(sessionId).exec();
+    if (!session) throw new NotFoundException('Phiên gọi không tồn tại');
+    const callerId = String(session.caller_id);
+    const calleeId = String(session.callee_id);
+    if (userId !== calleeId && userId !== callerId) {
+      throw new ForbiddenException('Bạn không thuộc phiên gọi này');
+    }
+    if (session.status !== 'initiated' && session.status !== 'ringing') {
+      return { session_id: String(session._id), status: session.status, notified: false };
+    }
+    if (userId === calleeId) {
+      if (session.status === 'initiated') {
+        session.status = 'ringing';
+        await session.save();
+      }
+      this.gateway.emitToUser(callerId, 'call:callee_ready', {
+        session_id: String(session._id),
+        sessionId: String(session._id),
+        job_id: String(session.job_id),
+        callee_id: calleeId,
+      });
+      return { session_id: String(session._id), status: session.status, notified: true };
+    }
+    return { session_id: String(session._id), status: session.status, notified: false };
   }
 
   /**

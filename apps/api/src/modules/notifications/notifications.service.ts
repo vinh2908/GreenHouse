@@ -30,8 +30,12 @@ export class NotificationsService {
    * Riêng thông báo SOS khẩn cấp (sos_*) KHÔNG BAO GIỜ bị chặn.
    */
   isNotificationAllowed(notifType: string, settings?: any): boolean {
-    // F18: Thông báo SOS khẩn cấp bỏ qua bộ lọc cài đặt
-    if (notifType.startsWith('sos_') || notifType.includes('sos')) {
+    // F18: Thông báo SOS khẩn cấp & cuộc gọi thoại đến bỏ qua bộ lọc cài đặt
+    if (
+      notifType === 'incoming_call' ||
+      notifType.startsWith('sos_') ||
+      notifType.includes('sos')
+    ) {
       return true;
     }
 
@@ -384,6 +388,12 @@ export class NotificationsService {
         translatedTitle = 'e-KYC Profile Rejected';
         translatedBody = 'Your e-KYC profile was rejected. Please review.';
         break;
+      case 'incoming_call': {
+        const caller = data?.caller_name ? String(data.caller_name) : 'GreenHouse Partner';
+        translatedTitle = `Incoming call from ${caller}`;
+        translatedBody = 'Tap now to answer the voice call in GreenHouse.';
+        break;
+      }
       default:
         if (/cứu hộ|sos/i.test(title)) {
           translatedTitle = 'Emergency SOS Request Nearby!';
@@ -397,6 +407,31 @@ export class NotificationsService {
     }
 
     return { title: translatedTitle, body: translatedBody };
+  }
+
+  /**
+   * Đánh thức thiết bị Android/iOS qua Expo Push (channel incoming-calls, ưu tiên MAX)
+   * khi có cuộc gọi thoại đến lúc app bị vuốt tắt hoặc chạy nền.
+   * Không ghi bản ghi DB notifications để không làm rác hộp thư thông báo (cuộc gọi
+   * nhỡ vẫn được ghi riêng qua endCall khi hết 40s không bắt máy).
+   */
+  async sendIncomingCallPush(
+    userId: string,
+    wake: { sessionId: string; jobId: string; callerId: string; callerName: string },
+  ): Promise<void> {
+    const shortJob = wake.jobId ? `#${String(wake.jobId).slice(-6)}` : '';
+    const title = `Cuộc gọi đến từ ${wake.callerName}`;
+    const body = shortJob
+      ? `Đơn ${shortJob} — Chạm để trả lời ngay`
+      : 'Chạm để mở ứng dụng và trả lời cuộc gọi ngay';
+    await this.sendExpoPush(userId, title, body, {
+      type: 'incoming_call',
+      job_id: wake.jobId,
+      session_id: wake.sessionId,
+      call_id: wake.sessionId,
+      caller_id: wake.callerId,
+      caller_name: wake.callerName,
+    });
   }
 
   /**
@@ -465,14 +500,16 @@ export class NotificationsService {
         `[sendExpoPush] Dispatching push to userId=${userId}, tokens=${tokens.length}, title="${pushTitle}"`,
       );
 
+      const isIncomingCall = notifType === 'incoming_call';
       const messages = tokens.map(to => ({
         to,
         title: pushTitle,
         body: pushBody,
         data,
-        sound: settings?.sound !== false ? ('default' as const) : null,
+        sound: isIncomingCall || settings?.sound !== false ? ('default' as const) : null,
         priority: 'high' as const,
-        channelId: 'default',
+        channelId: isIncomingCall ? 'incoming-calls' : 'default',
+        ...(isIncomingCall ? { ttl: 45 } : {}),
       }));
 
       const res = await fetch(EXPO_PUSH_URL, {

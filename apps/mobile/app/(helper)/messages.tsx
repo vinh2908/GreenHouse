@@ -16,8 +16,10 @@ import {
   ErrorState,
   LoadingSpinner,
   TABULAR_NUMS,
+  SHADOWS,
   useThemeColors,
 } from '@/components/ui';
+import { FadeInView } from '@/components/common/motion';
 
 export default function HelperConversationsScreen() {
   const router = useRouter();
@@ -43,8 +45,7 @@ export default function HelperConversationsScreen() {
           paddingTop: Math.max(insets.top + 8, 20),
           paddingBottom: 14,
           backgroundColor: PALETTE.surface,
-          borderBottomWidth: 1,
-          borderBottomColor: PALETTE.border,
+          ...SHADOWS.card,
         }}
       >
         <Text style={{ fontSize: fs(20), fontWeight: '800', color: PALETTE.ink }}>
@@ -107,7 +108,7 @@ export default function HelperConversationsScreen() {
             subtitle={t('messages_empty_sub')}
           />
         ) : (
-          conversations.map((conv: any) => {
+          conversations.map((conv: any, idx: number) => {
             const partner =
               conv.participants?.find((p: any) => {
                 const pId = typeof p === 'string' ? p : p._id;
@@ -127,111 +128,113 @@ export default function HelperConversationsScreen() {
             const isUnread = Boolean(Number(conv.unread_count) > 0);
 
             return (
-              <TouchableOpacity
-                key={conv._id}
-                activeOpacity={0.85}
-                onPress={() => {
-                  // S6: a deleted job leaves conv.job_id null — never push
-                  // /chat/undefined (the chat screen would skeleton forever).
-                  if (!targetJobId) {
-                    Toast.show({
-                      type: 'info',
-                      text1:
-                        lang === 'en'
-                          ? 'Conversation unavailable'
-                          : 'Cuộc trò chuyện không còn khả dụng',
-                      text2:
-                        lang === 'en'
-                          ? 'The job for this conversation was deleted.'
-                          : 'Đơn hàng của cuộc trò chuyện này đã bị xóa.',
-                    });
-                    return;
-                  }
-                  router.push({ pathname: '/chat/[jobId]', params: { jobId: targetJobId } });
-                }}
-              >
-                <Card
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 14,
-                    padding: 14,
-                    backgroundColor: isUnread ? PALETTE.brandTint : PALETTE.surface,
-                    borderColor: isUnread ? PALETTE.brandBorder : PALETTE.border,
+              <FadeInView key={conv._id} delay={Math.min(idx, 6) * 40} distance={8}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    // S6: a deleted job leaves conv.job_id null — never push
+                    // /chat/undefined (the chat screen would skeleton forever).
+                    if (!targetJobId) {
+                      Toast.show({
+                        type: 'info',
+                        text1:
+                          lang === 'en'
+                            ? 'Conversation unavailable'
+                            : 'Cuộc trò chuyện không còn khả dụng',
+                        text2:
+                          lang === 'en'
+                            ? 'The job for this conversation was deleted.'
+                            : 'Đơn hàng của cuộc trò chuyện này đã bị xóa.',
+                      });
+                      return;
+                    }
+                    router.push({ pathname: '/chat/[jobId]', params: { jobId: targetJobId } });
                   }}
                 >
-                  <Avatar name={partnerName} uri={partnerAvatar} size={50} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Card
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: 14,
+                      backgroundColor: isUnread ? '#F0FDF4' : PALETTE.surface,
+                      borderWidth: isUnread ? 1.5 : 0.5,
+                      borderColor: isUnread ? '#86EFAC' : 'rgba(15, 23, 42, 0.05)',
+                    }}
+                  >
+                    <Avatar name={partnerName} uri={partnerAvatar} size={50} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Text
+                          style={{
+                            fontWeight: isUnread ? '900' : '800',
+                            fontSize: fs(15),
+                            color: tc.text,
+                          }}
+                          numberOfLines={1}
+                        >
+                          {partnerName}
+                        </Text>
+                      </View>
+                      <Text
+                        style={{ fontSize: fs(12), color: COLORS.primary, fontWeight: '700' }}
+                        numberOfLines={1}
+                      >
+                        {jobTitle}
+                      </Text>
                       <Text
                         style={{
-                          fontWeight: isUnread ? '900' : '800',
-                          fontSize: fs(15),
-                          color: tc.text,
+                          fontSize: fs(13),
+                          color: isUnread
+                            ? tc.text
+                            : conv.last_message
+                              ? tc.textSecondary
+                              : tc.textMuted,
+                          fontWeight: isUnread ? '800' : '500',
+                          marginTop: 2,
                         }}
                         numberOfLines={1}
                       >
-                        {partnerName}
+                        {conv.last_message_type === 'image'
+                          ? t('messages_photo')
+                          : conv.last_message || t('messages_chat_hint')}
                       </Text>
                     </View>
-                    <Text
-                      style={{ fontSize: fs(12), color: COLORS.primary, fontWeight: '700' }}
-                      numberOfLines={1}
-                    >
-                      {jobTitle}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: fs(13),
-                        color: isUnread
-                          ? tc.text
-                          : conv.last_message
-                            ? tc.textSecondary
-                            : tc.textMuted,
-                        fontWeight: isUnread ? '800' : '500',
-                        marginTop: 2,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {conv.last_message_type === 'image'
-                        ? t('messages_photo')
-                        : conv.last_message || t('messages_chat_hint')}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                    {conv.last_message_at && (
-                      <Text
-                        style={{
-                          fontSize: fs(11),
-                          color: isUnread ? COLORS.primaryDark : COLORS.gray[500],
-                          fontWeight: isUnread ? '700' : '600',
-                        }}
-                      >
-                        {formatConversationTime(conv.last_message_at, undefined, lang)}
-                      </Text>
-                    )}
-                    {isUnread ? (
-                      <View
-                        style={{
-                          backgroundColor: COLORS.error,
-                          borderRadius: 999,
-                          minWidth: 18,
-                          height: 18,
-                          paddingHorizontal: 5,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Text style={{ color: '#fff', fontSize: fs(10), fontWeight: '800' }}>
-                          {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                    <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                      {conv.last_message_at && (
+                        <Text
+                          style={{
+                            fontSize: fs(11),
+                            color: isUnread ? COLORS.primaryDark : COLORS.gray[500],
+                            fontWeight: isUnread ? '700' : '600',
+                          }}
+                        >
+                          {formatConversationTime(conv.last_message_at, undefined, lang)}
                         </Text>
-                      </View>
-                    ) : (
-                      <ChevronRight size={14} color={COLORS.gray[300]} />
-                    )}
-                  </View>
-                </Card>
-              </TouchableOpacity>
+                      )}
+                      {isUnread ? (
+                        <View
+                          style={{
+                            backgroundColor: '#16A34A',
+                            borderRadius: 999,
+                            minWidth: 20,
+                            height: 20,
+                            paddingHorizontal: 6,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ color: '#fff', fontSize: fs(10.5), fontWeight: '800' }}>
+                            {conv.unread_count > 99 ? '99+' : conv.unread_count}
+                          </Text>
+                        </View>
+                      ) : (
+                        <ChevronRight size={14} color={COLORS.gray[300]} />
+                      )}
+                    </View>
+                  </Card>
+                </TouchableOpacity>
+              </FadeInView>
             );
           })
         )}

@@ -59,6 +59,16 @@ export class CallsController {
     return this.callsService.joinSessionToken(user.sub, sessionId);
   }
 
+  @Post('sessions/:sessionId/callee-ready')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Callee báo đã kết nối Stringee sau khi mở app từ push nền để caller đổ chuông nối máy ngay',
+  })
+  async calleeReady(@CurrentUser() user: { sub: string }, @Param('sessionId') sessionId: string) {
+    return this.callsService.notifyCalleeReady(user.sub, sessionId);
+  }
+
   @Post('sessions/:sessionId/answered')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

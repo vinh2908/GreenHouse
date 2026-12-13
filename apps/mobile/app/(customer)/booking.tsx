@@ -463,13 +463,16 @@ export default function BookingScreen() {
   ]);
 
   useEffect(() => {
-    if (params.attached_photo && params.auto_analyze === '1' && !autoAnalyzedRef.current) {
+    if (
+      params.attached_photo &&
+      params.auto_analyze === '1' &&
+      !isLoadingServices &&
+      !autoAnalyzedRef.current
+    ) {
       autoAnalyzedRef.current = true;
-      setTimeout(() => {
-        handleAnalyzeIssuePhoto();
-      }, 400);
+      void handleAnalyzeIssuePhoto(params.attached_photo);
     }
-  }, [params.attached_photo, params.auto_analyze]);
+  }, [params.attached_photo, params.auto_analyze, isLoadingServices]);
 
   const resetForm = () => {
     setStep(0);
@@ -600,9 +603,8 @@ export default function BookingScreen() {
       }
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.8,
+        allowsEditing: false,
+        quality: 0.45,
       });
       if (!result.canceled && result.assets[0]?.uri) {
         setPhotos(prev => [...prev, result.assets[0].uri].slice(0, 6));
@@ -625,7 +627,7 @@ export default function BookingScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: true,
         selectionLimit: 6,
-        quality: 0.8,
+        quality: 0.45,
       });
       if (!result.canceled && result.assets.length > 0) {
         const uris = result.assets.map(a => a.uri);
@@ -639,7 +641,7 @@ export default function BookingScreen() {
   // ── Feature 17: Phân tích ảnh sự cố bằng AI Vision ─────────────────────────
   // Nếu đã có ảnh trong photos: phân tích ngay photos[0].
   // Nếu chưa có ảnh: mở picker để chọn 1 ảnh, thêm vào photos rồi phân tích.
-  const handleAnalyzeIssuePhoto = async () => {
+  const handleAnalyzeIssuePhoto = async (explicitUri?: unknown) => {
     const unavailableToast = (msg?: string) =>
       Toast.show({
         type: 'info',
@@ -649,14 +651,15 @@ export default function BookingScreen() {
 
     setIsAnalyzingPhoto(true);
     try {
-      let targetUri: string | undefined;
+      let targetUri: string | undefined =
+        typeof explicitUri === 'string' && explicitUri.trim() ? explicitUri.trim() : undefined;
       let assetBase64: string | undefined;
       let assetMimeType: string | undefined;
 
-      if (photos.length > 0) {
+      if (!targetUri && photos.length > 0) {
         // Đã có ảnh trong danh sách: phân tích ngay ảnh đầu tiên
         targetUri = photos[0];
-      } else {
+      } else if (!targetUri) {
         // Chưa có ảnh: mở thư viện ảnh
         if (Platform.OS !== 'web') {
           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -670,7 +673,7 @@ export default function BookingScreen() {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           allowsMultipleSelection: false,
-          quality: 0.7,
+          quality: 0.45,
           base64: true,
         });
 
@@ -718,21 +721,59 @@ export default function BookingScreen() {
         }
       }
 
-      // 3. Dự phòng đọc base64 trên trình duyệt Web (blob URI / fetch)
+      // 3. Dự phòng đọc base64 trên trình duyệt Web (blob URI / fetch) + tự động thu nhỏ ảnh lớn
       if (!base64 && typeof fetch !== 'undefined') {
         try {
           const resp = await fetch(targetUri);
           const blob = await resp.blob();
           if (blob.type) mimeType = blob.type;
-          base64 = await new Promise<string>((resolve, reject) => {
-            const reader = new (globalThis as any).FileReader();
-            reader.onloadend = () => {
-              const resStr = (reader.result as string) || '';
-              resolve(resStr.includes(',') ? resStr.split(',')[1] : resStr);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
+          const doc = (globalThis as any).document;
+          const WinImage = (globalThis as any).Image;
+          if (Platform.OS === 'web' && doc && WinImage) {
+            base64 = await new Promise<string>((resolve, reject) => {
+              const url = URL.createObjectURL(blob);
+              const img = new WinImage();
+              img.onload = () => {
+                try {
+                  const maxDim = 1280;
+                  let w = img.width || 800;
+                  let h = img.height || 600;
+                  if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                  }
+                  const canvas = doc.createElement('canvas');
+                  canvas.width = w;
+                  canvas.height = h;
+                  const ctx = canvas.getContext('2d');
+                  ctx.drawImage(img, 0, 0, w, h);
+                  const dataUrl: string = canvas.toDataURL('image/jpeg', 0.75);
+                  mimeType = 'image/jpeg';
+                  URL.revokeObjectURL(url);
+                  resolve(dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl);
+                } catch (e) {
+                  URL.revokeObjectURL(url);
+                  reject(e);
+                }
+              };
+              img.onerror = (e: unknown) => {
+                URL.revokeObjectURL(url);
+                reject(e);
+              };
+              img.src = url;
+            });
+          } else {
+            base64 = await new Promise<string>((resolve, reject) => {
+              const reader = new (globalThis as any).FileReader();
+              reader.onloadend = () => {
+                const resStr = (reader.result as string) || '';
+                resolve(resStr.includes(',') ? resStr.split(',')[1] : resStr);
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+          }
         } catch (fetchErr) {
           console.warn('Web blob read error:', fetchErr);
         }
@@ -751,12 +792,26 @@ export default function BookingScreen() {
         image_base64: base64,
         mime_type: mimeType,
       });
-      const res = data.data as IssuePhotoAnalysis;
+      const res = (data?.data ?? data) as IssuePhotoAnalysis;
       if (res?.available) {
         setPhotoAnalysis(res);
+        if (res.detected_issue) {
+          setTitle(prev => (prev.trim() ? prev : res.detected_issue!.trim()));
+        }
         if (res.description_draft) setDescription(res.description_draft);
         if (res.suggested_service_slug) {
-          const svc = svcList.find(s => s.slug === res.suggested_service_slug);
+          const SLUG_ALIAS: Record<string, string[]> = {
+            plumbing: ['plumber', 'plumbing'],
+            plumber: ['plumber', 'plumbing'],
+            deep_cleaning: ['deep_cleaning', 'house_cleaning'],
+            house_cleaning: ['deep_cleaning', 'house_cleaning'],
+            housekeeping_daily: ['housekeeping_hourly'],
+            housekeeping_periodic: ['housekeeping_hourly'],
+            appliance: ['electrician', 'ac_repair'],
+            locksmith: ['handyman', 'electrician'],
+          };
+          const candidates = SLUG_ALIAS[res.suggested_service_slug] ?? [res.suggested_service_slug];
+          const svc = svcList.find(s => candidates.includes(s.slug));
           if (svc) {
             if (selectedService && selectedService !== svc._id) {
               const currentSvc = svcList.find(s => s._id === selectedService);
@@ -1538,6 +1593,27 @@ export default function BookingScreen() {
         return;
       }
       setFieldErrors({});
+      if (!selectedService) {
+        Toast.show({
+          type: 'info',
+          text1: lang === 'en' ? 'Please choose a service' : 'Vui lòng chọn loại dịch vụ phù hợp',
+        });
+        setStepDir(-1);
+        setStep(0);
+        return;
+      }
+      if (!address.full_address.trim()) {
+        Toast.show({
+          type: 'info',
+          text1:
+            lang === 'en'
+              ? 'Please enter service address & time'
+              : 'Vui lòng chọn địa chỉ & thời gian thực hiện',
+        });
+        setStepDir(-1);
+        setStep(1);
+        return;
+      }
       setStepDir(1);
       setStep(4);
     } else {

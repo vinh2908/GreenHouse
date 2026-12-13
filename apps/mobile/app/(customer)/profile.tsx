@@ -39,11 +39,19 @@ import {
   COLORS,
   PALETTE,
   RADII,
+  SHADOWS,
   ICON_STROKE,
   TABULAR_NUMS,
   LoadingSpinner,
   useThemeColors,
 } from '@/components/ui';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { useTranslation, fs } from '@/hooks/use-i18n';
 import { roleSwitchFailureToast } from '@/utils/role-switch-toast';
 import { WalletBalanceDisplay } from '@/components/common/wallet-balance-display';
@@ -211,18 +219,34 @@ export default function CustomerProfileScreen() {
         {/* P0-7: banner xác minh email khi tài khoản chưa xác minh */}
         <VerificationBanner />
 
-        {/* ── Profile header (Safe Insets) ────────────────────────────── */}
+        {/* ── Profile header (Soft Mint Brand Surface) ────────────────── */}
         <View
           style={{
             backgroundColor: PALETTE.surface,
             paddingHorizontal: 20,
-            paddingTop: Math.max(insets.top + 10, 22),
+            paddingTop: Math.max(insets.top + 12, 24),
             paddingBottom: 22,
             alignItems: 'center',
-            borderBottomWidth: 1,
-            borderBottomColor: PALETTE.border,
+            position: 'relative',
+            overflow: 'hidden',
+            ...SHADOWS.card,
           }}
         >
+          <Svg
+            height="100%"
+            width="100%"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            pointerEvents="none"
+          >
+            <Defs>
+              <SvgLinearGradient id="custProfGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor="#DCFCE7" />
+                <Stop offset="55%" stopColor="#F0FDF4" />
+                <Stop offset="100%" stopColor="#FFFFFF" />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#custProfGrad)" />
+          </Svg>
           {displayUser ? (
             <TouchableOpacity
               activeOpacity={0.85}
@@ -330,18 +354,38 @@ export default function CustomerProfileScreen() {
           )}
         </View>
 
-        {/* ── Customer Wallet Card (F6) ────────────────────────────── */}
+        {/* ── Customer Digital Wallet Card (F6) ───────────────────────── */}
         <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
-          <TouchableOpacity activeOpacity={0.88} onPress={() => router.push('/bank-account')}>
-            <Card
+          <TouchableOpacity activeOpacity={0.9} onPress={() => router.push('/bank-account')}>
+            <View
               style={{
-                gap: 8,
-                padding: 18,
-                backgroundColor: PALETTE.brandTint,
-                borderColor: PALETTE.brandBorder,
-                borderWidth: 1.5,
+                borderRadius: 24,
+                padding: 20,
+                gap: 10,
+                position: 'relative',
+                overflow: 'hidden',
+                backgroundColor: '#15803D',
+                ...SHADOWS.floating,
               }}
             >
+              <Svg
+                height="100%"
+                width="100%"
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+                pointerEvents="none"
+              >
+                <Defs>
+                  <SvgLinearGradient id="custWalletGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <Stop offset="0%" stopColor="#064E3B" />
+                    <Stop offset="52%" stopColor="#15803D" />
+                    <Stop offset="100%" stopColor="#22C55E" />
+                  </SvgLinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" rx={24} fill="url(#custWalletGrad)" />
+                <Circle cx="92%" cy="15%" r="64" fill="rgba(255,255,255,0.08)" />
+                <Circle cx="82%" cy="90%" r="48" fill="rgba(134,239,172,0.12)" />
+              </Svg>
+
               <View
                 style={{
                   flexDirection: 'row',
@@ -350,16 +394,35 @@ export default function CustomerProfileScreen() {
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <WalletIcon size={18} color={PALETTE.brandDeep} strokeWidth={ICON_STROKE} />
-                  <Text style={{ fontWeight: '800', fontSize: fs(14.5), color: PALETTE.brandDeep }}>
+                  <View
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 10,
+                      backgroundColor: 'rgba(255,255,255,0.18)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <WalletIcon size={17} color="#FFFFFF" strokeWidth={2} />
+                  </View>
+                  <Text
+                    style={{
+                      fontWeight: '800',
+                      fontSize: fs(13.5),
+                      color: '#DCFCE7',
+                      letterSpacing: 0.4,
+                      textTransform: 'uppercase',
+                    }}
+                  >
                     {lang === 'en' ? 'GreenHouse Wallet' : 'Ví GreenHouse'}
                   </Text>
                 </View>
                 <TouchableOpacity
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                   onPress={() => router.push('/bank-account')}
                   style={{
-                    backgroundColor: PALETTE.brand,
+                    backgroundColor: '#FFFFFF',
                     paddingHorizontal: 14,
                     paddingVertical: 7,
                     borderRadius: RADII.pill,
@@ -368,12 +431,13 @@ export default function CustomerProfileScreen() {
                     gap: 5,
                   }}
                 >
-                  <PlusCircle size={14} color="#fff" strokeWidth={2.2} />
-                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: fs(12.5) }}>
+                  <PlusCircle size={14} color="#15803D" strokeWidth={2.3} />
+                  <Text style={{ color: '#15803D', fontWeight: '800', fontSize: fs(12.5) }}>
                     {lang === 'en' ? 'Top up' : 'Nạp tiền'}
                   </Text>
                 </TouchableOpacity>
               </View>
+
               <WalletBalanceDisplay
                 balance={
                   wallet ? (wallet.balance ?? 0) + (wallet.simulated_balance ?? 0) : undefined
@@ -381,22 +445,23 @@ export default function CustomerProfileScreen() {
                 isLoading={isWalletLoading}
                 isError={isWalletError}
                 onRetry={refetchWallet}
-                tone="light"
-                textStyle={{ fontSize: fs(26), fontWeight: '800', color: PALETTE.ink }}
+                tone="onDarkBg"
+                textStyle={{ fontSize: fs(28), fontWeight: '900', color: '#FFFFFF' }}
               />
+
               <Text
                 style={{
-                  fontSize: fs(13),
-                  color: PALETTE.inkSecondary,
+                  fontSize: fs(12.5),
+                  color: 'rgba(236, 253, 245, 0.88)',
                   fontWeight: '500',
-                  lineHeight: 19,
+                  lineHeight: 18,
                 }}
               >
                 {lang === 'en'
                   ? 'Tap to manage payment methods and top up'
                   : 'Bấm để quản lý phương thức thanh toán và nạp tiền'}
               </Text>
-            </Card>
+            </View>
           </TouchableOpacity>
         </View>
 

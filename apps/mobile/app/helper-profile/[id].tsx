@@ -31,6 +31,7 @@ import {
   useAppealReview,
 } from '@/hooks/use-api';
 import { useHelperStatusSocket } from '@/hooks/use-socket';
+import { ServiceIcon, getServiceTileColors } from '@/components/common/service-icon';
 import {
   Button,
   Card,
@@ -328,6 +329,44 @@ export default function HelperPublicProfileScreen() {
                 {profile.working_areas.join(', ')}
               </Text>
             )}
+            {(() => {
+              const rawScore = Number(
+                (profile as any)?.performance_score ?? (profile as any)?.score ?? 0,
+              );
+              if (!rawScore || rawScore <= 0) return null;
+              const score = Math.min(100, Math.round(rawScore));
+              const tier =
+                score >= 80
+                  ? { label: 'Premium', bg: '#FEF3C7', text: '#B45309' }
+                  : score >= 60
+                    ? { label: 'Plus', bg: '#DCFCE7', text: '#15803D' }
+                    : {
+                        label: lang === 'en' ? 'Standard' : 'Thường',
+                        bg: '#F1F5F9',
+                        text: '#334155',
+                      };
+              return (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    marginTop: 6,
+                    backgroundColor: tier.bg,
+                    paddingHorizontal: 12,
+                    paddingVertical: 5,
+                    borderRadius: 999,
+                  }}
+                >
+                  <Award size={14} color={tier.text} />
+                  <Text style={{ fontSize: fs(12), fontWeight: '800', color: tier.text }}>
+                    {lang === 'en'
+                      ? `Tier ${tier.label} · ${score}/100 pts`
+                      : `Hạng ${tier.label} · ${score}/100 điểm`}
+                  </Text>
+                </View>
+              );
+            })()}
           </View>
 
           {profile?.verification_status === 'approved' ? (
@@ -501,23 +540,62 @@ export default function HelperPublicProfileScreen() {
           </View>
 
           {pricedServices.length > 0 ? (
-            pricedServices.map((s: any) => (
-              <View
-                key={String(s._id || s.slug || s.name)}
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  paddingVertical: 4,
-                }}
-              >
-                <Text style={{ fontSize: fs(13.5), color: tc.textSecondary }}>
-                  {s.name || s.slug}
-                </Text>
-                <Text style={{ fontSize: fs(14), fontWeight: '800', color: COLORS.primary }}>
-                  {formatPriceRange(s)}
-                </Text>
-              </View>
-            ))
+            <View style={{ gap: 8 }}>
+              {pricedServices.map((s: any) => {
+                const tile = getServiceTileColors(s.slug);
+                return (
+                  <View
+                    key={String(s._id || s.slug || s.name)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      backgroundColor: '#F8FAFC',
+                      borderRadius: 14,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                      gap: 10,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <View
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: 12,
+                          backgroundColor: tile.bg,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <ServiceIcon slug={s.slug} size={18} color={tile.accent} />
+                      </View>
+                      <Text
+                        style={{
+                          fontSize: fs(13.5),
+                          fontWeight: '700',
+                          color: tc.text,
+                          flex: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {s.name || s.slug}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: fs(13.5),
+                        fontWeight: '800',
+                        color: PALETTE.brandDeep,
+                        ...TABULAR_NUMS,
+                      }}
+                    >
+                      {formatPriceRange(s)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
           ) : (
             <Text style={{ fontSize: fs(13.5), color: tc.textSecondary, paddingVertical: 4 }}>
               {lang === 'en'

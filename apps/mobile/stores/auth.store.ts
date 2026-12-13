@@ -8,6 +8,13 @@ import {
   getLastUsedRole,
   determineLoginLandingRole,
 } from '@/utils/last-used-role';
+import {
+  dismissAllPresentedNotifications,
+  getCurrentPushToken,
+  setCurrentPushToken,
+} from '@/services/push.service';
+import { stringeeService } from '@/services/stringee.service';
+import { useCallStore } from '@/stores/call.store';
 
 interface AuthState {
   user: IUser | null;
@@ -107,6 +114,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         await SecureStore.setItemAsync(ROLE_KEY, effectiveUser.active_role);
       }
     }
+    void dismissAllPresentedNotifications();
     set({ user: effectiveUser, accessToken, refreshToken, isAuthenticated: true });
   },
 
@@ -156,10 +164,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const refreshToken = get().refreshToken;
       const accessToken = get().accessToken;
+      const pushToken = getCurrentPushToken();
+      // QUAN TRỌNG: gỡ push token của thiết bị TRƯỚC KHI xoá accessToken trong SecureStore,
+      // nếu xoá accessToken trước thì DELETE /users/me/push-token luôn bị 401 và máy vẫn nhận
+      // thông báo nền của tài khoản cũ!
+      if (accessToken && pushToken) {
+        await apiClient
+          .delete('/users/me/push-token', { data: { token: pushToken } })
+          .catch(() => {});
+      }
+      setCurrentPushToken(null);
       if (accessToken || refreshToken) {
         await apiClient.post('/auth/logout', { refresh_token: refreshToken }).catch(() => {});
       }
     } catch {}
+    try {
+      useCallStore.getState().clearIncoming();
+      stringeeService.disconnect();
+    } catch {}
+    void dismissAllPresentedNotifications();
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
     await SecureStore.deleteItemAsync(USER_KEY);

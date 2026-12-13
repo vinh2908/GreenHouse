@@ -53,12 +53,52 @@ import {
   Card,
   COLORS,
   PALETTE,
+  SHADOWS,
   ScreenHeader,
   EmptyState,
   ErrorState,
   LoadingSpinner,
   useThemeColors,
 } from '@/components/ui';
+import { FadeInView } from '@/components/common/motion';
+
+function getNotificationTileBg(type: string): string {
+  if (
+    type.startsWith('sos_') ||
+    type.startsWith('dispute_') ||
+    type === 'job_cancelled' ||
+    type === 'kyc_rejected' ||
+    type === 'quote_rejected' ||
+    type === 'call_missed' ||
+    type === 'recurring_plan_cancelled'
+  ) {
+    return '#FEF2F2';
+  }
+  if (
+    type === 'review_received' ||
+    type === 'review_appeal' ||
+    type === 'loyalty_points_earned' ||
+    type === 'new_quote_received' ||
+    type.startsWith('cost_proposal') ||
+    type === 'claim_submitted'
+  ) {
+    return '#FEF3C7';
+  }
+  if (type === 'promotion' || type.startsWith('voucher_')) {
+    return '#FDF2F8';
+  }
+  if (
+    type === 'new_message' ||
+    type === 'helper_on_the_way' ||
+    type === 'job_updated' ||
+    type === 'system' ||
+    type === 'support_reply' ||
+    type.startsWith('monthly_contract_')
+  ) {
+    return '#EFF6FF';
+  }
+  return '#ECFDF5';
+}
 
 function renderNotificationIcon(type: string) {
   const size = 22;
@@ -377,86 +417,91 @@ export default function NotificationsScreen() {
           />
         ) : (
           notifications.map(
-            (n: {
-              _id: string;
-              type: string;
-              title: string;
-              body: string;
-              is_read: boolean;
-              created_at: string;
-              data?: any;
-            }) => (
-              <TouchableOpacity
-                key={n._id}
-                activeOpacity={0.8}
-                onPress={() => handlePressNotification(n)}
-                style={{
-                  flexDirection: 'row',
-                  gap: 12,
-                  padding: 14,
-                  backgroundColor: n.is_read ? '#fff' : '#FFF7F3',
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: n.is_read ? COLORS.gray[100] : '#FFD9C5',
-                  alignItems: 'center',
-                }}
-              >
-                <View
+            (
+              n: {
+                _id: string;
+                type: string;
+                title: string;
+                body: string;
+                is_read: boolean;
+                created_at: string;
+                data?: any;
+              },
+              idx: number,
+            ) => (
+              <FadeInView key={n._id} delay={Math.min(idx, 7) * 35} distance={8}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => handlePressNotification(n)}
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 14,
-                    backgroundColor: n.is_read ? COLORS.gray[100] : COLORS.primaryLight,
+                    flexDirection: 'row',
+                    gap: 12,
+                    padding: 14,
+                    backgroundColor: n.is_read ? '#FFFFFF' : '#F0FDF4',
+                    borderRadius: 18,
+                    borderWidth: n.is_read ? 0.5 : 1.5,
+                    borderColor: n.is_read ? 'rgba(15, 23, 42, 0.05)' : '#86EFAC',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    ...SHADOWS.card,
                   }}
                 >
-                  {renderNotificationIcon(n.type)}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={{
-                      fontWeight: n.is_read ? '600' : '800',
-                      fontSize: fs(14),
-                      color: tc.text,
-                    }}
-                  >
-                    {formatNotifTitle(n.title, n.type, n.data)}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: fs(13),
-                      color: tc.textSecondary,
-                      marginTop: 3,
-                      lineHeight: 18,
-                    }}
-                  >
-                    {formatNotifBody(n.body, n.type, n.data)}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: fs(11),
-                      color: tc.textMuted,
-                      marginTop: 6,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {formatRelativeTime(n.created_at, lang)}
-                  </Text>
-                </View>
-                {!n.is_read && (
                   <View
                     style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: 8,
-                      backgroundColor: COLORS.primary,
-                      marginRight: 4,
+                      width: 46,
+                      height: 46,
+                      borderRadius: 15,
+                      backgroundColor: getNotificationTileBg(n.type),
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
-                  />
-                )}
-                <ChevronRight size={14} color={COLORS.gray[300]} />
-              </TouchableOpacity>
+                  >
+                    {renderNotificationIcon(n.type)}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontWeight: n.is_read ? '600' : '800',
+                        fontSize: fs(14),
+                        color: tc.text,
+                      }}
+                    >
+                      {formatNotifTitle(n.title, n.type, n.data)}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: fs(13),
+                        color: tc.textSecondary,
+                        marginTop: 3,
+                        lineHeight: 18,
+                      }}
+                    >
+                      {formatNotifBody(n.body, n.type, n.data)}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: fs(11),
+                        color: tc.textMuted,
+                        marginTop: 6,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {formatRelativeTime(n.created_at, lang)}
+                    </Text>
+                  </View>
+                  {!n.is_read && (
+                    <View
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: 5,
+                        backgroundColor: '#16A34A',
+                        marginRight: 4,
+                      }}
+                    />
+                  )}
+                  <ChevronRight size={14} color={COLORS.gray[300]} />
+                </TouchableOpacity>
+              </FadeInView>
             ),
           )
         )}

@@ -15,6 +15,7 @@ import {
 import { stringeeService, type StringeeCallEvents } from '@/services/stringee.service';
 import { callkeepService } from '@/services/callkeep.service';
 import { socketService } from '@/services/socket.service';
+import apiClient from '@/services/api-client';
 import { SOCKET_EVENTS, CALL_END_REASONS, normalizeCallEndReason } from '@homemate/constants';
 import { useTranslation } from '@/hooks/use-i18n';
 
@@ -106,6 +107,10 @@ export default function CallScreen() {
   const endSentRef = useRef(false);
   const answerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const redialTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const waitingCalleeWakeRef = useRef(false);
+  const outgoingEventsRef = useRef<StringeeCallEvents | null>(null);
+  const unsubReadyRef = useRef<(() => void) | null>(null);
   const unsubIncomingRef = useRef<(() => void) | null>(null);
 
   const setSessionBoth = (s: CallSessionInit | null) => {
@@ -131,6 +136,10 @@ export default function CallScreen() {
     if (ringTimerRef.current) {
       clearTimeout(ringTimerRef.current);
       ringTimerRef.current = null;
+    }
+    if (redialTimerRef.current) {
+      clearInterval(redialTimerRef.current);
+      redialTimerRef.current = null;
     }
   };
 
@@ -210,11 +219,17 @@ export default function CallScreen() {
       },
       onEnded: () => {
         if (endedRef.current) return;
+        // Nếu phía nhận đang tắt app (chạy nền / vuốt tắt), lần makeCall đầu ở t=0.5s
+        // sẽ bị Stringee báo Ended ngay vì callee chưa kịp chạm push để mở app.
+        // Giữ phiên gọi sống trong cửa sổ đổ chuông 40s để tự động nối máy ngay khi
+        // callee mở app và báo `call:callee_ready`!
+        if (!isAnswerMode && !connectedRef.current && ringTimerRef.current) {
+          waitingCalleeWakeRef.current = true;
+          return;
+        }
         endedRef.current = true;
         const s = sessionRef.current;
         if (s) {
-          // Nếu cuộc gọi này đến qua CallKit (app bị đánh thức bởi VoIP
-          // push) thì báo lại để hệ thống dọn giao diện cuộc gọi native.
           callkeepService.reportSessionEnded(s.session_id);
           endSessionOnce(s.session_id, 'ended');
         }
@@ -260,6 +275,13 @@ export default function CallScreen() {
           // Gọi answerPending: cơ chế flushAnswer tự động đệm chờ client kết nối
           // và chờ SDK event onIncomingCall, sau đó tự động gọi initAnswer + answer.
           stringeeService.answerPending(events);
+
+          // Ngay khi StringeeClient kết nối thành công (đặc biệt khi vừa mở app từ
+          // OS push nền), báo cho caller qua server để caller phát lại tín hiệu gọi ngay.
+          unsubReadyRef.current?.();
+          unsubReadyRef.current = stringeeService.onClientReady(() => {
+            void apiClient.post(`/calls/sessions/${sessionId}/callee-ready`).catch(() => undefined);
+          });
 
           answerTimerRef.current = setTimeout(() => {
             if (endedRef.current) return;
@@ -310,6 +332,8 @@ export default function CallScreen() {
       .mutateAsync(jobId)
       .then(s => {
         setSessionBoth(s);
+        outgoingEventsRef.current = events;
+        waitingCalleeWakeRef.current = false;
         const connected = stringeeService.ensureConnected(s.token, s.my_user_id);
         if (!connected) {
           setErrorMsg(
@@ -334,13 +358,22 @@ export default function CallScreen() {
           setUiState('error');
           return;
         }
-        // fix Bug 4: caller chờ trả lời tối đa RING_TIMEOUT_MS — trước đây
-        // không có timer nào phía caller nên đối tác không nghe máy thì
-        // màn hình kẹt ở "Đang kết nối…" mãi. Hết giờ: kết thúc thành
-        // cuộc gọi nhỡ (server gửi notification nhỡ cho callee) + hiện
-        // "không trả lời". onConnected huỷ timer này.
+        // Fallback: nếu lần gọi đầu kết thúc sớm vì callee đang đóng app, thử gọi lại
+        // định kỳ mỗi 4.5s trong khi chờ callee chạm vào thông báo đẩy nền.
+        redialTimerRef.current = setInterval(() => {
+          if (endedRef.current || connectedRef.current || !waitingCalleeWakeRef.current) return;
+          const cur = sessionRef.current;
+          if (!cur) return;
+          waitingCalleeWakeRef.current = false;
+          stringeeService.makeOutgoingCall({
+            myUserId: cur.my_user_id,
+            partnerId: cur.partner_id,
+            events,
+          });
+        }, 4500);
         ringTimerRef.current = setTimeout(() => {
           if (endedRef.current || connectedRef.current) return;
+          waitingCalleeWakeRef.current = false;
           endSessionOnce(s.session_id, 'missed');
           setErrorMsg(t('call_no_answer'));
           setUiState('error');
@@ -359,8 +392,27 @@ export default function CallScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, config, configLoading, retryAttempt]);
 
-  // Lắng nghe socket CALL_ENDED từ đối phương (hỗ trợ cả Web lẫn Native)
+  // Lắng nghe socket CALL_ENDED & call:callee_ready từ đối phương
   useEffect(() => {
+    const unsubReady = socketService.on('call:callee_ready', (payload: any) => {
+      if (isAnswerMode || endedRef.current || connectedRef.current) return;
+      const s = sessionRef.current;
+      const targetSid = payload?.session_id ?? payload?.sessionId;
+      if (!s || (targetSid && targetSid !== s.session_id)) return;
+      // Nếu lần makeCall đầu tiên đã bị Stringee đóng do callee đang tắt app, hoặc
+      // chưa có activeCallId, quay số lại ngay lập tức khi callee vừa online Stringee!
+      if (waitingCalleeWakeRef.current || !stringeeService.getActiveCallId()) {
+        waitingCalleeWakeRef.current = false;
+        const ev = outgoingEventsRef.current;
+        if (ev) {
+          stringeeService.makeOutgoingCall({
+            myUserId: s.my_user_id,
+            partnerId: s.partner_id,
+            events: ev,
+          });
+        }
+      }
+    });
     const unsub = socketService.on(SOCKET_EVENTS.CALL_ENDED, (payload: any) => {
       const s = sessionRef.current;
       if (!s || (payload?.sessionId && payload.sessionId !== s.session_id)) return;
@@ -387,7 +439,10 @@ export default function CallScreen() {
       setEndReason(reasonText[reason] ?? reasonText[CALL_END_REASONS.ENDED]);
       setUiState(reason === CALL_END_REASONS.DECLINED ? 'rejected' : 'ended');
     });
-    return () => unsub();
+    return () => {
+      unsubReady();
+      unsub();
+    };
   }, []);
 
   // Cleanup: clear timers / listener, hang up SDK call on unmount.
@@ -398,6 +453,7 @@ export default function CallScreen() {
   useEffect(() => {
     return () => {
       clearCallTimers();
+      unsubReadyRef.current?.();
       unsubIncomingRef.current?.();
       stringeeService.setTokenRefresher(null);
       stringeeService.hangupCurrent();

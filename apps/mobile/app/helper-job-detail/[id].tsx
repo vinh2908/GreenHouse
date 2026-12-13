@@ -49,6 +49,7 @@ import { LiveTrackingMap, RouteMetrics } from '@/components/common/live-tracking
 import { TeamCard } from '@/components/common/team-card';
 import { OfflineBanner } from '@/components/common/offline-banner';
 import { SosBackupHelperCard } from '@/components/common/sos-backup-helper-card';
+import { JobStatusTimeline, MatchingRadar, SuccessCheckBadge } from '@/components/common/motion';
 import { formatDisplayAddress } from '@/utils/address-formatter';
 import { isJobNoLongerAvailableError } from '@/utils/job-unavailable';
 import { resolveJobDetailErrorState } from '@/utils/job-detail-error';
@@ -1615,10 +1616,22 @@ export default function HelperJobDetailScreen() {
 
         {/* ── Execution steps (active job) ──────────────────────────── */}
         {isMyActiveJob && (
-          <Card style={{ gap: 16 }}>
-            <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
-              {t('helper_job_detail.update_progress_title')}
-            </Text>
+          <Card style={{ gap: 14 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Text style={{ fontWeight: '800', fontSize: fs(15), color: tc.text }}>
+                {t('helper_job_detail.update_progress_title')}
+              </Text>
+              {(progressStatus === 'confirmed' || progressStatus === 'completed') && (
+                <SuccessCheckBadge size={28} />
+              )}
+            </View>
+            <JobStatusTimeline status={progressStatus} lang={lang} />
 
             {progressStatus === 'confirmed' &&
               (earlyTravelUnlockText ? (
@@ -1967,18 +1980,21 @@ export default function HelperJobDetailScreen() {
               <View style={{ gap: 10 }}>
                 {formulaRangeCard}
                 {hasRegisteredInterest ? (
-                  <Button
-                    title={
-                      lang === 'en'
-                        ? 'Registered — matching soon... (Tap to cancel)'
-                        : 'Đã đăng ký — đang chờ ghép...'
-                    }
-                    variant="outline"
-                    loading={unregisterInterest.isPending}
-                    onPress={handleUnregisterInterest}
-                    style={{ backgroundColor: '#ECFDF5', borderColor: '#10B981' }}
-                    textStyle={{ color: '#065F46' }}
-                  />
+                  <View style={{ gap: 10 }}>
+                    <MatchingRadar applicantCount={1} tierLabel={requestedTierLabel} lang={lang} />
+                    <Button
+                      title={
+                        lang === 'en'
+                          ? 'Cancel Registration (Registered — matching in 30s)'
+                          : 'Hủy đăng ký (Đã đăng ký — chờ ghép 30s)'
+                      }
+                      variant="outline"
+                      loading={unregisterInterest.isPending}
+                      onPress={handleUnregisterInterest}
+                      style={{ backgroundColor: '#ECFDF5', borderColor: '#10B981' }}
+                      textStyle={{ color: '#065F46' }}
+                    />
+                  </View>
                 ) : (
                   <Button
                     title={lang === 'en' ? 'Accept job' : 'Nhận việc'}

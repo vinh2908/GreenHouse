@@ -51,6 +51,13 @@ import {
   useThemeColors,
 } from '@/components/ui';
 import dayjs from 'dayjs';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { EarningsReport } from '@/components/helper/earnings-report';
 import { useTranslation } from '@/hooks/use-i18n';
 import { mapServerErrorMessage } from '@/services/i18n';
@@ -284,34 +291,49 @@ export default function HelperEarningsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 110 }}
       >
-        {/* ── Wallet Hero Header (Safe Insets) ────────────────────────── */}
+        {/* ── Digital Wallet Hero Header (Safe Insets) ────────────────── */}
         <View
           style={{
-            backgroundColor: PALETTE.surface,
             paddingHorizontal: 16,
-            paddingTop: Math.max(insets.top + 8, 20),
-            paddingBottom: 16,
-            borderBottomWidth: 1,
-            borderBottomColor: PALETTE.border,
+            paddingTop: Math.max(insets.top + 10, 22),
+            paddingBottom: 6,
           }}
         >
           <View
             style={{
-              backgroundColor: PALETTE.brandTint,
-              borderRadius: RADII.xl,
-              padding: 20,
-              borderWidth: 1.5,
-              borderColor: PALETTE.brandBorder,
-              ...SHADOWS.card,
+              backgroundColor: '#15803D',
+              borderRadius: 24,
+              padding: 22,
+              position: 'relative',
+              overflow: 'hidden',
+              ...SHADOWS.floating,
             }}
           >
+            <Svg
+              height="100%"
+              width="100%"
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+              pointerEvents="none"
+            >
+              <Defs>
+                <SvgLinearGradient id="helperWalletGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <Stop offset="0%" stopColor="#064E3B" />
+                  <Stop offset="55%" stopColor="#15803D" />
+                  <Stop offset="100%" stopColor="#22C55E" />
+                </SvgLinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" rx={24} fill="url(#helperWalletGrad)" />
+              <Circle cx="90%" cy="18%" r="68" fill="rgba(255,255,255,0.08)" />
+              <Circle cx="80%" cy="92%" r="52" fill="rgba(134,239,172,0.14)" />
+            </Svg>
+
             <Text
               style={{
-                color: PALETTE.brandDeep,
-                fontSize: fs(13),
+                color: '#DCFCE7',
+                fontSize: fs(12.5),
                 marginBottom: 6,
                 fontWeight: '800',
-                letterSpacing: 0.4,
+                letterSpacing: 0.6,
                 textTransform: 'uppercase',
               }}
             >
@@ -319,35 +341,55 @@ export default function HelperEarningsScreen() {
             </Text>
             <PriceText
               amount={(wallet?.balance ?? 0) + (wallet?.simulated_balance ?? 0)}
-              size={32}
-              color={PALETTE.ink}
+              size={33}
+              color="#FFFFFF"
             />
             {(wallet?.commission_debt ?? 0) > 0 && (
+              <View
+                style={{
+                  marginTop: 10,
+                  backgroundColor: 'rgba(254, 243, 199, 0.95)',
+                  paddingHorizontal: 11,
+                  paddingVertical: 6,
+                  borderRadius: 10,
+                  alignSelf: 'flex-start',
+                }}
+              >
+                <Text
+                  style={{
+                    color: '#92400E',
+                    fontSize: fs(12),
+                    fontWeight: '700',
+                    ...TABULAR_NUMS,
+                  }}
+                >
+                  {lang === 'en'
+                    ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫`
+                    : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — trừ dần từ thu nhập sau`}
+                </Text>
+              </View>
+            )}
+            <View
+              style={{
+                marginTop: 12,
+                backgroundColor: 'rgba(255,255,255,0.16)',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 999,
+                alignSelf: 'flex-start',
+              }}
+            >
               <Text
                 style={{
-                  color: PALETTE.warningText,
-                  fontSize: fs(12.5),
-                  marginTop: 6,
-                  fontWeight: '600',
+                  color: '#FFFFFF',
+                  fontSize: fs(13),
+                  fontWeight: '700',
                   ...TABULAR_NUMS,
                 }}
               >
-                {lang === 'en'
-                  ? `Outstanding platform fee: ${fmt(wallet.commission_debt)}₫ — deducted from future earnings`
-                  : `Phí sàn còn nợ: ${fmt(wallet.commission_debt)}₫ — sẽ trừ dần từ thu nhập sau này`}
+                {`${t('earn_total_received')} ${fmt(wallet?.total_earned ?? 0)}₫`}
               </Text>
-            )}
-            <Text
-              style={{
-                color: PALETTE.inkSecondary,
-                fontSize: fs(13.5),
-                marginTop: 8,
-                fontWeight: '700',
-                ...TABULAR_NUMS,
-              }}
-            >
-              {`${t('earn_total_received')} ${fmt(wallet?.total_earned ?? 0)}₫`}
-            </Text>
+            </View>
           </View>
         </View>
 

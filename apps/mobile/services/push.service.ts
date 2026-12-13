@@ -7,23 +7,69 @@
 //
 // Mọi hàm đều nuốt lỗi và trả null/false: máy ảo, user từ chối quyền, Expo Go
 // (Android SDK 53+ không nhận remote push)... không bao giờ được làm crash/chặn app.
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { useCallStore } from '@/stores/call.store';
 
 let handlerConfigured = false;
+let currentRegisteredPushToken: string | null = null;
+
+export function getCurrentPushToken(): string | null {
+  return currentRegisteredPushToken;
+}
+
+export function setCurrentPushToken(token: string | null): void {
+  currentRegisteredPushToken = token;
+}
+
+export async function dismissAllPresentedNotifications(): Promise<void> {
+  try {
+    if (Platform.OS === 'web') return;
+    await Notifications.dismissAllNotificationsAsync();
+  } catch {
+    // ignore
+  }
+}
 
 function configureForegroundHandler() {
   if (handlerConfigured) return;
   handlerConfigured = true;
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
+      handleNotification: async notification => {
+        const rawData = (notification?.request?.content?.data ?? {}) as Record<string, unknown>;
+        if (rawData?.type === 'incoming_call' && AppState.currentState === 'active') {
+          const sessionId =
+            typeof rawData.session_id === 'string'
+              ? rawData.session_id
+              : typeof rawData.call_id === 'string'
+                ? rawData.call_id
+                : '';
+          const jobId = typeof rawData.job_id === 'string' ? rawData.job_id : '';
+          const callerId = typeof rawData.caller_id === 'string' ? rawData.caller_id : '';
+          if (sessionId && jobId && !useCallStore.getState().incoming) {
+            useCallStore.getState().setIncoming({
+              session_id: sessionId,
+              job_id: jobId,
+              caller_id: callerId,
+            });
+          }
+          // App đang mở: đã có IncomingCallModal đổ chuông trực tiếp, không hiện chồng banner OS.
+          return {
+            shouldShowBanner: false,
+            shouldShowList: false,
+            shouldPlaySound: false,
+            shouldSetBadge: false,
+          };
+        }
+        return {
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+        };
+      },
     });
   } catch (err) {
     console.warn('[PushService] setNotificationHandler error:', err);
@@ -49,6 +95,15 @@ export async function registerForPushNotifications(): Promise<string | null> {
           enableVibrate: true,
           showBadge: true,
         });
+        await Notifications.setNotificationChannelAsync('incoming-calls', {
+          name: 'Cuộc gọi đến GreenHouse',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 600, 300, 600, 300, 600],
+          sound: 'default',
+          enableVibrate: true,
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          showBadge: true,
+        });
       } catch (err) {
         console.warn('[PushService] setNotificationChannelAsync error:', err);
       }
@@ -72,6 +127,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
 
     const tokenResponse = await Notifications.getExpoPushTokenAsync({ projectId });
     const token = tokenResponse?.data ?? null;
+    if (token) currentRegisteredPushToken = token;
     return token;
   } catch (err: any) {
     console.warn('[PushService] registerForPushNotifications error:', err?.message || err);

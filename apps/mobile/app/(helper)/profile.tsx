@@ -15,7 +15,9 @@ import {
   HelpCircle,
   Shield,
   Bell,
+  Award,
 } from 'lucide-react-native';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import Toast from 'react-native-toast-message';
 import { Alert } from '@/components/common/app-alert';
 import { useAuthStore } from '@/stores/auth.store';
@@ -37,6 +39,7 @@ import {
   COLORS,
   PALETTE,
   RADII,
+  SHADOWS,
   ICON_STROKE,
   TABULAR_NUMS,
   useThemeColors,
@@ -196,18 +199,34 @@ export default function HelperProfileScreen() {
         {/* P0-7: banner xác minh email khi tài khoản chưa xác minh */}
         <VerificationBanner />
 
-        {/* Header (Safe Insets) */}
+        {/* Header (Soft Mint Brand Surface + R41 Score Bar) */}
         <View
           style={{
             backgroundColor: PALETTE.surface,
             paddingHorizontal: 20,
-            paddingTop: Math.max(insets.top + 10, 22),
+            paddingTop: Math.max(insets.top + 12, 24),
             paddingBottom: 22,
             alignItems: 'center',
-            borderBottomWidth: 1,
-            borderBottomColor: PALETTE.border,
+            position: 'relative',
+            overflow: 'hidden',
+            ...SHADOWS.card,
           }}
         >
+          <Svg
+            height="100%"
+            width="100%"
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+            pointerEvents="none"
+          >
+            <Defs>
+              <SvgLinearGradient id="helperProfGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor="#DCFCE7" />
+                <Stop offset="55%" stopColor="#F0FDF4" />
+                <Stop offset="100%" stopColor="#FFFFFF" />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#helperProfGrad)" />
+          </Svg>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => router.push('/edit-profile?role=helper' as any)}
@@ -339,6 +358,116 @@ export default function HelperProfileScreen() {
               </View>
             </View>
           )}
+
+          {/* R41 Tier & Performance Score (/100) Progress Card */}
+          {profile &&
+            (() => {
+              const rawScore = Number(
+                (profile as any).performance_score ?? (profile as any).score ?? 0,
+              );
+              const clampedScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+              const tier =
+                clampedScore >= 80
+                  ? {
+                      label: 'Premium ×1,30',
+                      bg: '#FEF3C7',
+                      text: '#B45309',
+                      bar: '#F59E0B',
+                      hint:
+                        lang === 'en'
+                          ? 'Eligible for all Standard, Plus & Premium jobs'
+                          : 'Nhận được toàn bộ đơn Thường, Plus & Premium',
+                    }
+                  : clampedScore >= 60
+                    ? {
+                        label: 'Plus ×1,15',
+                        bg: '#DCFCE7',
+                        text: '#15803D',
+                        bar: '#22C55E',
+                        hint:
+                          lang === 'en'
+                            ? `${80 - clampedScore} pts left to unlock Premium tier`
+                            : `Còn ${80 - clampedScore} điểm để mở khóa hạng Premium`,
+                      }
+                    : {
+                        label: lang === 'en' ? 'Standard ×1.00' : 'Thường ×1,00',
+                        bg: '#F1F5F9',
+                        text: '#334155',
+                        bar: '#16A34A',
+                        hint:
+                          lang === 'en'
+                            ? `${60 - clampedScore} pts left to unlock Plus tier`
+                            : `Còn ${60 - clampedScore} điểm để lên hạng Plus`,
+                      };
+              return (
+                <View
+                  style={{
+                    width: '100%',
+                    marginTop: 14,
+                    backgroundColor: '#F8FAFC',
+                    borderRadius: 16,
+                    padding: 14,
+                    borderWidth: 1,
+                    borderColor: '#E2E8F0',
+                    gap: 8,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Award size={16} color={tier.text} />
+                      <View
+                        style={{
+                          backgroundColor: tier.bg,
+                          paddingHorizontal: 9,
+                          paddingVertical: 3,
+                          borderRadius: 999,
+                        }}
+                      >
+                        <Text style={{ fontSize: fs(11.5), fontWeight: '800', color: tier.text }}>
+                          {lang === 'en' ? `Tier: ${tier.label}` : `Hạng ${tier.label}`}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: fs(13.5),
+                        fontWeight: '900',
+                        color: PALETTE.ink,
+                        ...TABULAR_NUMS,
+                      }}
+                    >
+                      {clampedScore}/100 {lang === 'en' ? 'pts' : 'điểm'}
+                    </Text>
+                  </View>
+                  <View
+                    style={{
+                      height: 8,
+                      borderRadius: 999,
+                      backgroundColor: '#E2E8F0',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: `${Math.max(6, clampedScore)}%`,
+                        height: '100%',
+                        borderRadius: 999,
+                        backgroundColor: tier.bar,
+                      }}
+                    />
+                  </View>
+                  <Text style={{ fontSize: fs(11.5), color: PALETTE.inkSecondary }}>
+                    {tier.hint}
+                  </Text>
+                </View>
+              );
+            })()}
         </View>
 
         <View style={{ padding: 16, gap: 14 }}>
